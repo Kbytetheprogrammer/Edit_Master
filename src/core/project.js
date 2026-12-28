@@ -22,7 +22,8 @@ export function createProject(name = 'Projeto sem título', canvas = {}) {
 /** Size of the frame for an aspect ratio, where `height` is the shorter side in pixels (1080 → Full HD). */
 export function frameSize(canvas, shorter = canvas.height) {
   const [w, h] = canvas.ratio.split(':').map(Number);
-  const even = value => Math.round(value / 2) * 2;
+  // Multiples of four: what every encoder accepts and what the export packs at once.
+  const even = value => Math.round(value / 4) * 4;
   return w >= h ? { width: even(shorter * w / h), height: even(shorter) } : { width: even(shorter), height: even(shorter * h / w) };
 }
 

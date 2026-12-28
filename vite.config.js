@@ -15,5 +15,5 @@ export default defineConfig({
     },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
-  build: { target: "es2021", sourcemap: true },
+  build: { target: "es2021", sourcemap: false, chunkSizeWarningLimit: 1200 },
 });

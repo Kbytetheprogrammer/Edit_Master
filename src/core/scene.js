@@ -62,7 +62,7 @@ function reveal(clip, local, duration) {
   return typed && typed.share < 1 ? typed : null;
 }
 
-export function itemAt(clip, time, limits) {
+export function itemAt(clip, time, limits, prefix = '') {
   const duration = durationOf(clip);
   const local = time - clip.start;
   const inside = clamp(local, 0, duration);
@@ -79,7 +79,7 @@ export function itemAt(clip, time, limits) {
   const look = lookOf(clip, clock);
   look.blur += state.blur;
   return {
-    clip, id: clip.id, type: clip.type, source, local: inside, look, reveal: clip.text ? reveal(clip, inside, duration) : null,
+    clip, id: clip.id, key: prefix + clip.id, type: clip.type, source, local: inside, look, reveal: clip.text ? reveal(clip, inside, duration) : null,
     x: state.x, y: state.y, scale: Math.max(0.001, state.scale / 100), rotation: state.rotation, opacity: clamp(state.opacity, 0, 1),
     crop: ['cropL', 'cropR', 'cropT', 'cropB'].map(name => paramAt(clip, name, clock) / 100), flipH: Boolean(clip.flipH), flipV: Boolean(clip.flipV),
     mask: clip.mask || null, blend: clip.blend || 'normal',
@@ -87,7 +87,7 @@ export function itemAt(clip, time, limits) {
 }
 
 /** Layers from the bottom to the top. `limits` gives the length of each media file. */
-export function sceneAt(project, time, limits) {
+export function sceneAt(project, time, limits, prefix = '') {
   const layers = [];
   for (const track of project.tracks) {
     if (track.kind !== 'visual' || track.hidden) continue;
@@ -95,8 +95,8 @@ export function sceneAt(project, time, limits) {
     const joint = clips.find(clip => clip.transition && Math.abs(time - clip.start) < clip.transition.d / 2);
     const before = joint && previousNeighbour(project, joint);
     const build = clip => {
-      const item = itemAt(clip, time, limits);
-      if (clip.inner) item.inner = sceneAt(clip.inner, item.source, limits);
+      const item = itemAt(clip, time, limits, prefix);
+      if (clip.inner) item.inner = sceneAt(clip.inner, item.source, limits, `${item.key}/`);
       item.main = Boolean(track.main);
       return item;
     };
@@ -113,6 +113,15 @@ export function sceneAt(project, time, limits) {
   return layers;
 }
 
+/** Every picture of a scene, also inside transitions and compound clips. */
+export function* itemsOf(layers) {
+  for (const layer of layers) {
+    for (const item of layer.transition ? [layer.from, layer.to] : [layer]) {
+      if (item.inner) yield* itemsOf(item.inner); else yield item;
+    }
+  }
+}
+
 /** Clips with media, also inside compound clips, with their place in the montage. */
 export function leaves(project, offset = 0, window = [0, Infinity], context = {}) {
   const list = [];
@@ -126,8 +135,8 @@ export function leaves(project, offset = 0, window = [0, Infinity], context = {}
       if (to <= from) continue;
       if (clip.inner) {
         const volume = finite(clip.p?.volume, 100) / 100 * (context.volume ?? 1);
-        list.push(...leaves(clip.inner, start - clip.in, [from, to], { hidden, muted, volume }));
-      } else if (clip.mediaId) list.push({ clip, start, from, to, hidden, muted, volume: context.volume ?? 1 });
+        list.push(...leaves(clip.inner, start - clip.in, [from, to], { hidden, muted, volume, prefix: `${context.prefix || ''}${clip.id}/` }));
+      } else if (clip.mediaId) list.push({ clip, key: (context.prefix || '') + clip.id, start, from, to, hidden, muted, volume: context.volume ?? 1 });
     }
   }
   return list;
