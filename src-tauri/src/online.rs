@@ -124,7 +124,7 @@ fn from_commons(answer: &Value, kind: &str) -> Vec<Found> {
     let mut pages: Vec<&Value> = answer.pointer("/query/pages").and_then(Value::as_object).map(|pages| pages.values().collect()).unwrap_or_default();
     pages.sort_by_key(|page| page["index"].as_i64().unwrap_or(0));
     pages.into_iter().filter_map(|page| {
-        let info = page.pointer("/videoinfo/0")?;
+        let info = page.pointer("/imageinfo/0").or_else(|| page.pointer("/videoinfo/0"))?;
         let original = text(info, "/url");
         // The original may be a huge 4K file; the site keeps lighter copies of videos.
         let lighter = list(info, "/derivatives").iter().filter(|copy| (1..=1080).contains(&copy["height"].as_u64().unwrap_or(0)) && opens(kind, &extension(&text(copy, "/src"))))
@@ -171,8 +171,10 @@ fn search_one(source: &str, kind: &str, words: &str, page: u64, open_use: bool) 
         "commons" => {
             let search = format!("{words} filetype:{}", if kind == "image" { "bitmap" } else { kind });
             let skip = ((page - 1) * 20).to_string();
-            let answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &[("action", "query"), ("format", "json"), ("generator", "search"), ("gsrsearch", &search), ("gsrnamespace", "6"),
-                ("gsrlimit", "20"), ("gsroffset", &skip), ("prop", "videoinfo"), ("viprop", "url|size|mime|extmetadata|derivatives"), ("viurlwidth", "320")])?;
+            let mut query = vec![("action", "query"), ("format", "json"), ("generator", "search"), ("gsrsearch", search.as_str()), ("gsrnamespace", "6"), ("gsrlimit", "20"), ("gsroffset", &skip)];
+            // Photos answer to `imageinfo`; only films and sounds have `videoinfo`, with the lighter copies.
+            query.extend(if kind == "image" { [("prop", "imageinfo"), ("iiprop", "url|size|mime|extmetadata"), ("iiurlwidth", "320")] } else { [("prop", "videoinfo"), ("viprop", "url|size|mime|extmetadata|derivatives"), ("viurlwidth", "320")] });
+            let answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &query)?;
             Ok(from_commons(&answer, kind))
         }
         _ => Ok(from_nasa(&read_json(&client, "https://images-api.nasa.gov/search", &[("q", words), ("media_type", kind), ("page_size", "20"), ("page", &number)])?, kind)),

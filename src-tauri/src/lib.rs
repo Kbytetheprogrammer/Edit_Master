@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 
-use system::{find_media_tool, media_tool_roots, plain_path, quiet_command, real_path};
+use system::{find_media_tool, media_tool_roots, quiet_command, real_path};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -293,20 +293,6 @@ fn copy_media_to_folder(
         });
     }
     Ok(copied)
-}
-
-#[tauri::command(async)]
-fn move_media_to_recycle_bin(file_path: String) -> Result<(), String> {
-    let file = PathBuf::from(file_path)
-        .canonicalize()
-        .map_err(|error| format!("Não foi possível acessar o arquivo selecionado: {error}"))?;
-
-    if !file.is_file() || supported_media_type(&file).is_none() {
-        return Err("O caminho selecionado não é um arquivo de mídia compatível.".into());
-    }
-
-    trash::delete(&file)
-        .map_err(|error| format!("O Windows não conseguiu enviar a mídia à Lixeira: {error}"))
 }
 
 fn safe_asset_folder_name(stem: &str) -> String {
@@ -1004,65 +990,6 @@ fn reviewed_subtitles(original: &str, response: &Value) -> Result<String, String
     Ok(text.to_string())
 }
 
-#[tauri::command]
-async fn transcribe_local_whisper(
-    media_path: String,
-    media_type: String,
-    whisper_executable: String,
-    model_path: String,
-    ffmpeg_path: Option<String>,
-    language: String,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        transcribe_local_whisper_blocking(media_path, media_type, whisper_executable, model_path, ffmpeg_path, language)
-    })
-    .await
-    .map_err(|error| format!("A transcrição local foi interrompida: {error}"))?
-}
-
-fn transcribe_local_whisper_blocking(
-    media_path: String,
-    media_type: String,
-    whisper_executable: String,
-    model_path: String,
-    ffmpeg_path: Option<String>,
-    language: String,
-) -> Result<String, String> {
-    let executable = PathBuf::from(whisper_executable);
-    let model = PathBuf::from(model_path);
-    if !executable.is_file() { return Err("Selecione um whisper-cli.exe válido no AI Hub.".into()); }
-    if !model.is_file() { return Err("Selecione um modelo Whisper .bin válido no AI Hub.".into()); }
-    let source = PathBuf::from(media_path);
-    let (audio_path, temporary) = if media_type == "video" || !is_whisper_native_audio(&source) {
-        (ffmpeg_extract_wav(&source, ffmpeg_path.as_deref())?, true)
-    } else {
-        if !source.is_file() { return Err("O arquivo de áudio não foi encontrado.".into()); }
-        (source, false)
-    };
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let output_base = std::env::temp_dir().join(format!("edit-master-caption-{}-{stamp}", std::process::id()));
-    let language_code = if language.trim().is_empty() { "auto" } else { language.trim() };
-    let output = quiet_command(&executable)
-        .arg("-m").arg(&model)
-        .arg("-f").arg(&audio_path)
-        .arg("-osrt").arg("-of").arg(&output_base)
-        .arg("-l").arg(language_code)
-        .arg("-t").arg("4")
-        .output()
-        .map_err(|error| format!("Não foi possível iniciar whisper-cli.exe: {error}"));
-    if temporary { let _ = fs::remove_file(&audio_path); }
-    let output = output?;
-    if !output.status.success() {
-        let details = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("Whisper não conseguiu transcrever o áudio: {}", details.trim()));
-    }
-    let srt_path = output_base.with_extension("srt");
-    let content = fs::read_to_string(&srt_path)
-        .map_err(|error| format!("Whisper terminou, mas não foi possível ler o SRT gerado: {error}"));
-    let _ = fs::remove_file(&srt_path);
-    content
-}
-
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct StockMediaItem {
@@ -1686,12 +1613,6 @@ fn write_runtime_diagnostic(app: tauri::AppHandle, message: String) -> Result<St
 }
 
 #[tauri::command]
-fn get_diagnostic_log_path(app: tauri::AppHandle) -> Result<String, String> {
-    let path = diagnostic_log_path(&app)?;
-    Ok(path.to_string_lossy().into_owned())
-}
-
-#[tauri::command]
 fn get_app_version(app: tauri::AppHandle) -> String { app.package_info().version.to_string() }
 
 /// `edit-master.exe --autoteste C:\\relatorio.txt` runs the complete diagnostic alone, writes the report and closes.
@@ -1790,7 +1711,6 @@ pub fn run() {
             allow_font,
             register_media_paths,
             copy_media_to_folder,
-            move_media_to_recycle_bin,
             save_project_bundle,
             load_project_bundle,
             read_srt_file,
@@ -1799,7 +1719,6 @@ pub fn run() {
             remove_ai_provider_key,
             transcribe_media_with_ai,
             refine_subtitles_with_claude,
-            transcribe_local_whisper,
             save_stock_provider_key,
             stock_provider_key_status,
             remove_stock_provider_key,
@@ -1814,7 +1733,6 @@ pub fn run() {
             finish_self_test,
             get_bundled_media_tools,
             write_runtime_diagnostic,
-            get_diagnostic_log_path
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Edit Master");

@@ -797,6 +797,15 @@ fn speak(request: SpeakRequest) -> Outcome<Value> {
 struct WordsRequest { path: String, start: f64, duration: f64, whisper: String, model: String, language: String, #[serde(default)] job: Option<String> }
 
 /// Transcription with the time of every word, as SRT with one word per cue.
+/// On Windows, whisper.cpp cannot open a model in a folder with accents, such as `C:\\Users\\João`.
+/// The model gets a plain name beside the sound: a link when both are on the same disk, else a copy.
+fn plain_model(model: PathBuf, folder: &Path) -> Outcome<PathBuf> {
+    if model.to_str().is_some_and(str::is_ascii) { return Ok(model); }
+    let plain = folder.join("modelo.bin");
+    if fs::hard_link(&model, &plain).is_err() { fs::copy(&model, &plain).map_err(|error| format!("Não foi possível preparar o modelo do Whisper: {error}"))?; }
+    Ok(PathBuf::from("modelo.bin"))
+}
+
 fn words(request: WordsRequest) -> Outcome<Value> {
     let (whisper, model) = (PathBuf::from(&request.whisper), PathBuf::from(&request.model));
     if !whisper.is_file() || !model.is_file() {
@@ -807,6 +816,7 @@ fn words(request: WordsRequest) -> Outcome<Value> {
     command.args(["-ss", &request.start.to_string(), "-t", &request.duration.to_string(), "-i"]).arg(source_file(&request.path)?)
         .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "fala.wav"]);
     run(&mut command, request.job.as_deref(), request.duration, 0.0, 0.1)?;
+    let model = plain_model(model, &scratch.0)?;
     let threads = std::thread::available_parallelism().map_or(4, |count| count.get().clamp(1, 8)).to_string();
     let mut child = quiet_command(&whisper).arg("-m").arg(&model)
         .args(["-f", "fala.wav", "-osrt", "-of", "palavras", "-ml", "1", "-sow", "-pp", "-t", &threads, "-l", if request.language.is_empty() { "auto" } else { &request.language }])
@@ -1214,6 +1224,16 @@ mod tests {
     }
 
     #[test]
+    fn gives_whisper_a_model_without_accents() {
+        let folder = std::env::temp_dir().join(format!("modelo-{}", std::process::id())); let accent = folder.join("João");
+        fs::create_dir_all(&accent).unwrap(); fs::write(accent.join("tiny.bin"), "modelo").unwrap();
+        assert_eq!(plain_model(accent.join("tiny.bin"), &folder).unwrap(), PathBuf::from("modelo.bin"));
+        assert_eq!(fs::read_to_string(folder.join("modelo.bin")).unwrap(), "modelo");
+        assert_eq!(plain_model(PathBuf::from("/a/b.bin"), &folder).unwrap(), PathBuf::from("/a/b.bin"));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn writes_the_volume_curve_as_a_flat_sum() {
         assert_eq!(envelope(&[]), "1");
         assert_eq!(envelope(&[(0.0, 1.0), (2.0, 0.0)]), "1.0000+(-1.0000)*clip((t-(0.0000))/2.0000,0,1)");
@@ -1230,7 +1250,10 @@ mod tests {
         let said = ask("speak", json!({ "text": "Welcome to the video editor. Today we cut the first clip and add music.", "voice": "", "rate": 0 })).unwrap();
         let path = said["path"].as_str().unwrap().to_string();
         let better = ask("model_fetch", json!({ "kind": "whisper", "name": "base", "job": "baixar" })).unwrap();
-        for model in [tools.join("ggml-tiny.bin").to_string_lossy().into_owned(), better.as_str().unwrap().to_string()] {
+        // The model of the setup in the folder of somebody with an accent in their name.
+        let accent = std::env::temp_dir().join("João"); fs::create_dir_all(&accent).unwrap();
+        let small = accent.join("ggml-tiny.bin"); fs::copy(tools.join("ggml-tiny.bin"), &small).unwrap();
+        for model in [small.to_string_lossy().into_owned(), better.as_str().unwrap().to_string()] {
             let start = std::time::Instant::now();
             let srt = ask("words", json!({ "path": path, "start": 0, "duration": 8, "whisper": tools.join("whisper-cli.exe"), "model": model, "language": "en", "job": "fala" })).unwrap();
             let text = srt.as_str().unwrap().lines().filter(|line| !line.contains("-->") && line.trim().parse::<u32>().is_err()).map(str::trim).collect::<Vec<_>>().join(" ").to_lowercase();
