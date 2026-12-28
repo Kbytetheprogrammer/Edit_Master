@@ -67,6 +67,11 @@ export function getRuntimeDiagnosticHistory() {
   } catch { return [...inMemoryDiagnostics]; }
 }
 
+export function clearRuntimeDiagnostics() {
+  inMemoryDiagnostics.length = 0;
+  try { globalThis.localStorage?.removeItem(DIAGNOSTICS_KEY); } catch { /* storage unavailable */ }
+}
+
 export function installRuntimeDiagnosticHandlers() {
   if (typeof window === 'undefined' || window.__EDIT_MASTER_DIAGNOSTICS_INSTALLED__) return false;
   window.__EDIT_MASTER_DIAGNOSTICS_INSTALLED__ = true;

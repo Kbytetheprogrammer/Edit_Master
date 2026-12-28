@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import AppErrorBoundary from "./AppErrorBoundary.jsx";
 import { installRuntimeDiagnosticHandlers, captureRuntimeDiagnostic, reportInterfaceReady } from "./runtimeDiagnostics.js";
-import "./styles.css";
+import "./ui/ui.css";
+import "./ui/hubs.css";
 
 installRuntimeDiagnosticHandlers();
 

@@ -1,0 +1,110 @@
+// Every action of the editor, with its shortcut. Menus, buttons and the keyboard use this list.
+import * as S from './store.js';
+import { getSettings, setSettings } from './settings.js';
+import { t } from './text.js';
+import { endOf } from '../core/time.js';
+import { tidy } from '../core/project.js';
+
+const go = delta => () => { const player = S.getPlayer(); player?.pause(); player?.seek(player.time + delta()); };
+const frame = () => 1 / S.getState().project.canvas.fps;
+const cutPoint = direction => () => {
+  const { project } = S.getState();
+  const time = S.now();
+  const points = [0, ...project.clips.flatMap(clip => [clip.start, endOf(clip)])].filter(point => (direction > 0 ? point > time + 0.01 : point < time - 0.01));
+  if (points.length) S.getPlayer()?.seek(direction > 0 ? Math.min(...points) : Math.max(...points));
+};
+const nextMarker = direction => () => {
+  const points = S.getState().project.markers.map(marker => marker.time).filter(point => (direction > 0 ? point > S.now() + 0.01 : point < S.now() - 0.01));
+  if (points.length) S.getPlayer()?.seek(direction > 0 ? Math.min(...points) : Math.max(...points));
+};
+const zoom = factor => () => S.setState(s => ({ zoom: Math.min(600, Math.max(2, s.zoom * factor)) }));
+const mark = edge => () => {
+  const time = S.now();
+  const range = S.getState().range || { from: 0, to: S.getPlayer()?.end || 0 };
+  const next = edge === 'from' ? { from: time, to: range.to > time ? range.to : S.getPlayer()?.end || time } : { from: range.from < time ? range.from : 0, to: time };
+  S.setState({ range: next.to - next.from > 0.05 ? next : null });
+};
+const has = s => s.selection.length > 0;
+
+/** id: [name, keys, action, when it is available] */
+export const COMMANDS = {
+  new: ['Novo projeto', 'Ctrl+N', async () => { if (await S.leave()) S.newProject(); }],
+  open: ['Abrir projeto', 'Ctrl+O', async () => { if (await S.leave()) S.openProject(); }],
+  save: ['Salvar', 'Ctrl+S', () => S.saveProject()],
+  saveAs: ['Salvar como', 'Ctrl+Shift+S', () => S.saveProject({ as: true })],
+  import: ['Importar mídia', 'Ctrl+I', () => S.importFiles()],
+  export: ['Exportar', 'Ctrl+E', () => S.openPanel('export')],
+  undo: ['Desfazer', 'Ctrl+Z', S.undo, s => s.past.length > 0],
+  redo: ['Refazer', 'Ctrl+Y', S.redo, s => s.future.length > 0],
+  cut: ['Recortar', 'Ctrl+X', S.cut, has],
+  copy: ['Copiar', 'Ctrl+C', S.copy, has],
+  paste: ['Colar', 'Ctrl+V', S.paste, S.hasCopied],
+  pasteStyle: ['Colar só os ajustes', 'Ctrl+Shift+V', S.pasteStyle, s => has(s) && S.hasCopied()],
+  duplicate: ['Duplicar', 'Ctrl+D', S.duplicate, has],
+  delete: ['Excluir', 'Delete', () => S.remove(), s => has(s) || Boolean(s.transition)],
+  rippleDelete: ['Excluir e fechar o espaço', 'Shift+Delete', () => S.remove(true), has],
+  selectAll: ['Selecionar tudo', 'Ctrl+A', () => S.setState(s => ({ selection: s.project.clips.map(clip => clip.id), transition: null }))],
+  group: ['Agrupar', 'Ctrl+G', S.group, s => s.selection.length > 1],
+  ungroup: ['Desagrupar', 'Ctrl+Shift+G', S.ungroup, has],
+  compound: ['Criar clipe composto', 'Alt+G', S.compound, has],
+  split: ['Dividir', 'S', S.split],
+  trimStart: ['Cortar o que vem antes', 'Q', () => S.trimTo('start')],
+  trimEnd: ['Cortar o que vem depois', 'W', () => S.trimTo('end')],
+  freeze: ['Congelar quadro', 'Shift+F', S.freeze],
+  detach: ['Separar áudio', 'Ctrl+U', S.detachAudio, has],
+  marker: ['Marcador', 'M', () => S.addMarker()],
+  nextMarker: ['Próximo marcador', 'Shift+M', nextMarker(1)],
+  previousMarker: ['Marcador anterior', 'Ctrl+Shift+M', nextMarker(-1)],
+  rangeFrom: ['Marcar início do trecho', 'I', mark('from')],
+  rangeTo: ['Marcar fim do trecho', 'O', mark('to')],
+  rangeClear: ['Limpar trecho', 'Alt+X', () => S.setState({ range: null })],
+  play: ['Reproduzir ou pausar', 'Space', () => S.getPlayer()?.toggle()],
+  start: ['Ir para o início', 'Home', () => S.getPlayer()?.seek(0)],
+  end: ['Ir para o fim', 'End', () => S.getPlayer()?.seek(S.getPlayer().end)],
+  back: ['Quadro anterior', 'ArrowLeft', go(() => -frame())],
+  forward: ['Próximo quadro', 'ArrowRight', go(frame)],
+  backSecond: ['Voltar 1 segundo', 'Shift+ArrowLeft', go(() => -1)],
+  forwardSecond: ['Avançar 1 segundo', 'Shift+ArrowRight', go(() => 1)],
+  previousCut: ['Corte anterior', 'ArrowUp', cutPoint(-1)],
+  nextCut: ['Próximo corte', 'ArrowDown', cutPoint(1)],
+  fullscreen: ['Tela cheia', 'F', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.querySelector('.stage')?.requestFullscreen(); }],
+  zoomIn: ['Aproximar a linha do tempo', 'Ctrl+=', zoom(1.35)],
+  zoomOut: ['Afastar a linha do tempo', 'Ctrl+-', zoom(1 / 1.35)],
+  zoomFit: ['Ver tudo na linha do tempo', 'Ctrl+0', () => window.dispatchEvent(new Event('ajustar-linha'))],
+  snap: ['Encaixe automático', 'N', () => setSettings('editor', { snap: !getSettings().editor.snap })],
+  magnet: ['Ímã da faixa principal', 'Shift+N', () => S.edit(project => tidy(null, { ...project, magnet: !project.magnet }))],
+  guides: ['Guias e margens', "Ctrl+;", () => setSettings('editor', { guides: !getSettings().editor.guides })],
+  mode: ['Trocar entre iniciante e profissional', 'F4', () => setSettings('editor', { mode: getSettings().editor.mode === 'pro' ? 'beginner' : 'pro' })],
+  settings: ['Configurações', 'Ctrl+,', () => S.openPanel('settings')],
+  help: ['Ajuda', 'F1', () => S.openPanel('help')],
+};
+
+export const keysOf = id => getSettings().shortcuts[id] ?? COMMANDS[id][1];
+const NAMES = { Space: 'Espaço', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Delete: 'Del' };
+export const showKeys = id => keysOf(id).split('+').map(key => (NAMES[key] ? t(NAMES[key]) : key)).join('+');
+export const available = id => COMMANDS[id][3]?.(S.getState()) ?? true;
+export const run = id => { if (available(id)) COMMANDS[id][2](); };
+export const menuItem = (id, options) => [t(COMMANDS[id][0]), () => run(id), { keys: showKeys(id), disabled: !available(id), ...options }];
+
+/** Text of the keys pressed, in the format of the list above. */
+export function comboOf(event) {
+  if (['Control', 'Shift', 'Alt', 'Meta', 'Dead'].includes(event.key)) return '';
+  const base = event.key === ' ' ? 'Space' : event.key.length === 1 ? (event.code.startsWith('Digit') ? event.code.slice(5) : event.key.toUpperCase()) : event.key === 'Backspace' ? 'Delete' : event.key;
+  const symbol = /^[^\p{L}\d]$/u.test(base);
+  return [(event.ctrlKey || event.metaKey) && 'Ctrl', event.altKey && 'Alt', event.shiftKey && !symbol && 'Shift', base === '+' ? '=' : base].filter(Boolean).join('+');
+}
+
+export function onKey(event) {
+  const { screen, dialog, menu } = S.getState();
+  if (dialog || menu || event.defaultPrevented) return;
+  const typing = event.target.closest?.('input:not([type=range]):not([type=color]), textarea, select, [contenteditable=true]');
+  const combo = comboOf(event);
+  if (!combo) return;
+  if (typing && !/^(Ctrl\+[SOE]|F\d+)$/.test(combo)) return;
+  // Space on a button would press it twice.
+  if (combo === 'Space' && event.target.closest?.('button')) event.target.blur();
+  const id = Object.keys(COMMANDS).find(name => keysOf(name) === combo);
+  if (!id || (screen !== 'editor' && !['new', 'open', 'settings', 'help'].includes(id))) return;
+  event.preventDefault();
+  run(id);
+}

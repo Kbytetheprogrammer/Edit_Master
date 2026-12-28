@@ -1,0 +1,270 @@
+// Longer tools: transcription, silences, beats, scenes, tracking, reframing, voice.
+import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { command, engine, errorText, longJob } from '../api.js';
+import { safeStorageGet } from '../storage.js';
+import { parseSrt } from '../editing.js';
+import * as P from '../core/project.js';
+import * as C from '../core/captions.js';
+import { CAPTION_STYLES } from '../core/catalog.js';
+import { clamp, durationOf, endOf, localAt, sourceAt } from '../core/time.js';
+import { duckKeys, findBeats, findSilences, levelsOf } from '../engine/analysis.js';
+import * as S from './store.js';
+import { getSettings } from './settings.js';
+import { t } from './text.js';
+
+const soundOf = clip => { const media = S.mediaOf(clip.mediaId); return media && (media.hasAudio || media.type === 'audio') && !media.missing ? media : null; };
+const chosenSound = () => S.selectedClips().find(soundOf) || P.clipsOn(S.getState().project, P.mainTrack(S.getState().project).id).find(soundOf);
+
+// --- Captions ----------------------------------------------------------------------------
+
+export const captionLook = () => { const { project } = S.getState(); return project.captionLook || { ...CAPTION_STYLES[1][2] }; };
+const captionPlace = () => ({ y: 36, ...S.getState().project.captionPlace });
+
+/** Change the look of every caption at once. */
+export function setCaptionLook(values, place = null) {
+  S.edit(project => {
+    const look = { ...captionLook(), ...values };
+    const spot = { ...captionPlace(), ...place };
+    const next = P.updateClips(project, C.captionsOf(project).map(clip => clip.id), clip => ({ text: { ...clip.text, ...values }, p: place ? { ...clip.p, ...place } : clip.p }));
+    return { ...next, captionLook: look, captionPlace: spot };
+  }, { key: `legenda:${Object.keys({ ...values, ...place }).join()}` });
+}
+
+export const whisperPaths = () => {
+  const { tools } = S.getState();
+  return { whisper: safeStorageGet('edit-master-whisper-executable') || tools.whisperExecutable || '', model: safeStorageGet('edit-master-whisper-model') || tools.whisperModelPath || '' };
+};
+
+/** Transcribe on this computer, with the time of each word. Returns the words by file. */
+async function transcribe(targets, language) {
+  const { whisper, model } = whisperPaths();
+  if (!whisper || !model) throw new Error('O Whisper não está instalado. Abra o setup do Edit Master e marque o Whisper, ou escolha os arquivos no AI Hub.');
+  const found = {};
+  for (const { media, from, to } of targets) {
+    const srt = await S.runTask(t('Transcrevendo “{name}”', { name: media.name }), (report, watch) => longJob('words', { path: media.path, start: from, duration: to - from, whisper, model, language }, report, watch));
+    const words = C.wordsFromSrt(parseSrt(srt, media.id)).map(word => ({ w: word.w, s: +(word.s + from).toFixed(3), e: +(word.e + from).toFixed(3) })).filter(word => !/^\[.*\]?$|^\(.*\)$|^♪/.test(word.w));
+    found[media.id] = [...(S.getState().project.words[media.id] || []).filter(word => word.e <= from || word.s >= to), ...words].sort((a, b) => a.s - b.s);
+  }
+  return found;
+}
+
+export async function autoCaptions(language = 'auto', { onlyWords = false } = {}) {
+  const { project, selection } = S.getState();
+  const all = project.clips.filter(clip => (clip.type === 'video' || clip.type === 'audio') && soundOf(clip) && !clip.muted && !P.trackOf(project, clip)?.muted && !clip.original?.steps.reverse);
+  const chosen = all.filter(clip => selection.includes(clip.id));
+  const speaking = chosen.length ? chosen : all.filter(clip => clip.type === 'video').length ? all.filter(clip => clip.type === 'video') : all;
+  if (!speaking.length) { S.notify(t('Coloque na linha do tempo um vídeo ou áudio com fala.')); return; }
+  const ranges = new Map();
+  for (const clip of speaking) {
+    const id = clip.original?.mediaId || clip.mediaId;
+    const clock = C.originalClock(clip, id);
+    const [from, to] = [clock.to(clip.in), clock.to(clip.out)];
+    const known = ranges.get(id);
+    ranges.set(id, { media: S.mediaOf(id), from: Math.min(from, known?.from ?? from), to: Math.max(to, known?.to ?? to) });
+  }
+  try {
+    const found = await transcribe([...ranges.values()], language);
+    if (!Object.values(found).some(words => words.length)) { S.notify(t('Nenhuma fala foi encontrada.')); return; }
+    S.edit(current => {
+      let next = { ...current, words: { ...current.words, ...found } };
+      if (onlyWords) return next;
+      for (const [mediaId, words] of Object.entries(found)) next = C.replaceCaptions(next, C.placeCues(next, mediaId, C.groupWords(words), captionLook(), captionPlace()), mediaId);
+      return next;
+    });
+    S.notify(t('Transcrição pronta. Confira os nomes próprios.'), 'ok');
+  } catch (error) { S.fail(t('A transcrição não terminou.'), error); }
+}
+
+/** Captions that came from the AI Hub, in the time of the file. */
+export const applySourceCues = (mediaId, cues) => S.edit(project => C.replaceCaptions(project, C.placeCues(project, mediaId, cues, captionLook(), captionPlace()), mediaId));
+
+const pickSrt = async () => { const path = await openDialog({ multiple: false, title: t('Abrir legenda'), filters: [{ name: 'SRT', extensions: ['srt'] }] }); return path ? parseSrt(await command('read_srt_file', { filePath: path }), '') : null; };
+export async function importSrt(second = false) {
+  try {
+    const cues = await pickSrt();
+    if (!cues) return;
+    if (!cues.length) { S.notify(t('O arquivo não tem legendas válidas.'), 'error'); return; }
+    if (second) { S.edit(project => C.addSecondLanguage(project, cues)); return; }
+    S.edit(project => C.replaceCaptions(project, cues.map(cue => { const clip = P.textClip(cue.text); return { ...clip, caption: true, start: cue.start, out: cue.end - cue.start, p: captionPlace(), text: { ...clip.text, ...captionLook(), content: cue.text } }; })));
+  } catch (error) { S.fail(t('Não foi possível abrir a legenda.'), error); }
+}
+export async function exportSrt(second = false) {
+  const cues = C.captionCues(S.getState().project, second);
+  if (!cues.length) { S.notify(t('O projeto ainda não tem legendas.')); return; }
+  const path = await saveDialog({ title: t('Salvar legenda'), defaultPath: `${S.getState().project.name}.srt`, filters: [{ name: 'SRT', extensions: ['srt'] }] });
+  if (!path) return;
+  try { await engine('write_text', { path: /\.srt$/i.test(path) ? path : `${path}.srt`, text: `${C.makeSrt(cues)}\n` }); S.notify(t('Legenda salva.'), 'ok'); } catch (error) { S.fail(t('Não foi possível salvar a legenda.'), error); }
+}
+
+/** Cut the montage by removing words of the speech. */
+export function cutWords(clipId, ranges) {
+  S.edit(project => {
+    const clip = P.clipById(project, clipId);
+    const clock = C.originalClock(clip, clip.original?.mediaId || clip.mediaId);
+    return P.removeSourceRanges(project, clipId, ranges.map(([from, to]) => [clock.from(from), clock.from(to)]));
+  });
+}
+
+// --- Sound -------------------------------------------------------------------------------
+
+export async function silences(options, apply = true) {
+  const { project, selection } = S.getState();
+  const candidates = (selection.length ? S.selectedClips() : P.clipsOn(project, P.mainTrack(project).id)).filter(clip => soundOf(clip) && !clip.freeze);
+  if (!candidates.length) { S.notify(t('Selecione um clipe com fala.')); return null; }
+  const found = new Map();
+  await S.runTask(t('Procurando silêncios'), async () => { for (const clip of candidates) found.set(clip.id, findSilences(await levelsOf(soundOf(clip).path), clip.in, clip.out, options)); });
+  const total = [...found.values()].flat().reduce((sum, [from, to]) => sum + to - from, 0);
+  if (apply && total) S.edit(current => candidates.reduce((next, clip) => P.removeSourceRanges(next, clip.id, found.get(clip.id)), current));
+  return { count: [...found.values()].flat().length, seconds: total };
+}
+
+export async function beats() {
+  const clip = S.selectedClips().find(item => item.type === 'audio' && soundOf(item)) || S.getState().project.clips.find(item => item.type === 'audio' && soundOf(item)) || chosenSound();
+  if (!clip) { S.notify(t('Selecione uma música.')); return; }
+  try {
+    const times = await S.runTask(t('Marcando batidas'), async () => findBeats(await levelsOf(soundOf(clip).path), clip.in, clip.out));
+    if (!times.length) { S.notify(t('Não encontrei batidas claras neste áudio.')); return; }
+    S.edit(project => ({ ...project, markers: [...project.markers.filter(marker => marker.beat !== clip.id), ...times.map(time => ({ id: P.uid(), time: clip.start + localAt(clip, time), color: '#4a90d9', name: '', beat: clip.id }))].sort((a, b) => a.time - b.time) }));
+    S.notify(t('{n} batidas marcadas. Os clipes encaixam nelas.', { n: times.length }), 'ok');
+  } catch (error) { S.fail(t('Não foi possível ler o áudio.'), error); }
+}
+
+export async function duck(low) {
+  const music = S.selectedClips().find(clip => clip.type === 'audio');
+  if (!music) { S.notify(t('Selecione a música.')); return; }
+  const { project } = S.getState();
+  const levels = new Map();
+  try {
+    await S.runTask(t('Ouvindo as falas'), async () => { for (const clip of project.clips) if (clip.id !== music.id && soundOf(clip) && !levels.has(clip.mediaId)) levels.set(clip.mediaId, await levelsOf(soundOf(clip).path)); });
+    const keys = duckKeys(project, music.id, S.getState().media, levels, { low });
+    if (!keys) { S.notify(t('Não há falas sobre esta música.')); return; }
+    S.edit(current => P.updateClips(current, [music.id], clip => ({ kf: { ...clip.kf, volume: keys }, music: true })));
+  } catch (error) { S.fail(t('Não foi possível ler o áudio.'), error); }
+}
+
+/** Record the microphone and put the narration at the playhead. */
+export async function startRecording(onLevel) {
+  const { microphone } = getSettings().video;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: microphone ? { exact: microphone } : undefined, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+  const context = new AudioContext();
+  const source = context.createMediaStreamSource(stream);
+  const code = 'registerProcessor("gravador", class extends AudioWorkletProcessor { process(inputs) { if (inputs[0][0]) this.port.postMessage(inputs[0][0].slice()); return true; } });';
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  await context.audioWorklet.addModule(url);
+  URL.revokeObjectURL(url);
+  const node = new AudioWorkletNode(context, 'gravador');
+  const blocks = [];
+  node.port.onmessage = ({ data }) => { blocks.push(data); onLevel?.(data.reduce((peak, value) => Math.max(peak, Math.abs(value)), 0)); };
+  source.connect(node);
+  const at = S.now();
+  return async (keep = true) => {
+    stream.getTracks().forEach(track => track.stop());
+    await context.close();
+    if (!keep || !blocks.length) return;
+    const total = blocks.reduce((sum, block) => sum + block.length, 0);
+    const pcm = new Int16Array(total);
+    let offset = 0;
+    for (const block of blocks) { for (let index = 0; index < block.length; index += 1) pcm[offset + index] = clamp(block[index], -1, 1) * 32767; offset += block.length; }
+    try {
+      const file = await engine('save_recording', { rate: context.sampleRate }, new Uint8Array(pcm.buffer));
+      addSound(file, t('Narração'), at);
+    } catch (error) { S.fail(t('Não foi possível guardar a gravação.'), error); }
+  };
+}
+function addSound(file, name, at) {
+  const media = { id: P.uid(), name, type: 'audio', path: file.path, size: file.bytes, duration: file.duration, hasAudio: true };
+  S.setState(s => ({ media: [...s.media, media] }));
+  S.insertMedia([media], { time: at });
+}
+export async function speak(text, voice, rate) {
+  try { addSound(await S.runTask(t('Gerando a fala'), () => engine('speak', { text, voice, rate })), text.slice(0, 30), S.now()); return true; }
+  catch (error) { S.fail(t('Não foi possível gerar a fala.'), error); return false; }
+}
+
+// --- Picture -----------------------------------------------------------------------------
+
+export async function cutScenes() {
+  const clip = S.selectedClips().find(item => item.type === 'video');
+  if (!clip) { S.notify(t('Selecione um vídeo.')); return; }
+  try {
+    const times = await S.runTask(t('Procurando cenas'), (report, watch) => longJob('scenes', { path: S.mediaOf(clip.mediaId).path, start: clip.in, duration: clip.out - clip.in }, report, watch));
+    const points = times.map(time => clip.start + localAt(clip, clip.in + time)).filter(time => time > clip.start + 0.2 && time < endOf(clip) - 0.2);
+    if (!points.length) { S.notify(t('Nenhuma troca de cena foi encontrada.')); return; }
+    S.edit(project => points.reduceRight((next, time) => P.splitClip(next, clip.id, time), project));
+    S.notify(t('{n} cortes feitos nas trocas de cena.', { n: points.length }), 'ok');
+  } catch (error) { S.fail(t('Não foi possível analisar o vídeo.'), error); }
+}
+
+/** Make the selected text, sticker or picture follow something in the video under it. */
+export function follow() {
+  const { project } = S.getState();
+  const rider = S.selectedClips().find(clip => P.VISUAL.has(clip.type) && clip.type !== 'adjust');
+  const time = S.now();
+  const video = project.clips.filter(clip => clip.type === 'video' && clip.id !== rider?.id && time >= clip.start && time < endOf(clip))[0];
+  if (!rider || !video || time < rider.start || time >= endOf(rider)) { S.notify(t('Selecione um texto ou figurinha sobre um vídeo e deixe o cursor dentro dele.')); return; }
+  S.getPlayer().pause();
+  S.setState({ pick: { kind: 'area', text: t('Desenhe um quadro em volta do que deve ser seguido.'), done: async box => {
+    if (!box) return;
+    const place = S.getPlayer().renderer.bounds.get(video.id);
+    if (!place || place.rotation) { S.notify(t('O vídeo de baixo não pode estar girado.')); return; }
+    const media = S.mediaOf(video.mediaId);
+    const local = { x: (box.x - place.cx) / place.w + 0.5, y: (box.y - place.cy) / place.h + 0.5, w: box.w / place.w, h: box.h / place.h };
+    const last = Math.min(endOf(rider), endOf(video));
+    try {
+      const { track } = await import('../engine/vision.js');
+      const [from, to] = [sourceAt(video, time - video.start), sourceAt(video, last - video.start)];
+      const { points, lost } = await S.runTask(t('Rastreando movimento'), (report, watch) => track(media, local, from, to, report, watch.signal));
+      if (points.length < 3) { S.notify(t('Não consegui seguir essa área. Tente um quadro com mais contraste.'), 'error'); return; }
+      const origin = points[0];
+      const clock = moment => clamp(sourceAt(rider, video.start + localAt(video, moment) - rider.start), rider.in, rider.out);
+      const at0 = clock(points[0].time); const [x0, y0] = [P.paramAt(rider, 'x', at0), P.paramAt(rider, 'y', at0)];
+      const chosen = points.filter((_, index) => index % 2 === 0 || index === points.length - 1);
+      const keys = axis => chosen.map(point => ({ t: clock(point.time), v: axis === 'x' ? x0 + (point.x - origin.x) * place.w * 100 : y0 + (point.y - origin.y) * place.h * 100, e: 'linear' }));
+      S.edit(current => P.updateClips(current, [rider.id], clip => ({ kf: { ...clip.kf, x: keys('x'), y: keys('y') } })));
+      S.notify(lost ? t('Segui até onde deu. Refaça a partir do ponto em que se perdeu.') : t('Movimento rastreado.'), lost ? 'info' : 'ok');
+    } catch (error) { S.fail(t('O rastreamento não terminou.'), error); }
+  } } });
+}
+
+/** Turn the montage into another shape, keeping people inside the frame. */
+export async function reframe(ratio) {
+  const { project } = S.getState();
+  const canvas = { ...project.canvas, ratio };
+  const frame = P.frameSize(canvas);
+  const videos = project.clips.filter(clip => clip.type === 'video' && !S.mediaOf(clip.mediaId)?.missing);
+  if (!videos.length) { S.edit(current => ({ ...current, canvas })); return; }
+  try {
+    const { followSubject } = await import('../engine/vision.js');
+    const changes = new Map();
+    await S.runTask(t('Reenquadrando'), async (report, watch) => {
+      for (const [index, clip] of videos.entries()) {
+        const media = S.mediaOf(clip.mediaId);
+        const { points } = await followSubject(media, clip.in, clip.out, share => report((index + share) / videos.length), watch.signal);
+        const fit = Math.min(frame.width / media.width, frame.height / media.height);
+        const scale = Math.max(frame.width / (media.width * fit), frame.height / (media.height * fit));
+        const [w, h] = [media.width * fit * scale / frame.width, media.height * fit * scale / frame.height];
+        const keys = (name, size) => points.filter((_, order) => order % 2 === 0 || order === points.length - 1).map(point => ({ t: point.time, v: clamp((0.5 - point[name]) * size, -(size - 1) / 2, (size - 1) / 2) * 100, e: 'linear' }));
+        const still = frames => frames.every(item => Math.abs(item.v - frames[0].v) < 1.5);
+        const [x, y] = [keys('x', w), keys('y', h)];
+        const kf = { ...clip.kf }; const p = { ...clip.p, scale: scale * 100 };
+        delete kf.scale;
+        for (const [name, frames] of [['x', x], ['y', y]]) { if (still(frames)) { delete kf[name]; p[name] = frames[0].v; } else kf[name] = frames; }
+        changes.set(clip.id, { p, kf: Object.keys(kf).length ? kf : undefined });
+      }
+    });
+    S.edit(current => ({ ...current, canvas, clips: current.clips.map(clip => (changes.has(clip.id) ? { ...clip, ...changes.get(clip.id) } : clip)) }));
+    S.notify(t('Vídeo reenquadrado.'), 'ok');
+  } catch (error) { S.fail(t('O reenquadramento não terminou.'), error); }
+}
+
+export async function importLut() {
+  const path = await openDialog({ multiple: false, title: t('Importar LUT'), filters: [{ name: 'LUT', extensions: ['cube'] }] });
+  if (!path) return;
+  try {
+    const { parseCube } = await import('../engine/color.js');
+    const lut = parseCube(await engine('read_text', { path }));
+    const id = P.uid();
+    S.edit(project => P.updateClips({ ...project, luts: { ...project.luts, [id]: { ...lut, name: path.split(/[\\/]/).pop().replace(/\.cube$/i, '') } } }, S.getState().selection, { lut: { id, amount: 100 } }));
+  } catch (error) { S.notify(t(errorText(error)), 'error'); }
+}
+export { durationOf };

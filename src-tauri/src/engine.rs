@@ -33,6 +33,8 @@ type Outcome<T> = Result<T, String>;
 #[derive(Default, Clone)]
 struct Paths {
     ffmpeg: PathBuf,
+    /// The FFmpeg that came with the setup, to go back to it.
+    bundled: PathBuf,
     /// Processed copies, proxies and voices. The interface may read this folder.
     derived: PathBuf,
     /// Recovery files, previous versions, templates and themes.
@@ -60,7 +62,8 @@ fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn configure(ffmpeg: Option<PathBuf>, derived: PathBuf, data: PathBuf) {
     let _ = fs::create_dir_all(&derived);
     let _ = fs::create_dir_all(&data);
-    *lock(&PATHS) = Paths { ffmpeg: ffmpeg.unwrap_or_default(), derived, data };
+    let ffmpeg = ffmpeg.unwrap_or_default();
+    *lock(&PATHS) = Paths { bundled: ffmpeg.clone(), ffmpeg, derived, data };
 }
 
 fn paths() -> Paths { lock(&PATHS).clone() }
@@ -879,6 +882,21 @@ fn save_still(path: &str, width: u32, height: u32, pixels: &[u8]) -> Outcome<Val
     Ok(json!({ "path": output.to_string_lossy() }))
 }
 
+/// Narration recorded by the interface: 16-bit mono samples, stored as WAV.
+fn save_recording(rate: u32, samples: &[u8]) -> Outcome<Value> {
+    if samples.len() < 2 || !(8_000..=192_000).contains(&rate) { return Err("A gravação chegou vazia.".into()); }
+    let size = samples.len() as u32;
+    let mut wav = Vec::with_capacity(samples.len() + 44);
+    wav.extend(b"RIFF"); wav.extend((36 + size).to_le_bytes()); wav.extend(b"WAVEfmt ");
+    wav.extend(16_u32.to_le_bytes()); wav.extend(1_u16.to_le_bytes()); wav.extend(1_u16.to_le_bytes());
+    wav.extend(rate.to_le_bytes()); wav.extend((rate * 2).to_le_bytes()); wav.extend(2_u16.to_le_bytes()); wav.extend(16_u16.to_le_bytes());
+    wav.extend(b"data"); wav.extend(size.to_le_bytes()); wav.extend(samples);
+    let scratch = Scratch::new()?;
+    let file = scratch.0.join("narracao.wav");
+    fs::write(&file, wav).map_err(|error| format!("Não foi possível guardar a gravação: {error}"))?;
+    keep_derived(&file, "wav")
+}
+
 /// Space taken by processed copies, and removal of the ones no open project uses.
 fn derived_files(keep: Option<Vec<String>>) -> Outcome<Value> {
     let keep_list = keep.as_ref().map(|list| list.iter().filter_map(|path| real_path(path).ok()).collect::<Vec<_>>());
@@ -960,9 +978,10 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "store_delete" => { let _ = fs::remove_file(drawer(&text("bucket"))?.join(format!("{}.json", clean_name(&text("name"))?))); Value::Null }
         "find_files" => find_files(&text("folder"), &args::<Vec<String>>(input["names"].clone())?)?,
         "save_still" => save_still(&text("path"), input["width"].as_u64().unwrap_or(0) as u32, input["height"].as_u64().unwrap_or(0) as u32, body)?,
+        "save_recording" => save_recording(input["rate"].as_u64().unwrap_or(48_000) as u32, body)?,
         "derived" => derived_files(args(input["keep"].clone())?)?,
         "set_ffmpeg" => {
-            let path = PathBuf::from(text("path"));
+            let path = if text("path").is_empty() { paths().bundled } else { PathBuf::from(text("path")) };
             if !path.is_file() { return Err("Selecione um ffmpeg.exe válido.".into()); }
             lock(&PATHS).ffmpeg = path;
             Value::Null
@@ -1109,6 +1128,13 @@ mod tests {
         assert!((cuts[0].as_f64().unwrap() - 1.0).abs() < 0.05, "{cuts}");
         let light = ask("proxy", json!({ "path": path, "start": 0.0, "duration": 2.0 })).unwrap();
         assert_eq!(light["height"], 180, "a cópia leve nunca aumenta o vídeo");
+    }
+
+    #[test]
+    fn stores_a_narration() {
+        let Some(_bench) = Bench::new() else { return };
+        let Reply::Json(info) = call("save_recording", json!({ "rate": 48_000 }), &vec![0; 96_000]).unwrap() else { panic!("esperava JSON") };
+        assert!((info["duration"].as_f64().unwrap() - 1.0).abs() < 0.01, "{info}");
     }
 
     #[test]
