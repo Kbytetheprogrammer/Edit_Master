@@ -8,7 +8,7 @@ import { command, engine, fileUrl } from '../api.js';
 import { clearRuntimeDiagnostics } from '../runtimeDiagnostics.js';
 import * as S from './store.js';
 import { COMMANDS, comboOf, keysOf, showKeys } from './commands.js';
-import { PROFILES, allThemes, currentTheme, getSettings, loadFontFile, resetSettings, setSettings, useSettings } from './settings.js';
+import { PROFILES, SHAPES, allThemes, currentTheme, getSettings, loadFontFile, resetSettings, setSettings, useSettings } from './settings.js';
 import { contrast } from './themes.js';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
@@ -49,6 +49,8 @@ function ThemeEditor({ look, set }) {
       {own && <Button icon={Trash2} onClick={() => set({ customThemes: look.customThemes.filter(item => item.id !== own.id), theme: 'orange' })}>{t('Excluir')}</Button>}</div>
   </div>;
 }
+const ShapePicker = ({ look, set }) => <div className="shapes" role="radiogroup" aria-label={t('Formato')}>{[['square', 'Quadrado', 1.5, 1], ['round', 'Arredondado', 7, 3]].map(([id, name, r, gap]) => <button type="button" role="radio" key={id} aria-checked={look.shape === id} className={cx(look.shape === id && 'active')} onClick={() => set({ shape: id, ...SHAPES[id] })}>
+  <svg viewBox="0 0 150 78" aria-hidden><rect width={44 - gap} height={42 - gap} rx={r}/><rect x="44" width={62 - gap} height={42 - gap} rx={r}/><rect x="106" width="44" height={42 - gap} rx={r}/><rect y="42" width="150" height="36" rx={r}/><rect className="on" x="112" y="7" width="26" height="8" rx={Math.min(4, r)}/><rect className="clip" x="8" y="50" width="50" height="9" rx={Math.min(4, r)}/><rect className="clip" x="60" y="50" width="38" height="9" rx={Math.min(4, r)}/><rect className="clip" x="8" y="63" width="112" height="8" rx={Math.min(4, r)}/></svg><span>{t(name)}</span></button>)}</div>;
 const ACCENTS = ['', '#ff7900', '#e5484d', '#e93d82', '#8e4ec6', '#3e63dd', '#0091ff', '#12a594', '#30a46c', '#f5d90a'];
 const Accents = ({ value, onChange }) => <div className="accents">{ACCENTS.map(color => <button type="button" key={color} aria-label={color || t('Cor do tema')} title={color || t('Cor do tema')} aria-pressed={value === color} className={cx(!color && 'auto', value === color && 'active')} style={{ background: color || undefined }} onClick={() => onChange(color)}/>)}<Color label={t('Outra cor')} value={value || currentTheme().accent} onChange={onChange}/></div>;
 
@@ -131,13 +133,14 @@ function pages(settings, search) {
   const themes = allThemes().map(item => [item.id, item.name]);
   const hours = Array.from({ length: 24 }, (_, hour) => [hour, `${String(hour).padStart(2, '0')}:00`]);
   return [
-    ['look', 'Personalização', Palette, ['look', ['theme', 'auto', 'lightTheme', 'darkTheme', 'darkFrom', 'darkTo', 'accent', 'radius', 'paneGap', 'animations', 'translucency']], [
+    ['look', 'Personalização', Palette, ['look', ['theme', 'auto', 'lightTheme', 'darkTheme', 'darkFrom', 'darkTo', 'accent', 'shape', 'radius', 'paneGap', 'animations', 'translucency']], [
+      ['Formato', [{ label: t('Formato'), full: <ShapePicker look={look} set={L}/> }]],
       ['Tema', [{ label: t('Tema'), full: <ThemePicker look={look} set={L}/> },
         choose('Trocar sozinho', 'Usa um tema claro de dia e um escuro à noite.', look.auto, [['off', 'Não'], ['system', 'Junto com o Windows'], ['hours', 'Por horário']], auto => L({ auto })),
         look.auto !== 'off' && choose('Tema claro', '', look.lightTheme, themes, lightTheme => L({ lightTheme })), look.auto !== 'off' && choose('Tema escuro', '', look.darkTheme, themes, darkTheme => L({ darkTheme })),
         look.auto === 'hours' && choose('Escurecer às', '', look.darkFrom, hours, value => L({ darkFrom: Number(value) })), look.auto === 'hours' && choose('Clarear às', '', look.darkTo, hours, value => L({ darkTo: Number(value) }))]],
       ['Meu tema', [{ label: t('Meu tema'), full: <ThemeEditor look={look} set={L}/> }]],
-      ['Detalhes', [{ label: t('Cor de destaque'), stacked: true, control: <Accents value={look.accent} onChange={accent => L({ accent })}/> }, slide('Espaço entre os painéis', { value: look.paneGap, base: 3, min: 0, max: 14, unit: ' px', onChange: paneGap => L({ paneGap }) }), slide('Cantos arredondados', { value: look.radius, base: 4, min: 0, max: 18, unit: ' px', onChange: radius => L({ radius }) }),
+      ['Detalhes', [{ label: t('Cor de destaque'), stacked: true, control: <Accents value={look.accent} onChange={accent => L({ accent })}/> }, slide('Espaço entre os painéis', { value: look.paneGap, base: SHAPES[look.shape].paneGap, min: 0, max: 14, unit: ' px', onChange: paneGap => L({ paneGap }) }), slide('Cantos arredondados', { value: look.radius, base: SHAPES[look.shape].radius, min: 0, max: 18, unit: ' px', onChange: radius => L({ radius }) }),
         toggle('Animações', 'Desligue para a interface responder mais rápido.', look.animations, animations => L({ animations })), toggle('Transparência nos painéis', 'Usa mais a placa de vídeo.', look.translucency, translucency => L({ translucency }))]],
     ]],
     ['fonts', 'Fontes', Type, ['look', ['font', 'fontFile', 'textSize', 'bold']], [

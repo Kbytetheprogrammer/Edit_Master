@@ -1,10 +1,12 @@
-import { withLocalization, translateText } from './i18n.js';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { openDialog as open } from './lab.js';
-import { CheckCircle2, ExternalLink, KeyRound, LoaderCircle, LockKeyhole, Upload, Youtube } from 'lucide-react';
+import { errorText } from './api.js';
+import { Button, Row, Select } from './ui/kit.jsx';
+import { Feedback } from './ui/HubParts.jsx';
+import { t } from './ui/text.js';
 
-function YouTubePublish({ initialVideoPath = '', onClose, setNotice, uiLanguage = 'pt-BR' }) {
+export default function YouTubePublish({ initialVideoPath = '', initialTitle = '' }) {
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
   const [connected, setConnected] = useState(false);
@@ -12,48 +14,46 @@ function YouTubePublish({ initialVideoPath = '', onClose, setNotice, uiLanguage 
   const [connecting, setConnecting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [videoPath, setVideoPath] = useState(initialVideoPath);
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialTitle.slice(0, 100));
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
   const [privacy, setPrivacy] = useState('private');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
+  const good = (text, values) => setFeedback({ text: t(text, values) });
+  const bad = (text, error) => setFeedback({ bad: true, text: `${t(text)}${error ? ` ${t(errorText(error))}` : ''}` });
   const [publishedUrl, setPublishedUrl] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     invoke('youtube_connection_status').then(value => { if (!cancelled) setConnected(Boolean(value)); })
-      .catch(error => { if (!cancelled) setFeedback(`Não foi possível consultar a conexão: ${String(error)}`); })
+      .catch(error => { if (!cancelled) bad('Não foi possível consultar a conexão.', error); })
       .finally(() => { if (!cancelled) setChecking(false); });
     return () => { cancelled = true; };
   }, []);
 
   const connect = async () => {
-    if (!clientId.trim() || !clientSecret.trim()) { setFeedback('Informe o Client ID e o Client Secret do aplicativo OAuth do Google.'); return; }
-    setConnecting(true); setFeedback('Abrindo o navegador para autorização segura do YouTube…');
+    setConnecting(true); good('Autorize no navegador que acabou de abrir.');
     try {
-      const message = await invoke('youtube_connect', { clientId: clientId.trim(), clientSecret: clientSecret.trim() });
-      setConnected(true); setFeedback(String(message)); setClientSecret('');
-    } catch (error) { setFeedback(`Falha ao conectar: ${String(error)}`); }
+      await invoke('youtube_connect', { clientId: clientId.trim(), clientSecret: clientSecret.trim() });
+      setConnected(true); setFeedback(null); setClientSecret('');
+    } catch (error) { bad('Não foi possível conectar.', error); }
     finally { setConnecting(false); }
   };
 
   const disconnect = async () => {
-    try { await invoke('youtube_disconnect'); setConnected(false); setFeedback('Conta desconectada. O token de atualização foi removido do Cofre do Windows.'); }
-    catch (error) { setFeedback(`Não foi possível desconectar: ${String(error)}`); }
+    try { await invoke('youtube_disconnect'); setConnected(false); good('Conta desconectada.'); }
+    catch (error) { bad('Não foi possível desconectar.', error); }
   };
 
   const chooseVideo = async () => {
     try {
-      const selected = await open({ multiple: false, directory: false, title: translateText('Selecionar MP4 exportado', uiLanguage), filters: [{ name: translateText('Vídeo MP4', uiLanguage), extensions: ['mp4'] }] });
+      const selected = await open({ multiple: false, directory: false, title: t('Selecionar MP4 exportado'), filters: [{ name: t('Vídeo MP4'), extensions: ['mp4'] }] });
       if (selected && !Array.isArray(selected)) setVideoPath(selected);
-    } catch (error) { setFeedback(`Não foi possível selecionar o MP4: ${String(error)}`); }
+    } catch (error) { bad('Não foi possível abrir o seletor.', error); }
   };
 
   const upload = async () => {
-    if (!connected) { setFeedback('Conecte primeiro uma conta Google.'); return; }
-    if (!videoPath) { setFeedback('Selecione um arquivo MP4.'); return; }
-    if (!title.trim()) { setFeedback('Informe um título para o vídeo.'); return; }
-    setUploading(true); setFeedback('Enviando vídeo em blocos para o YouTube. Não feche o Edit Master durante o envio.'); setPublishedUrl('');
+    setUploading(true); good('Enviando. Não feche o Edit Master.'); setPublishedUrl('');
     try {
       const result = await invoke('upload_video_to_youtube', {
         filePath: videoPath,
@@ -63,37 +63,25 @@ function YouTubePublish({ initialVideoPath = '', onClose, setNotice, uiLanguage 
         privacyStatus: privacy,
       });
       setPublishedUrl(result.videoUrl || '');
-      setFeedback(`Vídeo enviado com sucesso. Privacidade: ${result.privacyStatus || privacy}.`);
-      setNotice?.('O YouTube confirmou o envio do vídeo. Confira o processamento no YouTube Studio.');
-    } catch (error) { setFeedback(`Falha no envio: ${String(error)}`); }
+      good('Vídeo enviado. O YouTube ainda leva um tempo para processar.');
+    } catch (error) { bad('O envio falhou.', error); }
     finally { setUploading(false); }
   };
 
-  return <div className="youtube-publish-body">
-    <div className="youtube-intro"><div className="youtube-mark"><Youtube size={25}/></div><div><span className="eyebrow">EDIT MASTER PUBLISHING</span><h3>Publicar no YouTube</h3><p>Envie um MP4 exportado diretamente para seu canal.</p></div></div>
-    <section className="youtube-section">
-      <div className="youtube-section-head"><b><KeyRound size={15}/> Conexão Google OAuth</b><span className={`ai-key-status ${connected ? 'connected' : ''}`}>{checking ? 'Verificando…' : connected ? 'Conectado' : 'Desconectado'}</span></div>
-      {!connected ? <>
-        <label className="ai-field-label">OAuth Client ID (aplicativo Desktop)</label><input className="ai-text-input" value={clientId} onChange={event => setClientId(event.target.value)} placeholder="Client ID do Google Cloud" autoComplete="off"/>
-        <label className="ai-field-label">OAuth Client Secret</label><input className="ai-text-input" type="password" value={clientSecret} onChange={event => setClientSecret(event.target.value)} placeholder="Client Secret" autoComplete="off"/>
-        <button className="export-button" disabled={connecting || checking} onClick={connect}>{connecting ? <><LoaderCircle size={15} className="spin"/> Aguardando autorização</> : <><Youtube size={15}/> Conectar conta do YouTube</>}</button>
-        <p className="ai-help-copy"><LockKeyhole size={13}/> Crie um cliente OAuth do tipo aplicativo Desktop no seu projeto Google Cloud e habilite YouTube Data API v3. As credenciais são guardadas no Cofre de Credenciais do Windows.</p>
-      </> : <div className="youtube-connected"><CheckCircle2 size={18}/><span>Conta Google autorizada para enviar vídeos.</span><button className="ai-remove-key" onClick={disconnect}>Desconectar conta</button></div>}
-    </section>
-    <section className="youtube-section">
-      <div className="youtube-section-head"><b><Upload size={15}/> Arquivo e detalhes</b></div>
-      <div className="youtube-file-row"><span translate={videoPath ? "no" : undefined} title={videoPath}>{videoPath || 'Nenhum MP4 selecionado'}</span><button className="subtle-button" onClick={chooseVideo}>Selecionar MP4</button></div>
-      <label className="ai-field-label">Título (até 100 caracteres)</label><input className="ai-text-input" maxLength={100} value={title} onChange={event => setTitle(event.target.value)} placeholder="Título do vídeo"/>
-      <label className="ai-field-label">Descrição</label><textarea className="ai-textarea" maxLength={5000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="Descrição do vídeo"/>
-      <label className="ai-field-label">Tags (separadas por vírgula)</label><input className="ai-text-input" value={tags} onChange={event => setTags(event.target.value)} placeholder="edição, tutorial, Edit Master"/>
-      <label className="ai-field-label">Privacidade</label><select className="ai-select" value={privacy} onChange={event => setPrivacy(event.target.value)}><option value="private">Privado (padrão seguro)</option><option value="unlisted">Não listado</option><option value="public">Público</option></select>
-      <div className="ai-consent-note"><LockKeyhole size={14}/><span>O MP4 será enviado ao Google/YouTube após você clicar em Enviar. O padrão é Privado; confira título, descrição, público e direitos do conteúdo antes de publicar.</span></div>
-      <div className="youtube-actions"><button className="subtle-button" disabled={uploading} onClick={onClose}>Fechar</button><button className="export-button" disabled={!connected || uploading || !videoPath || !title.trim()} onClick={upload}>{uploading ? <><LoaderCircle size={15} className="spin"/> Enviando…</> : <><Upload size={15}/> Enviar para o YouTube</>}</button></div>
-    </section>
-    {publishedUrl && <a className="youtube-success-link" href={publishedUrl} target="_blank" rel="noreferrer"><CheckCircle2 size={15}/> Abrir vídeo no YouTube <ExternalLink size={13}/></a>}
-    {feedback && <div className={`ai-feedback ${/Falha|Não foi possível|recusou/i.test(feedback) ? 'error' : ''}`} role="status">{feedback}</div>}
-    <div className="youtube-footer">O Edit Master não inclui credenciais de desenvolvedor próprias. A API do YouTube está sujeita a OAuth, cotas e regras de publicação do Google.</div>
+  return <div className="hub">
+    {connected ? <Row label={t('Conta conectada')}><Button onClick={disconnect}>{t('Desconectar')}</Button></Row> : <>
+      <p className="hint">{t('Para enviar, crie no Google Cloud um cliente OAuth do tipo “App para computador”, com a YouTube Data API v3 ligada. Os dados ficam no Cofre de Credenciais do Windows.')}</p>
+      <Row label="Client ID"><input className="long" value={clientId} aria-label="Client ID" onChange={event => setClientId(event.target.value)} autoComplete="off"/></Row>
+      <Row label="Client Secret"><input className="long" type="password" value={clientSecret} aria-label="Client Secret" onChange={event => setClientSecret(event.target.value)} autoComplete="off"/></Row>
+      <Row><Button disabled={connecting || checking || !clientId.trim() || !clientSecret.trim()} onClick={connect}>{connecting ? t('Esperando a autorização…') : t('Conectar conta')}</Button></Row></>}
+    <hr/>
+    <Row label={t('Vídeo')} hint={videoPath || t('Nenhum MP4 escolhido')}><Button onClick={chooseVideo}>{t('Escolher')}</Button></Row>
+    <Row label={t('Título')}><input className="long" maxLength={100} value={title} aria-label={t('Título')} onChange={event => setTitle(event.target.value)}/></Row>
+    <Row label={t('Descrição')} stacked><textarea maxLength={5000} rows={4} value={description} aria-label={t('Descrição')} onChange={event => setDescription(event.target.value)}/></Row>
+    <Row label={t('Tags')} hint={t('Separadas por vírgula')}><input className="long" value={tags} aria-label={t('Tags')} onChange={event => setTags(event.target.value)}/></Row>
+    <Row label={t('Quem pode ver')}><Select label={t('Quem pode ver')} value={privacy} onChange={setPrivacy} options={[['private', t('Só eu')], ['unlisted', t('Quem tiver o link')], ['public', t('Todo mundo')]]}/></Row>
+    <Feedback value={feedback}/>
+    <div className="export-go"><span>{publishedUrl && <a href={publishedUrl} target="_blank" rel="noreferrer">{t('Abrir no YouTube')}</a>}</span>
+      <Button kind="primary" disabled={!connected || uploading || !videoPath || !title.trim()} onClick={upload}>{uploading ? t('Enviando…') : t('Enviar para o YouTube')}</Button></div>
   </div>;
 }
-
-export default withLocalization(YouTubePublish);

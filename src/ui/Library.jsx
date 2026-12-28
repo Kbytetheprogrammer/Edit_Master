@@ -117,7 +117,7 @@ function Speech() {
 }
 export function AudioPanel() {
   const [part, setPart] = useState('own');
-  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Sons gratuitos', () => S.openPanel('stock')]]}>
+  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Sons gratuitos', () => S.openPanel('stock', { start: 'freesound' })]]}>
     {part === 'own' && <MediaPanel only="audio"/>}{part === 'voice' && <><p className="hint">{t('O monitor toca enquanto você fala, sem som, para não gravar a montagem junto.')}</p><Recorder/></>}{part === 'speech' && <Speech/>}</Split>;
 }
 

@@ -54,12 +54,10 @@ function TemplateDialog({ onClose }) {
 /** The online services were made before 0.9.5 and receive the project in their own format. */
 function Hub({ name, props, onClose }) {
   const { project, media, selection } = S.useStore(s => ({ project: s.project, media: s.media, selection: s.selection }));
-  const { language } = useSettings();
   const [chosen, setChosen] = useState(() => P.clipById(project, selection[0])?.mediaId || media.find(item => item.type !== 'image' && !item.derived)?.id || '');
-  const notice = text => text && S.notify(t(text));
-  if (name === 'ai') return <Dialog title="AI Hub" size="large" onClose={onClose}><AiHub uiLanguage={language} language={language} mediaItems={media.filter(item => !item.derived && !item.missing).map(item => ({ ...item, sourcePath: item.path }))} selectedMediaId={chosen} onSelectMedia={setChosen} subtitles={C.captionsBySource(project)} onApplySrt={(mediaId, cues) => Tools.applySourceCues(mediaId, cues)} onClose={onClose} setNotice={notice}/></Dialog>;
-  if (name === 'stock') return <Dialog title="Media Hub" size="large" onClose={onClose}><StockHub uiLanguage={language} language={language} onMediaAdded={S.addDownloaded} onClose={onClose} setNotice={notice}/></Dialog>;
-  return <Dialog title={t('Publicar no YouTube')} size="large" onClose={onClose}><YouTubePublish uiLanguage={language} language={language} initialVideoPath={props.path || ''} onClose={onClose} setNotice={notice}/></Dialog>;
+  if (name === 'ai') return <Dialog title="AI Hub" size="large" onClose={onClose}><AiHub mediaItems={media.filter(item => !item.derived && !item.missing).map(item => ({ ...item, sourcePath: item.path }))} selectedMediaId={chosen} onSelectMedia={setChosen} subtitles={C.captionsBySource(project)} onApplySrt={Tools.applySourceCues} onSecond={Tools.applySecondCues}/></Dialog>;
+  if (name === 'stock') return <Dialog title="Media Hub" size="large" onClose={onClose}><StockHub onMediaAdded={S.addDownloaded} start={props.start}/></Dialog>;
+  return <Dialog title={t('Publicar no YouTube')} size="large" onClose={onClose}><YouTubePublish initialVideoPath={props.path || ''} initialTitle={project.name}/></Dialog>;
 }
 
 function Dialogs() {
@@ -72,7 +70,7 @@ function Dialogs() {
   if (name === 'settings') return <Settings onClose={() => onClose()} {...props}/>;
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
-  if (name === 'help') return <Dialog title={t('Ajuda')} size="large" onClose={() => onClose()}><HelpCenter language={language} onClose={() => onClose()}/></Dialog>;
+  if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
 }
 

@@ -11,7 +11,7 @@ export const DEFAULTS = {
   language: 'pt-BR',
   look: {
     theme: 'orange', customThemes: [], auto: 'off', lightTheme: 'white', darkTheme: 'orange', darkFrom: 18, darkTo: 6,
-    accent: '', radius: 4, paneGap: 3, density: 'normal', translucency: false, animations: true,
+    accent: '', shape: 'square', radius: 4, paneGap: 3, density: 'normal', translucency: false, animations: true,
     font: '', fontFile: '', textSize: 100, bold: false,
     wallpaper: '', wallpaperMode: 'cover', wallpaperPlace: 'home', wallpaperDim: 45, wallpaperBlur: 0,
     swapPanels: false, monitorTop: true, buttonLabels: true, clock: false, scrollbars: 'normal', cursor: 'normal',
@@ -28,6 +28,9 @@ export const DEFAULTS = {
   layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
   shortcuts: {},
 };
+
+/** The two shapes of the interface. The sliders of the same tab adjust them. */
+export const SHAPES = { square: { radius: 4, paneGap: 3 }, round: { radius: 14, paneGap: 8 } };
 
 /** One tap for the whole "Otimização" tab. */
 export const PROFILES = {
@@ -97,7 +100,7 @@ export function applyLook() {
   if (sheet.textContent !== css) sheet.textContent = css;
   root.lang = settings.language;
   root.dataset.density = look.density; root.dataset.animations = look.animations ? 'on' : 'off'; root.dataset.translucency = look.translucency ? 'on' : 'off';
-  root.dataset.scrollbars = look.scrollbars; root.dataset.cursor = look.cursor; root.dataset.wallpaper = look.wallpaper ? look.wallpaperPlace : 'off';
+  root.dataset.shape = look.shape; root.dataset.scrollbars = look.scrollbars; root.dataset.cursor = look.cursor; root.dataset.wallpaper = look.wallpaper ? look.wallpaperPlace : 'off';
   root.style.setProperty('--fz', look.textSize / 100);
   root.style.setProperty('--radius', `${look.radius}px`);
   root.style.setProperty('--pane-gap', `${Math.max(1, look.paneGap)}px`);

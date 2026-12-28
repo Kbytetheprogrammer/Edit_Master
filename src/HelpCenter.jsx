@@ -1,178 +1,65 @@
-import React from 'react';
-import { withLocalization } from './i18n.js';
+// Help: short answers, by subject, with the shortcuts the person really has.
+import { useState } from 'react';
+import { COMMANDS, showKeys } from './ui/commands.js';
+import { cx } from './ui/kit.jsx';
+import { t } from './ui/text.js';
 
-const lessons = [
-  {
-    title: '01 · Conhecendo o Edit Master',
-    level: 'Iniciante',
-    steps: [
-      'A tela inicial permite criar um projeto novo ou abrir um projeto salvo.',
-      'No editor, a Biblioteca reúne os arquivos importados; o Monitor mostra a prévia; a Timeline organiza os segmentos; o Inspetor apresenta os ajustes do item selecionado.',
-      'A barra superior reúne AI Hub, Media Hub, publicação no YouTube, Ajuda e exportação.',
-      'Salve o projeto com frequência. A edição é não destrutiva: os arquivos originais permanecem no local de origem.'
-    ]
-  },
-  {
-    title: '02 · Criar, abrir e organizar projetos',
-    level: 'Iniciante',
-    steps: [
-      'Na tela inicial, escolha Novo projeto para começar uma montagem.',
-      'Use Abrir projeto para selecionar um arquivo .emproj criado pelo Edit Master. Se um arquivo de mídia tiver sido movido, use Localizar arquivo na Biblioteca.',
-      'Use Salvar projeto + mídia para salvar o projeto e copiar os arquivos de mídia para a pasta do projeto, facilitando transportar ou restaurar o trabalho.',
-      'Mantenha a pasta do projeto completa. Não apague a pasta de mídia enquanto o projeto depender desses arquivos.'
-    ]
-  },
-  {
-    title: '03 · Importar vídeos, imagens e áudios',
-    level: 'Iniciante',
-    steps: [
-      'Clique em Importar arquivos e escolha vídeos, imagens ou áudios compatíveis no seletor do Windows.',
-      'Os arquivos originais não são alterados: o projeto guarda o caminho de cada um e, ao salvar, copia as mídias para a pasta do projeto.',
-      'Também é possível arrastar arquivos do Explorador do Windows para a janela do editor.',
-      'Selecione um item na Biblioteca para visualizar e adicionar à Timeline.'
-    ]
-  },
-  {
-    title: '04 · Montar a Timeline',
-    level: 'Iniciante',
-    steps: [
-      'Arraste itens da Biblioteca para a Timeline ou use o comando de adicionar clipe.',
-      'A faixa visual recebe vídeos e imagens; a faixa de áudio recebe músicas, narrações e efeitos sonoros.',
-      'Selecione um clipe para ver suas propriedades no Inspetor.',
-      'A ordem dos clipes visuais define a sequência básica da montagem nesta versão.'
-    ]
-  },
-  {
-    title: '05 · Cortar, dividir e ajustar clipes',
-    level: 'Intermediário',
-    steps: [
-      'Posicione o indicador de reprodução no ponto em que deseja dividir.',
-      'Use a ferramenta de tesoura ou o atalho S para separar o clipe no ponto atual.',
-      'Para descartar um trecho, divida o clipe nas duas pontas e remova o segmento do meio com a tecla Delete.',
-      'Use Desfazer e Refazer para voltar ou restaurar alterações recentes da Timeline.'
-    ]
-  },
-  {
-    title: '06 · Trabalhar com áudio',
-    level: 'Iniciante',
-    steps: [
-      'Importe arquivos de áudio pela mesma opção Importar arquivos e coloque-os na faixa de áudio.',
-      'Selecione o clipe de áudio para abrir os controles correspondentes no Inspetor.',
-      'Ajuste o ganho/volume e, quando disponíveis, os fades de entrada e saída.',
-      'A exportação atual mistura faixas de áudio em uma montagem básica. Confira o resultado e o sincronismo antes de publicar.',
-      'Use o botão **Extrair áudio de mídia** na Biblioteca. Escolha a origem, selecione MP3, WAV, FLAC, AAC ou OGG e indique onde salvar. O FFmpeg e o FFprobe incluídos no instalador são detectados automaticamente; você também pode selecionar outra instalação. Se a origem não tiver faixa de áudio, o aplicativo mostrará a falha sem substituir o original.'
-    ]
-  },
-  {
-    title: '07 · Imagens, sobreposições e animação',
-    level: 'Intermediário',
-    steps: [
-      'Adicione uma imagem à Timeline para usá-la na composição.',
-      'Selecione o item e abra os controles de sobreposição no Inspetor.',
-      'Ajuste posição, escala, rotação e opacidade para compor a prévia.',
-      'Os quadros-chave permitem registrar valores em instantes diferentes e interpolar o movimento na prévia.',
-      'Posição, escala, rotação, opacidade e keyframes também são aplicados no MP4 exportado. As imagens entram na sequência da montagem; empilhar várias camadas ao mesmo tempo ainda não é possível.'
-    ]
-  },
-  {
-    title: '08 · Legendas e arquivos SRT',
-    level: 'Intermediário',
-    steps: [
-      'Abra o AI Hub e selecione a mídia que deseja transcrever.',
-      'É possível importar legendas SRT existentes e aplicar os trechos ao projeto.',
-      'Os horários definem quando cada legenda aparece e desaparece.',
-      'O setup permite instalar whisper-cli.exe e o modelo Tiny, e o aplicativo os detecta automaticamente. Se você pulou essa etapa, abra o setup de novo e marque o componente ou selecione o executável e o modelo manualmente no AI Hub.',
-      'Revise nomes, pontuação, sincronização e tradução antes de usar as legendas.'
-    ]
-  },
-  {
-    title: '09 · AI Hub e serviços de IA',
-    level: 'Intermediário',
-    steps: [
-      'Abra AI Hub pela barra superior.',
-      'Os provedores online exigem uma chave de API própria. O aplicativo guarda as chaves no Cofre de Credenciais do Windows.',
-      'Nunca compartilhe sua chave de API nem a publique em capturas de tela, arquivos ou no repositório.',
-      'Os serviços online podem ter limites, custos e termos próprios. Verifique as condições do provedor antes de usar.'
-    ]
-  },
-  {
-    title: '10 · Media Hub: imagens, vídeos e sons',
-    level: 'Intermediário',
-    steps: [
-      'Abra Media Hub e escolha Pexels, Pixabay ou Freesound.',
-      'Pexels e Pixabay oferecem pesquisa de imagens e vídeos; Freesound oferece pesquisa de áudio.',
-      'Cada provedor exige que o usuário configure sua própria chave de API. As chaves são armazenadas no Cofre de Credenciais do Windows.',
-      'Digite um termo, escolha o tipo de mídia e clique em Buscar.',
-      'Confira autor, página de origem e licença antes de baixar e publicar. A disponibilidade depende das APIs e dos limites de cada serviço.'
-    ]
-  },
-  {
-    title: '11 · Exportar MP4 em Full HD a 60 FPS',
-    level: 'Intermediário',
-    steps: [
-      'Antes de exportar, confirme que a Timeline contém pelo menos um vídeo ou uma imagem e que os arquivos de origem continuam acessíveis.',
-      'Abra Exportar MP4. FFmpeg e FFprobe incluídos no instalador são detectados automaticamente; se necessário, selecione um ffmpeg.exe confiável manualmente.',
-      'A predefinição de destino é Full HD 1920 × 1080 a 60 FPS, com vídeo H.264 e áudio AAC.',
-      'Escolha um destino com extensão .mp4 e aguarde a conclusão.',
-      'O MP4 reproduz os segmentos visuais em sequência, com cortes, velocidade, correção de cor, transformações, keyframes, títulos e legendas, e mistura as faixas de áudio por baixo. Transições entre clipes e várias camadas simultâneas ainda não são renderizadas.'
-    ]
-  },
-  {
-    title: '12 · Publicar no YouTube',
-    level: 'Intermediário',
-    steps: [
-      'Exporte o vídeo MP4 primeiro e confira o arquivo final.',
-      'Abra YouTube na barra superior e siga o fluxo de conexão da conta.',
-      'Preencha título, descrição e demais informações solicitadas.',
-      'Confira o vídeo e as configurações antes de confirmar o envio. A publicação depende da autorização da conta e das regras do YouTube.'
-    ]
-  },
-  {
-    title: '13 · Preferências e desempenho',
-    level: 'Intermediário',
-    steps: [
-      'Abra Configurações para ajustar as preferências disponíveis.',
-      'O modo econômico reduz algumas atualizações visuais para ajudar em computadores modestos.',
-      'O orçamento de cache controla a preferência de memória/cache quando a opção estiver disponível.',
-      'Se a prévia ficar lenta, feche outros aplicativos pesados e reduza a carga de mídia simultânea.'
-    ]
-  },
-  {
-    title: '14 · Solução de problemas e boas práticas',
-    level: 'Todos os níveis',
-    steps: [
-      'Se um arquivo não abrir, confirme se o formato é compatível e tente importá-lo novamente pelo seletor nativo.',
-      'Se a exportação falhar, verifique o caminho do FFmpeg, a presença do FFprobe, os caminhos dos arquivos originais e o espaço livre em disco.',
-      'Se o Media Hub não buscar resultados, confira a chave de API, a conexão e os limites do provedor.',
-      'Se a transcrição local falhar, confirme os caminhos do whisper-cli.exe, do modelo .bin e do FFmpeg.',
-      'Salve cópias de segurança dos projetos importantes e teste o MP4 antes de apagar ou mover os arquivos originais.',
-      'Relate falhas com a versão do Edit Master, a mensagem de erro e os passos para reproduzi-la. Nunca inclua chaves de API ou dados privados.'
-    ]
-  }
+const TOPICS = [
+  ['Começar', [
+    ['Os dois modos', 'O modo iniciante mostra um passo por vez, nas abas de cima. O modo profissional mostra tudo na tela. A troca fica no alto, à direita, e não mexe no projeto: a seleção, o cursor e o desfazer continuam iguais.'],
+    ['Trazer arquivos', 'Use Importar na biblioteca ou solte os arquivos na janela. Os originais nunca são alterados.'],
+    ['Montar', 'Arraste da biblioteca para a linha do tempo, ou clique no + do arquivo. A faixa Principal junta os clipes sem deixar buraco enquanto o ímã estiver ligado. Solte na linha “Nova camada” para pôr algo por cima.'],
+    ['Salvar', 'Salvar grava o projeto e copia as mídias para uma pasta ao lado dele. O programa também guarda uma cópia sozinho de tempos em tempos e oferece recuperar se fechar de repente.'],
+  ]],
+  ['Cortar', [
+    ['Dividir', 'Leve o cursor até o ponto e use a tesoura ou a tecla {split}. {trimStart} tira o que vem antes do cursor, {trimEnd} tira o que vem depois.'],
+    ['Aparar', 'Puxe a borda do clipe. O monitor mostra o quadro da borda enquanto você puxa.'],
+    ['Tirar silêncios', 'Selecione o clipe. No modo profissional, abra a aba Som; no iniciante, a aba Cortar. Meça primeiro para ver quanto vai sair.'],
+    ['Cortar pela fala', 'Em Legendas, Cortar pela fala, transcreva o vídeo, marque as palavras com o mouse e corte. O vídeo é cortado junto.'],
+    ['Cortar por cena', 'Clique com o botão direito no menu do clipe ou use a aba Movimento para dividir o vídeo onde a imagem muda.'],
+  ]],
+  ['Texto e legendas', [
+    ['Títulos', 'Escolha um modelo em Texto. Mova e gire direto no monitor. Fonte, contorno, sombra e animação ficam nos ajustes do texto.'],
+    ['Legenda automática', 'Em Legendas, Criar, escolha o idioma e clique em Legendar a fala. O Whisper ouve o áudio neste computador.'],
+    ['Palavra destacada', 'Em Legendas, Estilo, ligue Destacar a palavra falada. Funciona nas legendas criadas pelo programa, que conhecem o tempo de cada palavra.'],
+    ['Dois idiomas', 'Traduza no AI Hub ou abra um SRT traduzido em Outro idioma. A tradução entra embaixo da original.'],
+  ]],
+  ['Imagem', [
+    ['Cor', 'A aba Cor tem luz, curvas, cores por tom, rodas e LUT. Um filtro pronto pode ser usado junto.'],
+    ['Fundo verde', 'Na aba Básico, em Fundo, ligue o fundo verde e clique na cor dentro do monitor. Remover fundo recorta pessoas sem tela verde.'],
+    ['Transições', 'Escolha uma transição: ela entra no corte mais perto do cursor. O losango entre dois clipes também abre a biblioteca.'],
+    ['Quadros-chave', 'O losango ao lado de cada ajuste marca o valor naquele instante. Marque outro valor mais à frente e o programa faz o caminho entre os dois.'],
+    ['Várias camadas', 'O que está na faixa de cima cobre o que está embaixo. Mesclagem, máscara e opacidade mudam como elas se misturam.'],
+  ]],
+  ['Som', [
+    ['Volume e fades', 'Selecione o clipe e abra Som. Reduzir ruído e igualar volume criam uma cópia tratada; o original fica guardado.'],
+    ['Música com fala', 'Selecione a música e use Abaixar quando alguém fala.'],
+    ['Narração', 'Em Áudio, Narração, grave enquanto o monitor passa a montagem.'],
+    ['Batidas', 'Marcar batidas coloca marcadores no ritmo da música, e os cortes encaixam neles.'],
+  ]],
+  ['Exportar', [
+    ['Qual formato', 'MP4 em H.264 abre em qualquer lugar. H.265 gera arquivo menor, mas aparelhos antigos podem não abrir.'],
+    ['Só um pedaço', 'Marque o começo com {rangeFrom} e o fim com {rangeTo}. Na exportação, escolha esse trecho.'],
+    ['Mais rápido', 'Se a placa de vídeo souber converter, ela aparece em Avançado, em Quem faz a conversão.'],
+  ]],
+  ['Está lento', [
+    ['Perfil leve', 'Em Configurações, Otimização, escolha o perfil Leve. Ele desliga o que mais pesa na prévia; a exportação continua completa.'],
+    ['Vídeo em 4K', 'O programa cria uma prévia leve para arquivos grandes. A exportação sempre usa o original.'],
+    ['Deu defeito', 'Em Configurações, Sobre, abra o Diagnóstico completo. Ele testa o programa inteiro e gera um relatório com o lugar de cada falha.'],
+  ]],
 ];
 
-function HelpCenter({ onClose }) {
-  return (
-    <div className="help-body help-course">
-      <div className="help-course-intro">
-        <b>Curso completo · Do primeiro projeto à publicação</b>
-        <p>14 aulas organizadas por nível. Abra cada aula e siga os passos na ordem. Os avisos identificam recursos que ainda estão em desenvolvimento para que o tutorial não prometa funções que esta versão ainda não entrega.</p>
-      </div>
-      <div className="help-course-lessons">
-        {lessons.map((lesson, index) => (
-          <details className="help-lesson" key={lesson.title} open={index === 0}>
-            <summary><span>{lesson.title}</span><small>{lesson.level} · {lesson.steps.length} etapas</small></summary>
-            <ol>{lesson.steps.map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}</ol>
-          </details>
-        ))}
-      </div>
-      <div className="help-course-note">
-        <b>Nota sobre esta versão</b>
-        <p>Este curso descreve o comportamento da versão beta. No setup você escolhe se quer instalar FFmpeg/FFprobe e Whisper Tiny; sem eles, exportar e transcrever dependem de uma instalação sua. Transições entre clipes, várias camadas simultâneas e o atualizador pela internet ainda não fazem parte desta versão.</p>
-      </div>
-      <button className="export-button" onClick={onClose}>Concluir curso</button>
-    </div>
-  );
-}
+/** `{split}` in a text becomes the key that the person uses for that command. */
+const withKeys = text => t(text, Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map(([, id]) => [id, showKeys(id) || t(COMMANDS[id][0])])));
 
-export default withLocalization(HelpCenter);
+export default function HelpCenter() {
+  const [active, setActive] = useState(0);
+  const keys = active === TOPICS.length;
+  return <>
+    <nav className="settings-nav" aria-label={t('Assuntos')}><div role="tablist" aria-orientation="vertical">{[...TOPICS.map(topic => topic[0]), 'Atalhos'].map((name, index) => <button type="button" role="tab" key={name} aria-selected={active === index} className={cx(active === index && 'active')} onClick={() => setActive(index)}><span>{t(name)}</span></button>)}</div></nav>
+    <div className="settings-page help-page" key={active}>
+      {keys ? <ul className="help-keys">{Object.keys(COMMANDS).filter(id => showKeys(id)).map(id => <li key={id}><span>{t(COMMANDS[id][0])}</span><kbd>{showKeys(id)}</kbd></li>)}</ul>
+        : <dl>{TOPICS[active][1].map(([name, text]) => <div key={name}><dt>{t(name)}</dt><dd>{withKeys(text)}</dd></div>)}</dl>}
+    </div>
+  </>;
+}

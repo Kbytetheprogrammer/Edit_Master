@@ -1,13 +1,15 @@
-import { withLocalization, translateText } from './i18n.js';
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { openDialog as open } from './lab.js';
-import { AudioLines, CheckCircle2, Download, ExternalLink, Film, Image as ImageIcon, KeyRound, LoaderCircle, Music2, Search, ShieldCheck, Trash2, Video } from 'lucide-react';
+import { errorText } from './api.js';
+import { Button, Chips, Empty, Select } from './ui/kit.jsx';
+import { Feedback, KeyField } from './ui/HubParts.jsx';
+import { t } from './ui/text.js';
 
 const PROVIDERS = [
-  { id: 'pexels', label: 'Pexels', description: 'Fotos e vídeos gratuitos' },
-  { id: 'pixabay', label: 'Pixabay', description: 'Fotos e vídeos gratuitos' },
-  { id: 'freesound', label: 'Freesound', description: 'Efeitos e gravações de áudio' },
+  { id: 'pexels', label: 'Pexels', site: 'https://www.pexels.com/api/' },
+  { id: 'pixabay', label: 'Pixabay', site: 'https://pixabay.com/api/docs/' },
+  { id: 'freesound', label: 'Freesound', site: 'https://freesound.org/apiv2/apply/' },
 ];
 
 const MEDIA_TYPES = {
@@ -16,18 +18,18 @@ const MEDIA_TYPES = {
   freesound: [{ id: 'audio', label: 'Áudios' }],
 };
 
-function StockHub({ onMediaAdded, onClose, setNotice, uiLanguage = 'pt-BR' }) {
-  const [provider, setProvider] = useState('pexels');
-  const [mediaType, setMediaType] = useState('image');
+export default function StockHub({ onMediaAdded, start = 'pexels' }) {
+  const [provider, setProvider] = useState(start);
+  const [mediaType, setMediaType] = useState(start === 'freesound' ? 'audio' : 'image');
   const [query, setQuery] = useState('');
-  const [apiKey, setApiKey] = useState('');
   const [keyStatuses, setKeyStatuses] = useState({ pexels: false, pixabay: false, freesound: false });
   const [busyKey, setBusyKey] = useState(false);
   const [busySearch, setBusySearch] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
   const [results, setResults] = useState([]);
-  const [feedback, setFeedback] = useState('');
-  const [page, setPage] = useState(1);
+  const [feedback, setFeedback] = useState(null);
+  const good = (text, values) => setFeedback({ text: t(text, values) });
+  const bad = (text, error) => setFeedback({ bad: true, text: `${t(text)}${error ? ` ${t(errorText(error))}` : ''}` });
 
   const selectedProvider = PROVIDERS.find(item => item.id === provider) || PROVIDERS[0];
   const hasKey = Boolean(keyStatuses[provider]);
@@ -36,58 +38,45 @@ function StockHub({ onMediaAdded, onClose, setNotice, uiLanguage = 'pt-BR' }) {
   useEffect(() => {
     if (!types.some(item => item.id === mediaType)) setMediaType(types[0].id);
     setResults([]);
-    setFeedback('');
-    setPage(1);
+    setFeedback(null);
   }, [provider]);
 
   useEffect(() => {
     let cancelled = false;
     invoke('stock_provider_key_status', { provider })
       .then(value => { if (!cancelled) setKeyStatuses(old => ({ ...old, [provider]: Boolean(value) })); })
-      .catch(error => { if (!cancelled) setFeedback(`Não foi possível verificar a chave: ${String(error)}`); });
+      .catch(error => { if (!cancelled) bad('Não foi possível consultar a chave.', error); });
     return () => { cancelled = true; };
   }, [provider]);
 
-  const saveKey = async () => {
-    if (!apiKey.trim()) { setFeedback('Cole uma chave de API antes de salvar.'); return; }
+  const saveKey = async apiKey => {
     setBusyKey(true);
-    try {
-      await invoke('save_stock_provider_key', { provider, apiKey: apiKey.trim() });
-      setKeyStatuses(old => ({ ...old, [provider]: true }));
-      setApiKey('');
-      setFeedback(`Chave ${selectedProvider.label} salva no Cofre de Credenciais do Windows.`);
-    } catch (error) { setFeedback(String(error)); }
+    try { await invoke('save_stock_provider_key', { provider, apiKey }); setKeyStatuses(old => ({ ...old, [provider]: true })); setFeedback(null); return true; }
+    catch (error) { bad('Não foi possível salvar a chave.', error); return false; }
     finally { setBusyKey(false); }
   };
-
   const removeKey = async () => {
     setBusyKey(true);
-    try {
-      await invoke('remove_stock_provider_key', { provider });
-      setKeyStatuses(old => ({ ...old, [provider]: false }));
-      setFeedback('Chave removida do Cofre de Credenciais.');
-      setResults([]);
-    } catch (error) { setFeedback(String(error)); }
+    try { await invoke('remove_stock_provider_key', { provider }); setKeyStatuses(old => ({ ...old, [provider]: false })); setResults([]); good('Chave removida.'); }
+    catch (error) { bad('Não foi possível remover a chave.', error); }
     finally { setBusyKey(false); }
   };
 
   const search = async () => {
-    if (!hasKey) { setFeedback(`Configure primeiro a chave de API de ${selectedProvider.label}.`); return; }
-    if (!query.trim()) { setFeedback('Digite o que deseja procurar.'); return; }
-    setBusySearch(true); setFeedback('Buscando na biblioteca selecionada…');
+    if (!hasKey || !query.trim() || busySearch) return;
+    setBusySearch(true); setFeedback(null);
     try {
       const found = await invoke('search_stock_media', { provider, query: query.trim(), mediaType });
       setResults(Array.isArray(found) ? found : []);
-      setPage(1);
-      setFeedback(found?.length ? `${found.length} resultado(s) encontrados. Confira a licença e a autoria antes de usar.` : 'Nenhum resultado encontrado. Tente outros termos.');
-    } catch (error) { setResults([]); setFeedback(`Falha na busca: ${String(error)}`); }
+      if (!found?.length) good('Nada encontrado. Tente outra palavra.');
+    } catch (error) { setResults([]); bad('A busca falhou.', error); }
     finally { setBusySearch(false); }
   };
 
   const addToLibrary = async (item) => {
     setDownloadingId(item.id);
     try {
-      const folder = await open({ directory: true, multiple: false, title: translateText('Escolha onde salvar a mídia stock', uiLanguage) });
+      const folder = await open({ directory: true, multiple: false, title: t('Escolha onde salvar') });
       if (!folder || Array.isArray(folder)) return;
       const downloaded = await invoke('download_stock_media', {
         provider: item.provider,
@@ -101,40 +90,23 @@ function StockHub({ onMediaAdded, onClose, setNotice, uiLanguage = 'pt-BR' }) {
         licenseUrl: item.licenseUrl,
       });
       await onMediaAdded?.(downloaded);
-      setFeedback(`“${downloaded.name}” foi baixado e adicionado à biblioteca de mídia.`);
-      setNotice?.(`Media Hub: mídia adicionada por ${item.provider}. A origem e a licença foram preservadas no projeto.`);
-    } catch (error) { setFeedback(`Não foi possível adicionar a mídia: ${String(error)}`); }
+      good('“{name}” está na biblioteca.', { name: downloaded.name });
+    } catch (error) { bad('Não foi possível baixar.', error); }
     finally { setDownloadingId(''); }
   };
 
-  return <div className="stock-hub-body">
-    <div className="stock-hub-intro">
-      <div className="stock-hub-mark"><ImageIcon size={24}/></div>
-      <div><span className="eyebrow">EDIT MASTER ASSET LIBRARY</span><h3>Media Hub</h3><p>Busque imagens, vídeos e sons gratuitos para adicionar ao projeto.</p></div>
-    </div>
-    <div className="stock-provider-tabs">
-      {PROVIDERS.map(item => <button type="button" key={item.id} className={provider === item.id ? 'active' : ''} onClick={() => setProvider(item.id)}><b>{item.label}</b><small>{item.description}</small><span className={keyStatuses[item.id] ? 'stock-ready' : 'stock-not-ready'}>{keyStatuses[item.id] ? 'Chave conectada' : 'Configurar chave'}</span></button>)}
-    </div>
-    <section className="stock-config-section">
-      <div className="ai-section-title"><KeyRound size={15}/><b>Credencial de API — {selectedProvider.label}</b><span className={`ai-key-status ${hasKey ? 'connected' : ''}`}>{hasKey ? 'Conectada' : 'Não configurada'}</span></div>
-      {!hasKey ? <div className="ai-key-row"><input type="password" autoComplete="off" spellCheck="false" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder={`Cole sua chave de API ${selectedProvider.label}`}/><button className="export-button" disabled={busyKey || !apiKey.trim()} onClick={saveKey}>{busyKey ? 'Salvando…' : 'Salvar chave'}</button></div> : <button className="ai-remove-key" disabled={busyKey} onClick={removeKey}><Trash2 size={13}/> Remover chave salva</button>}
-      <p className="ai-help-copy"><ShieldCheck size={13}/> As chaves ficam no Cofre de Credenciais do Windows. O Edit Master não fornece chaves próprias.</p>
-    </section>
-    <section className="stock-search-section">
-      <div className="stock-search-row"><input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void search(); }} placeholder={provider === 'freesound' ? 'Ex.: chuva, passos, ambiente...' : 'Ex.: natureza, cidade, tecnologia...'}/><select className="ai-select" value={mediaType} onChange={event => setMediaType(event.target.value)}>{types.map(type => <option value={type.id} key={type.id}>{type.label}</option>)}</select><button className="export-button" disabled={busySearch || !hasKey} onClick={search}>{busySearch ? <><LoaderCircle size={15} className="spin"/> Buscando</> : <><Search size={15}/> Buscar</>}</button></div>
-      <div className="stock-results-head"><b>Resultados</b><span>{results.length} item(ns)</span></div>
-      {results.length ? <div className="stock-results-grid">{results.map(item => <article className="stock-result-card" key={`${item.provider}-${item.id}`}>
-        <div className="stock-result-preview">
-          {item.mediaType === 'audio' ? <div className="stock-audio-preview"><Music2 size={26}/><audio controls preload="none" src={item.previewUrl}/></div> : item.previewUrl ? <img src={item.previewUrl} alt={item.name} loading="lazy"/> : <div className="stock-no-preview">{item.mediaType === 'video' ? <Video size={25}/> : <ImageIcon size={25}/>}</div>}
-          <span className="stock-result-type">{item.mediaType === 'audio' ? 'ÁUDIO' : item.mediaType === 'video' ? 'VÍDEO' : 'IMAGEM'}</span>
-        </div>
-        <div className="stock-result-info"><b translate="no" title={item.name}>{item.name}</b><small>Por <span translate="no">{item.author || 'Criador não informado'}</span></small><small translate="no" className="stock-license">{item.license}</small><a href={item.pageUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> Ver origem e licença</a><button className="subtle-button" disabled={downloadingId === item.id} onClick={() => addToLibrary(item)}>{downloadingId === item.id ? <><LoaderCircle size={14} className="spin"/> Baixando…</> : <><Download size={14}/> Adicionar à biblioteca</>}</button></div>
-      </article>)}</div> : <div className="stock-empty"><Search size={22}/><b>Nenhum resultado para mostrar</b><span>Configure uma chave, digite um termo e clique em Buscar.</span></div>}
-    </section>
-    <div className="stock-attribution"><b>Créditos e licenças</b><span>Confira sempre a licença do material antes de publicar. O Edit Master salva um arquivo de origem/licença ao lado de cada download e preserva os créditos ao salvar o projeto.</span><span>Imagens e vídeos fornecidos por <a href="https://www.pexels.com" target="_blank" rel="noreferrer">Pexels</a> e <a href="https://pixabay.com" target="_blank" rel="noreferrer">Pixabay</a>. Áudios fornecidos por <a href="https://freesound.org" target="_blank" rel="noreferrer">Freesound</a>.</span></div>
-    {feedback && <div className={`ai-feedback ${/Falha|Não foi possível|não encontrada/i.test(feedback) ? 'error' : ''}`} role="status">{feedback}</div>}
-    <div className="stock-footer"><span>As APIs são gratuitas dentro dos limites e termos de cada provedor; cada usuário fornece sua chave.</span><button className="subtle-button" onClick={onClose}>Fechar Media Hub</button></div>
+  return <div className="hub">
+    <Chips label={t('Site')} value={provider} onChange={setProvider} options={PROVIDERS.map(item => [item.id, item.label])}/>
+    {!hasKey && <p className="hint">{t('Cada pessoa usa a própria chave, que é gratuita.')} <a href={selectedProvider.site} target="_blank" rel="noreferrer">{t('Pedir uma chave ao {name}', { name: selectedProvider.label })}</a></p>}
+    <KeyField key={provider} brand={selectedProvider.label} ready={hasKey} busy={busyKey} onSave={saveKey} onRemove={removeKey}/>
+    <form className="hub-search" onSubmit={event => { event.preventDefault(); search(); }}><input value={query} aria-label={t('Procurar')} onChange={event => setQuery(event.target.value)} placeholder={provider === 'freesound' ? t('chuva, passos, multidão') : t('praia, cidade à noite, café')}/>
+      {types.length > 1 && <Select label={t('Tipo')} value={mediaType} onChange={setMediaType} options={types.map(type => [type.id, t(type.label)])}/>}
+      <Button kind="primary" disabled={busySearch || !hasKey || !query.trim()} onClick={search}>{busySearch ? t('Procurando…') : t('Procurar')}</Button></form>
+    <Feedback value={feedback}/>
+    {results.length ? <ul className="hub-results">{results.map(item => <li key={`${item.provider}-${item.id}`}>
+      {item.mediaType === 'audio' ? <audio controls preload="none" src={item.previewUrl}/> : <img src={item.previewUrl} alt="" loading="lazy"/>}
+      <b title={item.name}>{item.name}</b><small>{[item.author, item.license].filter(Boolean).join(', ')}</small>
+      <div><Button disabled={Boolean(downloadingId)} onClick={() => addToLibrary(item)}>{downloadingId === item.id ? t('Baixando…') : t('Baixar')}</Button><a href={item.pageUrl} target="_blank" rel="noreferrer">{t('Ver no site')}</a></div></li>)}</ul>
+      : hasKey && !feedback && <Empty title={t('Procure imagens, vídeos e sons')}>{t('O autor e a licença ficam guardados junto do arquivo e do projeto. Confira a licença antes de publicar.')}</Empty>}
   </div>;
 }
-
-export default withLocalization(StockHub);

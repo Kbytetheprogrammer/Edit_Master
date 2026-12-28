@@ -68,7 +68,7 @@ function Handles({ frame }) {
     {lines.map(([axis, at]) => <i key={axis} className={cx('magnet-line', axis)} style={axis === 'v' ? { left: `${at}%` } : { top: `${at}%` }}/>)}
     <div className="handles" style={{ ...box, transform: `rotate(${bounds.rotation}deg)`, transformOrigin: origin }} onPointerDown={move} onDoubleClick={() => { if (clip.text) document.querySelector('.inspector textarea, .step-panel textarea')?.focus(); }}>
       {['nw', 'ne', 'sw', 'se'].map(corner => <b key={corner} className={corner} onPointerDown={resize}/>)}
-      <b className="turn" onPointerDown={turn}><RotateCw size={11}/></b>
+      <b className={cx('turn', box.top + box.height > h - 8 && 'inside')} onPointerDown={turn}><RotateCw size={11}/></b>
     </div>
   </>;
 }

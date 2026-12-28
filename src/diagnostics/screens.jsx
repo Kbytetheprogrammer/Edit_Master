@@ -131,6 +131,12 @@ export async function* screenChecks({ full }, tools) {
         await mode(value); S.setState(place);
         for (const clip of [null, ...S.getState().project.clips]) { S.setState({ selection: clip ? [clip.id] : [], transition: null }); await settle(); clean([`Modo ${label}`, `Painel ${Object.values(place)[0]}`, `Selecionar ${clip ? `${clip.type} “${clip.name}”` : 'nada'}`]); }
         S.setState({ selection: [], transition: S.getState().project.clips.find(clip => clip.transition)?.id || null });
+        // Every part of the panel, and in the beginner mode every group above it.
+        const parts = selector => [...stage.host.querySelectorAll(selector)];
+        for (let group = 0; group < Math.max(1, parts('.step-panel > .chips button').length); group += 1) {
+          parts('.step-panel > .chips button')[group]?.click(); await settle();
+          for (let index = 0; index < parts('.split-index [role=tab]').length; index += 1) { const tab = parts('.split-index [role=tab]')[index]; tab.click(); await settle(); clean([`Modo ${label}`, `Painel ${Object.values(place)[0]}`, `Parte ${nameOf(tab)}`]); }
+        }
       })];
     }
     const tabs = ['basic', 'color', 'sound', 'speed', 'motion', 'effects'];
@@ -170,7 +176,7 @@ export async function* screenChecks({ full }, tools) {
     yield ['Idiomas', guarded(['Trocar o idioma'], async () => { for (const language of LANGUAGES) { setSettings('language', language); for (const value of ['pro', 'beginner']) { await mode(value); clean([`Idioma ${language}`]); } S.setState({ dialog: { name: 'settings', props: {} } }); await pause(100); S.setState({ dialog: null }); } setSettings('language', 'pt-BR'); })];
     yield ['Opções de aparência e desempenho', guarded(['Ligar e desligar cada opção'], async () => {
       const base = getSettings(); let count = 0;
-      const options = { density: ['compact', 'normal', 'wide'], scrollbars: ['thin', 'normal', 'wide'], cursor: ['normal', 'large'], radius: [0, 18] };
+      const options = { shape: ['round', 'square'], density: ['compact', 'normal', 'wide'], scrollbars: ['thin', 'normal', 'wide'], cursor: ['normal', 'large'], radius: [0, 18] };
       for (const group of ['look', 'editor', 'power']) for (const [key, value] of Object.entries(DEFAULTS[group])) {
         const values = typeof value === 'boolean' ? [true, false] : options[key] || []; if (key === 'mode') continue;
         for (const next of values) { setSettings(group, { [key]: next }); await settle(); clean([`${group}.${key} = ${next}`]); count += 1; }

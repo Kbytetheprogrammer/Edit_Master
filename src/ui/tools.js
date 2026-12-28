@@ -79,6 +79,8 @@ export async function autoCaptions(language = 'auto', { onlyWords = false } = {}
 export const applySourceCues = (mediaId, cues) => S.edit(project => C.replaceCaptions(project, C.placeCues(project, mediaId, cues, captionLook(), captionPlace()), mediaId));
 
 const pickSrt = async () => { const path = await openDialog({ multiple: false, title: t('Abrir legenda'), filters: [{ name: 'SRT', extensions: ['srt'] }] }); return path ? parseSrt(await command('read_srt_file', { filePath: path }), '') : null; };
+/** Translated cues of a media go under the captions that are already there. */
+export const applySecondCues = (mediaId, cues) => S.edit(project => C.addSecondLanguage(project, C.placeCues(project, mediaId, cues, captionLook(), captionPlace()).map(clip => ({ start: clip.start, end: endOf(clip), text: clip.text.content }))));
 export async function importSrt(second = false) {
   try {
     const cues = await pickSrt();
