@@ -142,50 +142,49 @@ Pontos ainda a revisar:
 
 ### Tela preta / regressão anterior
 
-Uma build beta abriu com tela preta. Foi encontrada uma possível causa em `LocalizedTree`, no arquivo `src/i18n.js`, que podia remover props React ao clonar elementos. Foi feita uma correção para preservar props.
+A causa da tela preta foi `HelpCenter.jsx`: o componente usava `withLocalization` sem importar a função, e o erro derrubava a interface inteira na inicialização. Corrigido na branch `claude/edit-master-1.0-polido`.
 
-Commit:
-- `1fdd277a5f33b5150f297188965307738d0006ec`
+O aplicativo agora grava `INTERFACE PRONTA` em `%LOCALAPPDATA%\Edit Master\Logs\edit-master.log` quando a tela termina de ser desenhada, e o GitHub Actions só entrega o setup se essa linha aparecer num Windows real. **Falta a confirmação no computador do responsável** antes de dar o caso por encerrado.
 
-A correção passou no CI, mas o responsável relatou que a beta continuou preta. Depois, ele removeu a beta e reinstalou uma Alpha Stable 1.0 que abriu normalmente.
+## Temas
 
-**Não declarar a tela preta resolvida.** Comparar as alterações posteriores com essa baseline conhecida como funcional e testar o arranque real no Windows.
+As cores ficam em variáveis no início de `src/styles.css` (`--bg`, `--surface`, `--text`, `--accent`…). Cada tema troca só as variáveis, por `data-theme` no `<html>`. Não escrever cores fixas nos componentes: era isso que quebrava os temas branco e mesclado.
 
-## Limitações conhecidas do renderizador que exigem atenção
+## Exportação MP4 (`src-tauri/src/render.rs`)
 
-O renderizador FFmpeg atual não deve ser descrito como equivalente completo à prévia. As limitações registradas incluem:
-- Composição de overlays e transformações.
-- Textos e títulos.
-- Legendas.
-- Keyframes.
-- Transições e certos efeitos.
-- Posicionamento arbitrário de clipes de áudio e mixagem em camadas.
+O MP4 segue o que o monitor mostra: cortes, velocidade, cor, transformações, keyframes, títulos, legendas, posição e mixagem dos áudios. A cor usa as mesmas fórmulas dos filtros CSS.
 
-A lógica atual concatena clipes visuais em sequência. O áudio adicional tem limitações de posicionamento/mixagem, conforme comentários no código. Inspecionar o código atual antes de assumir que qualquer limitação foi resolvida.
+Ainda não é exportado:
+- Transições entre clipes.
+- Mais de uma camada visual ao mesmo tempo: os clipes visuais saem em sequência.
 
-## Instalador, dependências e segurança — revisão obrigatória
+## Instalação e desinstalação
 
-- Confirmar que FFmpeg, FFprobe, Whisper.cpp e o modelo pequeno são realmente empacotados no instalador.
-- Auditar o fluxo NSIS, registro do desinstalador e remoção sem apagar projetos/arquivos pessoais do usuário.
-- Verificar URLs e versões fixas dos binários baixados no CI; evitar dependência de releases mutáveis `latest` sem hashes/verificação.
-- Auditar licenças do FFmpeg (incluindo build GPL), Whisper.cpp e modelo distribuído.
-- Não prometer ausência de avisos do SmartScreen: não há assinatura Authenticode confirmada.
+| Arquivo | Função |
+|---|---|
+| `installer/Wizard.cs` | Janela, controles e detecção da instalação, usados pelos dois programas |
+| `installer/Setup.cs` | Instalador: escolhe pasta, componentes e disco e roda o pacote NSIS embutido em silêncio |
+| `installer/Uninstaller.cs` | Desinstalador próprio, aberto pelo Windows e pelo aplicativo |
+| `src-tauri/nsis/installer-hooks.nsh` | O que o pacote NSIS faz além do modelo padrão do Tauri |
+| `installer/prepare-media-tools.ps1` | Baixa FFmpeg e Whisper e confere os hashes |
+| `installer/build-installer.ps1` | Monta o setup final em `installer/out` |
+| `installer/test-setup.ps1` | Instala, abre, atualiza e desinstala no Windows do GitHub Actions |
+
+- O modelo NSIS é o do próprio Tauri. A cópia modificada foi removida porque tinha perdido barras invertidas e, com isso, não detectava o WebView2 nem apagava as preferências.
+- O setup nunca fecha o editor à força e a desinstalação nunca apaga projetos. Preferências e chaves só saem se a pessoa marcar a opção.
+- O FFmpeg vem da série 8.1 publicada pelo BtbN, conferido com a lista de hashes da mesma publicação; o Whisper está fixo na versão 1.9.6.
+- O Actions publica o `.exe` direto, sem `.zip` (`archive: false`).
+- O setup não tem assinatura Authenticode, então o SmartScreen pode avisar na primeira execução.
 - Chaves privadas de assinatura devem ficar em GitHub Actions Secrets. Nunca pedir ao usuário para enviar uma chave privada no chat.
-- Revisar armazenamento seguro de API keys e OAuth.
-- Atualizador automático deve ser ativado apenas no release oficial, com verificação de integridade/assinatura apropriada.
+- O atualizador automático só deve ser ativado no release oficial, com verificação de assinatura.
 
-## Próximas prioridades sugeridas
+## Próximas prioridades
 
-1. Consultar o estado dos workflows mais recentes na branch `v1.0-development` e corrigir falhas.
-2. Revisar cuidadosamente o código de exportação Rust/FFmpeg, incluindo velocidade, trim, áudio, duração e erros.
-3. Melhorar paridade entre prévia e renderização; implementar recursos essenciais ou bloquear claramente o que ainda não é suportado.
-4. Auditar armazenamento externo e recuperação de mídia offline.
-5. Auditar traduções, temas e Central de Ajuda.
-6. Revisar instalação, desinstalação e empacotamento dos recursos.
-7. Fazer auditoria de segurança, dependências e licenças.
-8. Gerar um único candidato integrado 1.0 para o responsável testar.
-9. Corrigir os problemas encontrados no teste do candidato.
-10. Só então publicar como 1.0 oficial estável e habilitar o atualizador GitHub.
+1. Teste do setup pelo responsável num computador real e correção do que aparecer.
+2. Transições e camadas visuais simultâneas na exportação.
+3. Recuperação de mídia quando um disco externo é desconectado ou muda de letra.
+4. Assinatura do setup.
+5. Só então publicar como 1.0 estável e habilitar o atualizador.
 
 ## Critério para declarar 1.0 oficial
 
@@ -200,18 +199,5 @@ Não publicar como estável apenas porque o CI passou. Exigir:
 
 ---
 
-**Última consolidação deste documento:** 2026-11-08.  
-**Branch de referência:** `v1.0-development`.  
-**Estado:** resumo de continuidade; conferir o repositório e o CI para o estado mais recente.
-
-
-## Atualização de trabalho — 2026-11-08 (continuação)
-
-- A execução GitHub Actions `42527067709` concluiu com sucesso: testes JS, testes Rust, build NSIS e upload do instalador. Essa execução antecede as alterações abaixo e não as valida.
-- Commits posteriores:
-  - `2ed96c769b72b16e541eb0e2f55e90f1d4cca745` — corrigiu orientação desatualizada sobre fades de áudio: o renderizador Rust já aplica fade-in/fade-out na exportação MP4; a prévia ainda não simula os fades.
-  - `a63ff0e858cded88e48a65a61be905b1a82a659e` e `4f644825e9567d3fe21cf36b734c8a8508a1743a` — atualizam as traduções EN/ES da mensagem de fades.
-  - `bcc53dd0308ced150537fb9c015fd4c44c9a6b56` — adiciona testes para as traduções atualizadas.
-  - `979b18d8053866d94e310fbd98b4dd12d7d31272` — torna a detecção de áudio por FFprobe estrita: falhas ao iniciar/inspecionar a mídia agora interrompem a exportação com erro explícito, em vez de serem interpretadas silenciosamente como ausência de áudio. Foram adicionados testes unitários para saída com áudio, sem áudio e falha de inspeção.
-- Essas alterações posteriores ainda precisam de uma execução CI concluída. O sucesso anterior não deve ser usado como validação delas.
-- Permanecem pendentes a integração real de títulos/legendas no renderizador, composição de sobreposições, keyframes, e validação manual do instalador em Windows.
+**Última consolidação deste documento:** 2026-12-28.  
+**Branch de referência:** `claude/edit-master-1.0-polido`.
