@@ -95,6 +95,7 @@ async function* isolated(work) {
   let stage = null;
   keepStorage();
   lab.on = true; lab.blocked = [];
+  if (!settings.editor.mode) setSettings('editor', { mode: 'pro' }); // just installed: the question of the mode covers every screen
   try { stage = await openStage(); yield* work(stage); }
   finally {
     await stage?.close();

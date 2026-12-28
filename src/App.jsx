@@ -94,6 +94,7 @@ export function Shell() {
 /** The setup test opens the installed program with `--autoteste`: run the diagnostic, write the report, close. */
 async function testAlone() {
   if (!desktop || !await command('self_test').catch(() => false)) return;
+  S.setState({ testing: true }); // as in Settings: the diagnostic takes the place of the editor
   await S.loadTools();
   const { diagnose } = await import('./diagnostics/Diagnostics.jsx');
   const { GROUPS } = await import('./diagnostics/suite.js');
