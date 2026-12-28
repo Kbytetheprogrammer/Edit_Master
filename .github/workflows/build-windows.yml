@@ -6,6 +6,7 @@ on:
       - main
       - v1.0-beta-integrated
       - claude/edit-master-1.0-polido
+      - claude/project-thread-7nig3r
   workflow_dispatch:
 
 permissions:
@@ -59,6 +60,11 @@ jobs:
 
       - name: Testes do motor
         run: cargo test --release --manifest-path src-tauri/Cargo.toml
+
+      # Usa sites de fora. Se um deles estiver fora do ar, o setup continua e o aviso fica no registro.
+      - name: Testar busca sem chave e legendas com fala
+        continue-on-error: true
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture --test-threads=1
 
       - name: Gerar o setup
         shell: pwsh

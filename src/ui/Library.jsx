@@ -13,6 +13,7 @@ import { run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
 import { Button, Color, Empty, Section, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
 import { applyFilter, applyLayout, applyTransition, insertPayload, longest, playAround, toggleEffect } from './payload.js';
+import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';
 import { t } from './text.js';
 
@@ -117,7 +118,7 @@ function Speech() {
 }
 export function AudioPanel() {
   const [part, setPart] = useState('own');
-  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Sons gratuitos', () => S.openPanel('stock', { start: 'freesound' })]]}>
+  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Sons gratuitos', () => S.openPanel('stock', { start: 'audio' })]]}>
     {part === 'own' && <MediaPanel only="audio"/>}{part === 'voice' && <><p className="hint">{t('O monitor toca enquanto você fala, sem som, para não gravar a montagem junto.')}</p><Recorder/></>}{part === 'speech' && <Speech/>}</Split>;
 }
 
@@ -199,8 +200,6 @@ export function FiltersPanel() {
 
 // --- Captions ----------------------------------------------------------------------------
 
-const LANGUAGES = [['auto', 'Detectar idioma'], ['pt', 'Português'], ['en', 'Inglês'], ['es', 'Espanhol'], ['fr', 'Francês'], ['it', 'Italiano'], ['de', 'Alemão'], ['ja', 'Japonês']];
-
 /** Edit the video by editing what was said. */
 function Transcript({ project }) {
   const [marked, setMarked] = useState(null);
@@ -222,10 +221,8 @@ export function CaptionsPanel({ simple }) {
   const look = Tools.captionLook();
   const mark = look.mark || null;
   const [part, setPart] = useState('make');
-  return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ...(simple ? [] : [['second', 'Outro idioma'], ['words', 'Cortar pela fala']])]}>
-    {part === 'make' && <><Row label={t('Idioma da fala')}><Select label={t('Idioma da fala')} value={language} onChange={setLanguage} options={LANGUAGES.map(([id, name]) => [id, t(name)])}/></Row>
-      <Button kind="primary wide" disabled={busy} onClick={async () => { await Tools.autoCaptions(language); }}>{t('Legendar a fala')}</Button>
-      <p className="hint">{t('O Whisper ouve a fala neste computador, sem internet e sem chave.')}</p>
+  return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ['second', 'Outro idioma'], ...(simple ? [] : [['words', 'Cortar pela fala']])]}>
+    {part === 'make' && <><Captioner language={language} onLanguage={setLanguage}/>
       <div className="buttons"><Button onClick={() => Tools.importSrt()}>{t('Abrir SRT')}</Button><Button disabled={!captions.length} onClick={event => openMenu(event, [[t('Salvar legenda'), () => Tools.exportSrt()], [t('Salvar segundo idioma'), () => Tools.exportSrt(true), { disabled: !captions.some(clip => clip.text.second) }]])}>{t('Salvar SRT')}</Button></div></>}
     {part === 'style' && <><div className="tiles">{CAPTION_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} onAdd={() => Tools.setCaptionLook(style)}/>)}</div>
       <Slider label={t('Tamanho')} value={look.size} base={6.2} min={2} max={20} step={0.1} onChange={size => Tools.setCaptionLook({ size })}/>
@@ -233,7 +230,7 @@ export function CaptionsPanel({ simple }) {
       <Row label={t('Cor')}><Color label={t('Cor')} value={look.color} onChange={color => Tools.setCaptionLook({ color })}/></Row>
       <Row label={t('Destacar a palavra falada')}><Toggle label={t('Destacar a palavra falada')} value={Boolean(mark)} onChange={on => Tools.setCaptionLook({ mark: on ? { mode: 'color', color: '#ffd60a' } : null })}/></Row>
       {mark && <Row label={t('Destaque')}><Select label={t('Destaque')} value={mark.mode} onChange={mode => Tools.setCaptionLook({ mark: { ...mark, mode } })} options={[['color', t('Cor')], ['box', t('Caixa')], ['reveal', t('Surgir')]]}/><Color label={t('Cor do destaque')} value={mark.color} onChange={color => Tools.setCaptionLook({ mark: { ...mark, color } })}/></Row>}</>}
-    {part === 'second' && <><p className="hint">{t('Traduza no AI Hub ou abra um SRT traduzido: ele entra embaixo da legenda.')}</p><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button><Button onClick={() => S.openPanel('ai')}>AI Hub</Button></div></>}
+    {part === 'second' && <><Translator/><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button></div></>}
     {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project}/></>}
     {part === 'list' && (captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>
       <div><textarea rows={1} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>

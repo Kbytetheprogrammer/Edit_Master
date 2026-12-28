@@ -5,6 +5,7 @@ import { safeStorageGet } from '../storage.js';
 import { parseSrt } from '../editing.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
+import { translateCues } from '../core/bilingual.js';
 import { CAPTION_STYLES } from '../core/catalog.js';
 import { clamp, durationOf, endOf, localAt, sourceAt } from '../core/time.js';
 import { duckKeys, findBeats, findSilences, levelsOf } from '../engine/analysis.js';
@@ -30,13 +31,28 @@ export function setCaptionLook(values, place = null) {
   }, { key: `legenda:${Object.keys({ ...values, ...place }).join()}` });
 }
 
+/** Sizes of Whisper, from the fastest to the most careful. The first one comes with the setup. */
+export const WHISPER = [['tiny', 'Rápida'], ['base', 'Boa'], ['small', 'Muito boa'], ['medium', 'Máxima']];
+const ownFile = key => { const path = safeStorageGet(key) || ''; return /[\\/]resources[\\/]whisper[\\/]/i.test(path) ? '' : path; };
 export const whisperPaths = () => {
-  const { tools } = S.getState();
-  return { whisper: safeStorageGet('edit-master-whisper-executable') || tools.whisperExecutable || '', model: safeStorageGet('edit-master-whisper-model') || tools.whisperModelPath || '' };
+  const { tools, models } = S.getState(); const { quality } = getSettings().captions;
+  const chosen = models?.whisper.find(model => model.id === quality)?.path;
+  return { whisper: ownFile('edit-master-whisper-executable') || tools.whisperExecutable || '', model: ownFile('edit-master-whisper-model') || chosen || tools.whisperModelPath || '' };
 };
+const megabytes = bytes => Math.round(bytes / 1e6);
+
+/** Download a Whisper size once. */
+export async function fetchWhisper(id) {
+  const known = (S.getState().models || await S.loadModels())?.whisper.find(model => model.id === id);
+  if (!known || known.path) return;
+  await S.runTask(t('Baixando o modelo de legendas ({n} MB)', { n: megabytes(known.size) }), (report, watch) => longJob('model_fetch', { kind: 'whisper', name: id }, report, watch));
+  await S.loadModels();
+}
+export async function removeModel(kind, name) { try { await engine('model_remove', { kind, name }); } catch (error) { S.fail(t('Não foi possível remover o modelo.'), error); } await S.loadModels(); }
 
 /** Transcribe on this computer, with the time of each word. Returns the words by file. */
 async function transcribe(targets, language) {
+  if (!ownFile('edit-master-whisper-model')) await fetchWhisper(getSettings().captions.quality);
   const { whisper, model } = whisperPaths();
   if (!whisper || !model) throw new Error('O Whisper não está instalado. Abra o setup do Edit Master e marque o Whisper, ou escolha os arquivos no AI Hub.');
   const found = {};
@@ -77,6 +93,29 @@ export async function autoCaptions(language = 'auto', { onlyWords = false } = {}
 
 /** Captions that came from the AI Hub, in the time of the file. */
 export const applySourceCues = (mediaId, cues) => S.edit(project => C.replaceCaptions(project, C.placeCues(project, mediaId, cues, captionLook(), captionPlace()), mediaId));
+
+/** Languages with a translation that runs on this computer. */
+export const TRANSLATED = [['pt', 'Português'], ['en', 'Inglês'], ['es', 'Espanhol'], ['fr', 'Francês'], ['it', 'Italiano'], ['de', 'Alemão'], ['nl', 'Holandês'], ['sv', 'Sueco'], ['pl', 'Polonês'], ['uk', 'Ucraniano'], ['ru', 'Russo'], ['tr', 'Turco'], ['ar', 'Árabe'], ['hi', 'Hindi'], ['id', 'Indonésio'], ['ko', 'Coreano']];
+export async function missingPairs(from, to) { const { pairsOf } = await import('../engine/translate.js'); const here = (S.getState().models || await S.loadModels())?.translation || []; return pairsOf(from, to).filter(pair => !here.includes(pair)); }
+
+/** Translate the captions of the timeline here, without sending the text to anyone. */
+export async function translateCaptions({ from, to, second }) {
+  const cues = C.captionCues(S.getState().project);
+  if (!cues.length || from === to) return;
+  try {
+    const { fetchPairs, openTranslator } = await import('../engine/translate.js');
+    const missing = await missingPairs(from, to);
+    if (missing.length) { await S.runTask(t('Baixando a tradução ({n} MB)', { n: missing.length * 26 }), (report, watch) => fetchPairs(missing, report, watch)); await S.loadModels(); }
+    const texts = await S.runTask(t('Traduzindo as legendas'), async (report, watch) => {
+      const translator = await openTranslator(from, to);
+      watch.cancel = translator.close;
+      try { return await translateCues(cues, translator.translate, report); } finally { translator.close(); }
+    });
+    const found = new Map(cues.map((cue, index) => [cue.id, texts[index]]));
+    S.edit(project => P.updateClips(project, [...found.keys()], clip => ({ text: { ...clip.text, ...(second ? { second: found.get(clip.id) } : { content: found.get(clip.id) || clip.text.content, words: undefined }) } })));
+    S.notify(t('Legendas traduzidas. Confira gírias e nomes.'), 'ok');
+  } catch (error) { S.fail(t('A tradução não terminou.'), error); }
+}
 
 const pickSrt = async () => { const path = await openDialog({ multiple: false, title: t('Abrir legenda'), filters: [{ name: 'SRT', extensions: ['srt'] }] }); return path ? parseSrt(await command('read_srt_file', { filePath: path }), '') : null; };
 /** Translated cues of a media go under the captions that are already there. */

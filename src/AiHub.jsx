@@ -1,40 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { openDialog as open } from './lab.js';
+import { openDialog } from './lab.js';
 import { parseSrt } from './editing.js';
+import { makeSrt } from './core/captions.js';
 import { safeStorageGet, safeStorageSet } from './storage.js';
 import { errorText } from './api.js';
 import { Button, Chips, Row, Section, Select } from './ui/kit.jsx';
 import { Feedback, KeyField } from './ui/HubParts.jsx';
+import { Captioner, Models, Translator, Working } from './ui/Captioning.jsx';
+import { whisperPaths } from './ui/tools.js';
+import { getSettings } from './ui/settings.js';
+import { getState } from './ui/store.js';
 import { t } from './ui/text.js';
 
 const PROVIDERS = [
-  { id: 'local', name: 'Whisper', brand: 'Whisper', description: 'Ouve o áudio neste computador e cria a legenda. Nada é enviado para a internet.' },
   { id: 'gpt', name: 'GPT', brand: 'OpenAI', description: 'Transcreve na nuvem. Devolve só o texto, então os tempos são calculados pela duração.' },
   { id: 'gemini', name: 'Gemini', brand: 'Google', description: 'Transcreve na nuvem, com os tempos que o modelo informar.' },
   { id: 'claude', name: 'Claude', brand: 'Anthropic', description: 'Corrige ou traduz uma legenda que já existe. Recebe só o texto, nunca o áudio.' },
 ];
 const PROVIDER_KEY = 'edit-master-ai-provider';
-const WHISPER_EXE_KEY = 'edit-master-whisper-executable';
-const WHISPER_MODEL_KEY = 'edit-master-whisper-model';
-const FFMPEG_KEY = 'edit-master-ffmpeg-path';
-/** A path inside our own install folder is refreshed; only a manual choice is kept. */
-const isManualChoice = (path) => Boolean(path) && !/[\\/]resources[\\/](ffmpeg|whisper)[\\/]/i.test(path);
 
-function makeSrt(cues) {
-  const stamp = (seconds) => {
-    const ms = Math.max(0, Math.round((Number(seconds) || 0) * 1000));
-    const h = Math.floor(ms / 3600000);
-    const m = Math.floor((ms % 3600000) / 60000);
-    const s = Math.floor((ms % 60000) / 1000);
-    const milli = ms % 1000;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(milli).padStart(3, '0')}`;
-  };
-  return cues.map((cue, index) => `${index + 1}\n${stamp(cue.start)} --> ${stamp(cue.end)}\n${String(cue.text || '').trim()}`).join('\n\n');
-}
-
-export default function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles = [], onApplySrt, onSecond }) {
-  const [provider, setProvider] = useState(() => safeStorageGet(PROVIDER_KEY) || 'local');
+/** Paid or keyed services: an extra for who already has an account. */
+function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles = [], onApplySrt, onSecond }) {
+  const [provider, setProvider] = useState(() => (PROVIDERS.some(item => item.id === safeStorageGet(PROVIDER_KEY)) ? safeStorageGet(PROVIDER_KEY) : 'gemini'));
   const [task, setTask] = useState('generate');
   const [language, setLanguage] = useState('pt');
   const [targetLanguage, setTargetLanguage] = useState('English');
@@ -45,9 +33,6 @@ export default function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia,
   const [feedback, setFeedback] = useState(null);
   const good = (text, values) => setFeedback({ text: t(text, values) });
   const bad = (text, error) => setFeedback({ bad: true, text: `${t(text)}${error ? ` ${t(errorText(error))}` : ''}` });
-  const [whisperExecutable, setWhisperExecutable] = useState(() => safeStorageGet(WHISPER_EXE_KEY) || '');
-  const [whisperModel, setWhisperModel] = useState(() => safeStorageGet(WHISPER_MODEL_KEY) || '');
-  const [ffmpegPath, setFfmpegPath] = useState(() => safeStorageGet(FFMPEG_KEY) || '');
   const [targetId, setTargetId] = useState(selectedMediaId || mediaItems.find(item => item.type === 'video' || item.type === 'audio')?.id || '');
 
   const availableMedia = useMemo(() => mediaItems.filter(item => item.type === 'video' || item.type === 'audio'), [mediaItems]);
@@ -60,48 +45,18 @@ export default function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia,
     if (!availableMedia.some(item => item.id === targetId) && availableMedia.length) setTargetId(availableMedia[0].id);
   }, [availableMedia, targetId]);
   useEffect(() => {
-    let cancelled = false;
-    invoke('get_bundled_media_tools').then(tools => {
-      if (cancelled || !tools) return;
-      if (tools.whisperExecutable && !isManualChoice(safeStorageGet(WHISPER_EXE_KEY))) setWhisperExecutable(tools.whisperExecutable);
-      if (tools.whisperModelPath && !isManualChoice(safeStorageGet(WHISPER_MODEL_KEY))) setWhisperModel(tools.whisperModelPath);
-      if (tools.ffmpegPath && !isManualChoice(safeStorageGet(FFMPEG_KEY))) setFfmpegPath(tools.ffmpegPath);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
     safeStorageSet(PROVIDER_KEY, provider);
     setTask(provider === 'claude' ? 'correct' : 'generate');
     setFeedback(null);
   }, [provider]);
 
   useEffect(() => {
-    if (provider === 'local') return;
     let cancelled = false;
     invoke('ai_provider_key_status', { provider })
       .then(status => { if (!cancelled) setKeyStatuses(current => ({ ...current, [provider]: Boolean(status) })); })
       .catch(error => { if (!cancelled) bad('Não foi possível consultar a chave.', error); });
     return () => { cancelled = true; };
   }, [provider]);
-
-  const selectPath = async (kind) => {
-    try {
-      const config = kind === 'whisper'
-        ? { title: t('Selecionar whisper-cli.exe'), filters: [{ name: t('Executável Whisper'), extensions: ['exe'] }] }
-        : kind === 'model'
-          ? { title: t('Selecionar modelo Whisper'), filters: [{ name: t('Modelo Whisper'), extensions: ['bin'] }] }
-          : { title: t('Selecionar ffmpeg.exe'), filters: [{ name: 'FFmpeg', extensions: ['exe'] }] };
-      const selected = await open({ multiple: false, directory: false, ...config });
-      if (!selected || Array.isArray(selected)) return;
-      if (kind === 'whisper') { setWhisperExecutable(selected); safeStorageSet(WHISPER_EXE_KEY, selected); }
-      if (kind === 'model') { setWhisperModel(selected); safeStorageSet(WHISPER_MODEL_KEY, selected); }
-      if (kind === 'ffmpeg') { setFfmpegPath(selected); safeStorageSet(FFMPEG_KEY, selected); }
-      good('Caminho salvo neste computador.');
-    } catch (error) {
-      bad('Não foi possível abrir o seletor.', error);
-    }
-  };
 
   const saveKey = async apiKey => {
     setKeyBusy(true);
@@ -130,16 +85,6 @@ export default function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia,
           operation: task === 'translate' ? 'translate' : 'correct',
           targetLanguage,
         });
-      } else if (provider === 'local') {
-        if (!whisperExecutable || !whisperModel) throw new Error('O Whisper não está instalado. Abra o setup do Edit Master e marque essa parte, ou escolha os arquivos abaixo.');
-        srtText = await invoke('transcribe_local_whisper', {
-          mediaPath: targetMedia.sourcePath,
-          mediaType: targetMedia.type,
-          whisperExecutable,
-          modelPath: whisperModel,
-          ffmpegPath: ffmpegPath || null,
-          language: language || 'auto',
-        });
       } else {
         if (!hasCloudKey) throw new Error(t('Salve primeiro a chave da {brand}.', { brand: selectedProvider.brand }));
         srtText = await invoke('transcribe_media_with_ai', {
@@ -148,7 +93,7 @@ export default function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia,
           mediaType: targetMedia.type,
           duration: Number(targetMedia.duration) || 0,
           language: language || 'auto',
-          ffmpegPath: ffmpegPath || null,
+          ffmpegPath: getSettings().video.ffmpeg || getState().tools.ffmpegPath || null,
         });
       }
       const cues = parseSrt(srtText, targetMedia.id, () => crypto.randomUUID());
@@ -161,22 +106,43 @@ export default function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia,
     } finally { setBusy(false); }
   };
 
-  const cloud = provider !== 'local';
   const action = provider === 'claude' ? (task === 'translate' ? t('Traduzir legenda') : t('Corrigir legenda')) : t('Criar legenda');
-  return <div className="hub">
+  return <>
+    <p className="hint">{t('Só para quem já tem conta em um destes serviços. Legendar e traduzir funcionam sem nada disto.')}</p>
     <Chips label={t('Serviço')} value={provider} onChange={setProvider} options={PROVIDERS.map(item => [item.id, item.name])}/>
     <p className="hint">{t(selectedProvider.description)}</p>
-    {cloud && <KeyField key={provider} brand={selectedProvider.brand} ready={hasCloudKey} busy={keyBusy} onSave={saveKey} onRemove={removeKey}/>}
+    <KeyField key={provider} brand={selectedProvider.brand} ready={hasCloudKey} busy={keyBusy} onSave={saveKey} onRemove={removeKey}/>
     <Row label={t('Vídeo ou áudio')}><Select label={t('Vídeo ou áudio')} value={targetId} onChange={value => { setTargetId(value); onSelectMedia?.(value); }} options={availableMedia.length ? availableMedia.map(item => [item.id, item.name]) : [['', t('Nenhum importado')]]}/></Row>
     {provider === 'claude' ? <>
       <Row label={t('O que fazer')}><Chips label={t('O que fazer')} value={task} onChange={setTask} options={[['correct', t('Corrigir')], ['translate', t('Traduzir')]]}/></Row>
       {task === 'translate' && <><Row label={t('Traduzir para')}><input value={targetLanguage} aria-label={t('Traduzir para')} onChange={event => setTargetLanguage(event.target.value)}/></Row>
         <Row label={t('Onde colocar')}><Chips label={t('Onde colocar')} value={second} onChange={setSecond} options={[[true, t('Embaixo da original')], [false, t('No lugar dela')]]}/></Row></>}
     </> : <Row label={t('Idioma da fala')} hint={t('Código do idioma, como pt, en ou es. Use auto para detectar.')}><input value={language} aria-label={t('Idioma da fala')} onChange={event => setLanguage(event.target.value)}/></Row>}
-    {!cloud && <Section title={t('Arquivos do Whisper')} open={!whisperExecutable || !whisperModel}>
-      {[['whisper', t('Programa'), whisperExecutable], ['model', t('Modelo'), whisperModel], ['ffmpeg', 'FFmpeg', ffmpegPath]].map(([kind, name, path]) => <Row key={kind} label={name} hint={path || t('Não encontrado')}><Button onClick={() => selectPath(kind)}>{t('Escolher')}</Button></Row>)}</Section>}
     <Feedback value={feedback}/>
-    <div className="export-go"><span>{provider === 'claude' ? t('O texto da legenda vai para a Anthropic. O uso pode ser cobrado.') : cloud ? t('O áudio vai para a {brand}. O uso pode ser cobrado.', { brand: selectedProvider.brand }) : ''}</span>
-      <Button kind="primary" disabled={busy || !targetMedia || (cloud && !hasCloudKey)} onClick={runTask}>{busy ? t('Trabalhando…') : action}</Button></div>
-  </div>;
+    <div className="export-go"><span>{provider === 'claude' ? t('O texto da legenda vai para a Anthropic. O uso pode ser cobrado.') : t('O áudio vai para a {brand}. O uso pode ser cobrado.', { brand: selectedProvider.brand })}</span>
+      <Button kind="primary" disabled={busy || !targetMedia || !hasCloudKey} onClick={runTask}>{busy ? t('Trabalhando…') : action}</Button></div>
+  </>;
+}
+
+/** Whisper files chosen by hand, for who has another build or model. */
+function WhisperFiles() {
+  const [paths, setPaths] = useState(whisperPaths);
+  const pick = async (kind, title, extension) => {
+    const path = await openDialog({ multiple: false, title, filters: [{ name: title, extensions: [extension] }] });
+    if (path) { safeStorageSet(`edit-master-whisper-${kind}`, path); setPaths(whisperPaths()); }
+  };
+  return <Section title={t('Arquivos do Whisper')} open={!paths.whisper || !paths.model}>
+    <Row label={t('Programa')} hint={paths.whisper || t('Não encontrado')}><Button onClick={() => pick('executable', t('Escolher whisper-cli.exe'), 'exe')}>{t('Escolher')}</Button></Row>
+    <Row label={t('Modelo')} hint={paths.model || t('Não encontrado')}><Button onClick={() => pick('model', t('Escolher um modelo do Whisper'), 'bin')}>{t('Escolher')}</Button></Row></Section>;
+}
+
+const PARTS = [['caption', 'Legendar'], ['translate', 'Traduzir'], ['models', 'Modelos'], ['keys', 'Com chave própria']];
+export default function AiHub(props) {
+  const [part, setPart] = useState('caption');
+  const [language, setLanguage] = useState('auto');
+  return <div className="hub"><Chips label={t('AI Hub')} value={part} onChange={setPart} options={PARTS.map(([id, name]) => [id, t(name)])}/>
+    {part === 'caption' && <Captioner language={language} onLanguage={setLanguage}/>}
+    {part === 'translate' && <Translator/>}
+    {part === 'models' && <><Models/><WhisperFiles/></>}
+    {part === 'keys' && <Services {...props}/>}<Working/></div>;
 }

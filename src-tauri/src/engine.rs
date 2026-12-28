@@ -808,10 +808,26 @@ fn words(request: WordsRequest) -> Outcome<Value> {
         .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "fala.wav"]);
     run(&mut command, request.job.as_deref(), request.duration, 0.0, 0.1)?;
     let threads = std::thread::available_parallelism().map_or(4, |count| count.get().clamp(1, 8)).to_string();
-    let output = quiet_command(&whisper).arg("-m").arg(&model)
-        .args(["-f", "fala.wav", "-osrt", "-of", "palavras", "-ml", "1", "-sow", "-t", &threads, "-l", if request.language.is_empty() { "auto" } else { &request.language }])
-        .current_dir(&scratch.0).output().map_err(|error| format!("Não foi possível iniciar o Whisper: {error}"))?;
-    if !output.status.success() { return Err(format!("O Whisper não conseguiu transcrever: {}", tail(&String::from_utf8_lossy(&output.stderr), 500))); }
+    let mut child = quiet_command(&whisper).arg("-m").arg(&model)
+        .args(["-f", "fala.wav", "-osrt", "-of", "palavras", "-ml", "1", "-sow", "-pp", "-t", &threads, "-l", if request.language.is_empty() { "auto" } else { &request.language }])
+        .current_dir(&scratch.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|error| format!("Não foi possível iniciar o Whisper: {error}"))?;
+    let share = Arc::new(AtomicU32::new(0));
+    let notes = child.stderr.take().map(|stderr| { let share = share.clone(); std::thread::spawn(move || {
+        let (mut reader, mut line, mut all) = (std::io::BufReader::new(stderr), Vec::new(), String::new());
+        while std::io::BufRead::read_until(&mut reader, b'\n', &mut line).unwrap_or(0) > 0 {
+            let text = String::from_utf8_lossy(&line).into_owned();
+            if let Some(value) = text.split("progress =").nth(1).and_then(|rest| rest.trim().trim_end_matches('%').trim().parse().ok()) { share.store(value, Ordering::Relaxed); } else { all.push_str(&text); }
+            line.clear();
+        }
+        all
+    }) });
+    let status = loop {
+        if let Err(error) = report(request.job.as_deref(), 0.1 + 0.9 * f64::from(share.load(Ordering::Relaxed).min(100)) / 100.0) { let _ = child.kill(); let _ = child.wait(); return Err(error); }
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? { break status; }
+        std::thread::sleep(std::time::Duration::from_millis(120));
+    };
+    let notes = notes.and_then(|notes| notes.join().ok()).unwrap_or_default();
+    if !status.success() { return Err(format!("O Whisper não conseguiu transcrever: {}", tail(&notes, 500))); }
     let text = fs::read(scratch.0.join("palavras.srt")).map_err(|error| format!("O Whisper terminou sem gerar a transcrição: {error}"))?;
     Ok(json!(String::from_utf8_lossy(&text)))
 }
@@ -1202,5 +1218,25 @@ mod tests {
         assert_eq!(envelope(&[]), "1");
         assert_eq!(envelope(&[(0.0, 1.0), (2.0, 0.0)]), "1.0000+(-1.0000)*clip((t-(0.0000))/2.0000,0,1)");
         assert_eq!(atempo_chain(0.25), "atempo=0.5,atempo=0.500000");
+    }
+
+    /// A voice of Windows speaks and Whisper has to write it down, with the model of the setup and with a
+    /// better one downloaded by the program. Run with `cargo test -- --ignored whisper`.
+    #[test]
+    #[ignore = "usa a internet e as vozes do Windows"]
+    fn whisper_writes_what_was_said() {
+        let Some(_bench) = Bench::new() else { return };
+        let tools = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("whisper");
+        let said = ask("speak", json!({ "text": "Welcome to the video editor. Today we cut the first clip and add music.", "voice": "", "rate": 0 })).unwrap();
+        let path = said["path"].as_str().unwrap().to_string();
+        let better = ask("model_fetch", json!({ "kind": "whisper", "name": "base", "job": "baixar" })).unwrap();
+        for model in [tools.join("ggml-tiny.bin").to_string_lossy().into_owned(), better.as_str().unwrap().to_string()] {
+            let start = std::time::Instant::now();
+            let srt = ask("words", json!({ "path": path, "start": 0, "duration": 8, "whisper": tools.join("whisper-cli.exe"), "model": model, "language": "en", "job": "fala" })).unwrap();
+            let text = srt.as_str().unwrap().lines().filter(|line| !line.contains("-->") && line.trim().parse::<u32>().is_err()).map(str::trim).collect::<Vec<_>>().join(" ").to_lowercase();
+            eprintln!("{model}: {:?}: {text}", start.elapsed());
+            for word in ["welcome", "video", "editor", "first", "clip", "music"] { assert!(text.contains(word), "faltou “{word}” em: {text}"); }
+            assert!(srt.as_str().unwrap().matches("-->").count() >= 10, "cada palavra precisa do próprio tempo");
+        }
     }
 }

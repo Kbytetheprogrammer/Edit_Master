@@ -13,7 +13,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -459,6 +459,9 @@ export async function leave() {
   return true;
 }
 export const goHome = async () => { if (await leave()) setState({ ...fresh(), screen: 'home' }); };
+
+/** Models of captions and translation that are on this computer. */
+export async function loadModels() { try { setState({ models: await engine('models') }); } catch { /* the list stays unknown */ } return state.models; }
 
 /** Paths of Whisper and FFmpeg that came with the setup. */
 export async function loadTools() { try { setState({ tools: await command('get_bundled_media_tools') || {} }); } catch { /* not installed */ } }
