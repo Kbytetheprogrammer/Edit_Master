@@ -29,6 +29,13 @@ namespace EditMaster
         /// <summary>Remove o aplicativo. Devolve null quando deu certo ou o motivo da falha.</summary>
         public static string Run(string folder, bool deleteData, Action<double> progress)
         {
+            string failure = Execute(folder, deleteData, progress);
+            Tools.Log("Desinstalação de " + folder + (deleteData ? " com as preferências" : "") + ": " + (failure ?? "concluída"));
+            return failure;
+        }
+
+        private static string Execute(string folder, bool deleteData, Action<double> progress)
+        {
             try
             {
                 string engine = Path.Combine(folder, "uninstall.exe");

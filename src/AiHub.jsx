@@ -183,8 +183,8 @@ function AiHub({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles = []
     </section>}
     {provider === 'local' && <section className="ai-config-section">
       <div className="ai-section-title"><Cpu size={15}/> <b>Modelo local Whisper.cpp</b><span className="ai-key-status connected">Offline</span></div>
-      <div className="ai-path-row"><div><b>Executável whisper-cli.exe</b><small>{whisperExecutable || 'Detectando Whisper incluído no instalador…'}</small></div><button className="subtle-button" onClick={() => selectPath('whisper')}>Selecionar</button></div>
-      <div className="ai-path-row"><div><b>Modelo de reconhecimento (.bin)</b><small>{whisperModel || 'Detectando modelo Tiny incluído no instalador…'}</small></div><button className="subtle-button" onClick={() => selectPath('model')}>Selecionar</button></div>
+      <div className="ai-path-row"><div><b>Executável whisper-cli.exe</b><small>{whisperExecutable || 'Whisper não instalado. Abra o setup do Edit Master para incluir ou selecione o arquivo.'}</small></div><button className="subtle-button" onClick={() => selectPath('whisper')}>Selecionar</button></div>
+      <div className="ai-path-row"><div><b>Modelo de reconhecimento (.bin)</b><small>{whisperModel || 'Modelo não instalado. Abra o setup do Edit Master para incluir ou selecione o arquivo.'}</small></div><button className="subtle-button" onClick={() => selectPath('model')}>Selecionar</button></div>
       <div className="ai-path-row"><div><b>FFmpeg (opcional para áudio; necessário para vídeo)</b><small>{ffmpegPath || 'FFmpeg incluído no instalador será detectado automaticamente'}</small></div><button className="subtle-button" onClick={() => selectPath('ffmpeg')}>Selecionar</button></div>
     </section>}
     <section className="ai-config-section">
