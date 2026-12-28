@@ -4,7 +4,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 
 export const lab = { on: false, blocked: [] };
 
-const HARMLESS = new Set(['get_app_version', 'get_bundled_media_tools', 'register_media_paths', 'write_runtime_diagnostic']);
+const HARMLESS = new Set(['get_app_version', 'get_bundled_media_tools', 'register_media_paths', 'write_runtime_diagnostic', 'finish_self_test']);
 const PROTECTED = new Set(['derived', 'set_ffmpeg', 'store_write', 'store_delete', 'write_text', 'save_still', 'save_recording', 'words', 'speak', 'bake', 'proxy', 'free_search', 'free_download', 'model_fetch', 'model_remove']);
 
 const note = name => { lab.blocked.push(name); return true; };

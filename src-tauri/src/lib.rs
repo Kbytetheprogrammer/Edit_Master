@@ -1694,6 +1694,24 @@ fn get_diagnostic_log_path(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn get_app_version(app: tauri::AppHandle) -> String { app.package_info().version.to_string() }
 
+/// `edit-master.exe --autoteste C:\\relatorio.txt` runs the complete diagnostic alone, writes the report and closes.
+fn self_test_target() -> Option<PathBuf> {
+    let mut arguments = std::env::args_os().skip(1);
+    arguments.find(|argument| argument == "--autoteste")?;
+    arguments.next().map(PathBuf::from).filter(|path| path.is_absolute() && path.extension().is_some_and(|extension| extension == "txt"))
+}
+
+#[tauri::command]
+fn self_test() -> bool { self_test_target().is_some() }
+
+#[tauri::command]
+fn finish_self_test(app: tauri::AppHandle, report: String, failures: u32) -> Result<(), String> {
+    let path = self_test_target().ok_or("O teste automático não foi pedido.")?;
+    fs::write(&path, report).map_err(|error| format!("Não foi possível gravar o relatório: {error}"))?;
+    app.exit(if failures == 0 { 0 } else { 3 });
+    Ok(())
+}
+
 #[tauri::command(async)]
 fn get_bundled_media_tools(app: tauri::AppHandle) -> serde_json::Value {
     let roots = media_tool_roots(app.path().resource_dir().ok());
@@ -1792,6 +1810,8 @@ pub fn run() {
             youtube_connect,
             upload_video_to_youtube,
             get_app_version,
+            self_test,
+            finish_self_test,
             get_bundled_media_tools,
             write_runtime_diagnostic,
             get_diagnostic_log_path

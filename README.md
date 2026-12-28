@@ -20,39 +20,29 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 ## 🎬 Recursos e funcionalidades
 
 ### Edição de vídeo
-- Timeline com múltiplas faixas.
-- Recorte e divisão de clipes.
-- Organização de vídeos, imagens e áudios.
-- Ferramentas de texto e sobreposição.
-- Controles de volume e áudio.
-- Transições e efeitos visuais.
-- Projetos salvos e reutilizáveis.
+- Dois modos: profissional, com tudo na tela, e iniciante, com uma etapa por vez. Dá para trocar a qualquer momento.
+- Várias faixas, com encaixe automático, grupos, marcadores e clipes compostos.
+- 38 transições, 24 efeitos, 18 filtros, LUT, curvas, fundo verde e máscaras.
+- Textos com animação, legendas com a palavra falada em destaque e legendas em dois idiomas.
+- Velocidade com curvas, câmera lenta suave, reverso e estabilização.
+- Redução de ruído, equalizador, efeitos de voz, narração e música que abaixa quando alguém fala.
 
-### Inteligência artificial — AI Hub
-Integrações planejadas e em desenvolvimento com:
-- OpenAI GPT.
-- Google Gemini.
-- Anthropic Claude.
-- Whisper.cpp para processamento local.
+### Inteligência artificial no seu computador
+Sem chave, sem conta e sem enviar seu vídeo para ninguém:
+- Legendas automáticas com Whisper.
+- Tradução de legendas com os modelos do Firefox.
+- Recortar pessoas sem tela verde, seguir movimento e reenquadrar para vertical.
 
-O objetivo é oferecer geração automática, revisão e tradução de legendas, além de outras ferramentas assistidas por IA.
+Quem já tem conta no GPT, Gemini ou Claude pode ligar a própria chave no AI Hub. É opcional.
 
 ### Media Hub
-Biblioteca integrada para pesquisar e utilizar:
-- Fotografias.
-- Vídeos de stock.
-- Efeitos sonoros.
-- Recursos de áudio.
-
-As integrações respeitarão as licenças e condições de utilização de cada fornecedor.
+Busca de imagens, vídeos e sons livres sem chave, no Openverse, na Wikimedia Commons e na NASA. O autor e a licença ficam guardados junto do arquivo. Pexels, Pixabay e Freesound funcionam para quem tem a própria chave.
 
 ### Exportação e publicação
-Nosso objetivo é oferecer:
-- Exportação MP4.
-- H.264 e AAC.
-- Full HD 1080p a 60 FPS.
-- Aceleração por hardware quando compatível.
-- Publicação direta no YouTube.
+- MP4 e MOV em H.264 ou H.265, de 720p a 4K e de 24 a 60 FPS.
+- GIF, foto do quadro e só o áudio.
+- Aceleração pela placa de vídeo quando ela oferece.
+- Publicação no YouTube, com as credenciais de quem publica.
 
 ## ⚡ Desempenho
 
@@ -76,6 +66,8 @@ Entre nossos objetivos estão:
 | Rust | Backend e integração com o sistema |
 | FFmpeg | Processamento e exportação de mídia |
 | Whisper.cpp | Transcrição local |
+| Bergamot (Mozilla) | Tradução local de legendas |
+| MediaPipe | Recorte de pessoas e rostos |
 | GitHub Actions | Automação de compilação |
 
 ## 🔓 Código aberto
@@ -83,6 +75,8 @@ Entre nossos objetivos estão:
 O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**.
 
 Isso significa que a comunidade poderá estudar, modificar e redistribuir o software respeitando as condições da licença.
+
+As licenças das partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md).
 
 Queremos incentivar contribuições, melhorias, correções e novas ideias.
 
@@ -92,15 +86,7 @@ O Edit Master ainda está em desenvolvimento.
 
 As funcionalidades passam por implementação, testes e aperfeiçoamento antes de serem consideradas estáveis.
 
-Nossa meta é:
-- Ferramentas essenciais de edição completas.
-- Motor de renderização funcional.
-- Exportação confiável em 1080p e 60 FPS.
-- AI Hub integrado.
-- Media Hub integrado.
-- Publicação no YouTube.
-- Instalador Windows simplificado.
-- Auditoria de segurança e estabilidade.
+A 0.9.5 é a última versão antes da 1.0. Achou um defeito? Abra Configurações, Sobre, Diagnóstico completo, e mande o relatório junto.
 
 ## 🤝 Contribua
 

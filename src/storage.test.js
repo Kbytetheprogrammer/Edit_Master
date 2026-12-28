@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { safeStorageGet, safeStorageRemove, safeStorageSet } from './storage.js';
+import { safeStorageGet, safeStorageRemove, safeStorageSet, keepStorage, restoreStorage } from './storage.js';
 
 function withStorage(value, run) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -47,4 +47,14 @@ test('safe storage tolerates storage being absent', () => {
     assert.equal(safeStorageSet('theme', 'blue'), false);
     assert.equal(safeStorageRemove('theme'), false);
   });
+});
+
+test('the copy made before a diagnostic brings the settings back', () => {
+  const previous = globalThis.localStorage; const map = new Map([['a', '1'], ['b', '2']]);
+  globalThis.localStorage = { get length() { return map.size; }, key: index => [...map.keys()][index], getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key) };
+  try {
+    keepStorage(); map.set('a', 'x'); map.delete('b'); map.set('c', '3');
+    assert.equal(restoreStorage(), true); assert.deepEqual([...map].sort(), [['a', '1'], ['b', '2']]);
+    assert.equal(restoreStorage(), false);
+  } finally { globalThis.localStorage = previous; }
 });

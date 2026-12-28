@@ -55,6 +55,9 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Verificar o código da interface
+        run: npm run lint
+
       - name: Testes da interface
         run: npm test
 

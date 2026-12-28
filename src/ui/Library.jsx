@@ -11,7 +11,7 @@ import * as S from './store.js';
 import * as Tools from './tools.js';
 import { run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
-import { Button, Color, Empty, Section, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
+import { Button, Color, Empty, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
 import { applyFilter, applyLayout, applyTransition, insertPayload, longest, playAround, toggleEffect } from './payload.js';
 import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';

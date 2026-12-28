@@ -1,8 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { CheckCircle2, CircleAlert, Info, LayoutPanelLeft, ListOrdered, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, Info, X } from 'lucide-react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { desktop } from './api.js';
+import { command, desktop } from './api.js';
 import * as C from './core/captions.js';
 import * as P from './core/project.js';
 import * as S from './ui/store.js';
@@ -62,7 +62,7 @@ function Hub({ name, props, onClose }) {
 
 function Dialogs() {
   const dialog = S.useStore(s => s.dialog);
-  const { language } = useSettings();
+  useSettings(); // the dialogs follow the language
   if (!dialog) return null;
   const { name, props } = dialog; const onClose = answer => S.closeDialog(answer);
   if (name === 'leave') return <LeaveDialog onClose={onClose}/>;
@@ -91,9 +91,22 @@ export function Shell() {
   </>;
 }
 
+/** The setup test opens the installed program with `--autoteste`: run the diagnostic, write the report, close. */
+async function testAlone() {
+  if (!desktop || !await command('self_test').catch(() => false)) return;
+  await S.loadTools();
+  const { diagnose } = await import('./diagnostics/Diagnostics.jsx');
+  const { GROUPS } = await import('./diagnostics/suite.js');
+  const note = text => command('write_runtime_diagnostic', { message: `AUTOTESTE: ${text}` }).catch(() => {});
+  try {
+    const { results, report } = await diagnose({ groups: GROUPS.map(item => item[0]), full: false, seed: 1 }, result => { if (result.state !== 'ok') note(`${result.state} ${result.name}: ${result.detail}`); }, ({ name }) => note(name));
+    await command('finish_self_test', { report, failures: results.filter(item => item.state === 'failed').length });
+  } catch (error) { await command('finish_self_test', { report: `O diagnóstico parou: ${error?.stack || error}`, failures: 1 }); }
+}
+
 export default function App() {
   const testing = S.useStore(s => s.testing);
-  useEffect(() => { startSettings(); S.loadTools(); return S.startKeeping(); }, []);
+  useEffect(() => { startSettings(); S.loadTools(); testAlone(); return S.startKeeping(); }, []);
   useEffect(() => {
     const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.

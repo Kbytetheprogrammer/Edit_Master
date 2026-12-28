@@ -1,6 +1,6 @@
 // Preferences of this computer and how they reach the screen.
 import { useSyncExternalStore } from 'react';
-import { safeStorageGet, safeStorageSet } from '../storage.js';
+import { safeStorageGet, safeStorageSet, restoreStorage } from '../storage.js';
 import { command, engine, fileUrl } from '../api.js';
 import { setLanguage } from './text.js';
 import { THEMES, themeCss } from './themes.js';
@@ -47,6 +47,7 @@ const merge = (base, saved) => Object.fromEntries(Object.entries(base).map(([nam
 }));
 
 function load() {
+  restoreStorage(); // the program closed during a diagnostic
   let saved = null;
   try { saved = JSON.parse(safeStorageGet(KEY, 'null')); } catch { /* damaged: start again */ }
   const settings = merge(DEFAULTS, saved);

@@ -16,13 +16,13 @@ const TOPICS = [
     ['Aparar', 'Puxe a borda do clipe. O monitor mostra o quadro da borda enquanto você puxa.'],
     ['Tirar silêncios', 'Selecione o clipe. No modo profissional, abra a aba Som; no iniciante, a aba Cortar. Meça primeiro para ver quanto vai sair.'],
     ['Cortar pela fala', 'Em Legendas, Cortar pela fala, transcreva o vídeo, marque as palavras com o mouse e corte. O vídeo é cortado junto.'],
-    ['Cortar por cena', 'Clique com o botão direito no menu do clipe ou use a aba Movimento para dividir o vídeo onde a imagem muda.'],
+    ['Cortar por cena', 'Clique no clipe com o botão direito, ou use a aba Movimento, para dividir o vídeo onde a imagem muda.'],
   ]],
   ['Texto e legendas', [
     ['Títulos', 'Escolha um modelo em Texto. Mova e gire direto no monitor. Fonte, contorno, sombra e animação ficam nos ajustes do texto.'],
-    ['Legenda automática', 'Em Legendas, Criar, escolha o idioma e clique em Legendar a fala. O Whisper ouve o áudio neste computador.'],
+    ['Legenda automática', 'Em Legendas, Criar, escolha o idioma e clique em Legendar a fala. O Whisper ouve o áudio neste computador, sem chave. Se ele errar muito, escolha uma precisão maior.'],
     ['Palavra destacada', 'Em Legendas, Estilo, ligue Destacar a palavra falada. Funciona nas legendas criadas pelo programa, que conhecem o tempo de cada palavra.'],
-    ['Dois idiomas', 'Traduza no AI Hub ou abra um SRT traduzido em Outro idioma. A tradução entra embaixo da original.'],
+    ['Dois idiomas', 'Em Legendas, Outro idioma, escolha os dois idiomas e clique em Traduzir legendas. A tradução é feita neste computador e entra embaixo da original.'],
   ]],
   ['Imagem', [
     ['Cor', 'A aba Cor tem luz, curvas, cores por tom, rodas e LUT. Um filtro pronto pode ser usado junto.'],

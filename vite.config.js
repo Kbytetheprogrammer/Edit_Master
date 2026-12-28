@@ -15,5 +15,7 @@ export default defineConfig({
     },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
+  // Names stay readable so that a failure report says which function broke.
+  esbuild: { minifyIdentifiers: false },
   build: { target: "es2021", sourcemap: false, chunkSizeWarningLimit: 1200 },
 });

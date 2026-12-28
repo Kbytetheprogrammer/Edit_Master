@@ -8,6 +8,7 @@ import { sceneAt } from '../core/scene.js';
 import { lab } from '../lab.js';
 import * as S from '../ui/store.js';
 import { COMMANDS, keysOf, run } from '../ui/commands.js';
+import { keepStorage, restoreStorage } from '../storage.js';
 import { DEFAULTS, PROFILES, allThemes, currentTheme, getSettings, setSettings } from '../ui/settings.js';
 import { contrast } from '../ui/themes.js';
 import { dice, problemsOf } from './fuzz.js';
@@ -91,15 +92,14 @@ const load = (tools, media) => S.setState({ screen: 'editor', project: showcase(
 /** Settings, storage and open project return to what they were, even after a failure. */
 async function* isolated(work) {
   const before = { ...S.getState() }; const settings = getSettings();
-  const storage = Object.fromEntries(Object.entries({ ...localStorage }));
   let stage = null;
+  keepStorage();
   lab.on = true; lab.blocked = [];
   try { stage = await openStage(); yield* work(stage); }
   finally {
     await stage?.close();
     setSettings(null, settings);
-    for (const key of Object.keys(localStorage)) if (!(key in storage)) localStorage.removeItem(key);
-    for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
+    restoreStorage();
     S.setState({ ...before, toasts: [], tasks: before.tasks });
     lab.on = false;
   }
@@ -116,7 +116,7 @@ export async function* screenChecks({ full }, tools) {
     const guarded = (steps, work) => async () => { try { const result = await work(); await settle(); clean(steps); return result; } catch (error) { await remount(); throw error; } };
 
     yield ['Tela inicial e primeira abertura', guarded(['Abrir o programa'], async () => { S.setState({ screen: 'home', dialog: null }); await settle(); expect(stage.host.querySelector('.home'), 'A tela inicial não apareceu.'); await mode(''); expect(stage.host.querySelector('.welcome'), 'A pergunta do modo não apareceu.'); await mode('pro'); })];
-    yield ['Abrir o editor', guarded(['Abrir um projeto com um clipe de cada tipo'], async () => { load(tools, media); await pause(400); expect(stage.host.querySelector('.timeline'), 'O editor não apareceu.'); expect(S.getPlayer(), 'O monitor não abriu.'); })];
+    yield ['Abrir o editor', guarded(['Abrir um projeto com um clipe de cada tipo'], async () => { load(tools, media); for (let wait = 0; wait < 60 && !(S.getPlayer() && stage.host.querySelector('.timeline')); wait += 1) await pause(100); expect(stage.host.querySelector('.timeline'), 'O editor não apareceu.'); expect(S.getPlayer(), 'O monitor não abriu.'); })];
     yield ['Reproduzir', guarded(['Reproduzir por 1,5 s'], async () => { const player = S.getPlayer(); player.seek(0); player.play(); await pause(1500); const time = player.time; player.pause(); expect(time > 0.3, `O cursor andou só ${time.toFixed(2)} s em 1,5 s.`); return `Andou ${time.toFixed(2)} s em 1,5 s.`; })];
     yield ['Monitor igual à exportação', guarded(['Parar em 1,2 s'], async () => {
       const player = S.getPlayer(); setSettings('power', { quality: 'full', effects: true }); player.seek(1.2); await pause(900);

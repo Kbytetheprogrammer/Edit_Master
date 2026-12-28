@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { openDialog } from './lab.js';
 import { parseSrt } from './editing.js';
 import { makeSrt } from './core/captions.js';
 import { safeStorageGet, safeStorageSet } from './storage.js';
-import { errorText } from './api.js';
+import { command, errorText } from './api.js';
 import { Button, Chips, Row, Section, Select } from './ui/kit.jsx';
 import { Feedback, KeyField } from './ui/HubParts.jsx';
 import { Captioner, Models, Translator, Working } from './ui/Captioning.jsx';
@@ -52,7 +51,7 @@ function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles =
 
   useEffect(() => {
     let cancelled = false;
-    invoke('ai_provider_key_status', { provider })
+    command('ai_provider_key_status', { provider })
       .then(status => { if (!cancelled) setKeyStatuses(current => ({ ...current, [provider]: Boolean(status) })); })
       .catch(error => { if (!cancelled) bad('Não foi possível consultar a chave.', error); });
     return () => { cancelled = true; };
@@ -60,13 +59,13 @@ function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles =
 
   const saveKey = async apiKey => {
     setKeyBusy(true);
-    try { await invoke('save_ai_provider_key', { provider, apiKey }); setKeyStatuses(current => ({ ...current, [provider]: true })); setFeedback(null); return true; }
+    try { await command('save_ai_provider_key', { provider, apiKey }); setKeyStatuses(current => ({ ...current, [provider]: true })); setFeedback(null); return true; }
     catch (error) { bad('Não foi possível salvar a chave.', error); return false; }
     finally { setKeyBusy(false); }
   };
   const removeKey = async () => {
     setKeyBusy(true);
-    try { await invoke('remove_ai_provider_key', { provider }); setKeyStatuses(current => ({ ...current, [provider]: false })); good('Chave removida.'); }
+    try { await command('remove_ai_provider_key', { provider }); setKeyStatuses(current => ({ ...current, [provider]: false })); good('Chave removida.'); }
     catch (error) { bad('Não foi possível remover a chave.', error); }
     finally { setKeyBusy(false); }
   };
@@ -80,14 +79,14 @@ function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles =
       if (provider === 'claude') {
         if (!existingCues.length) throw new Error('Esta mídia ainda não tem legenda. Crie ou abra uma primeiro.');
         srtText = makeSrt(existingCues);
-        srtText = await invoke('refine_subtitles_with_claude', {
+        srtText = await command('refine_subtitles_with_claude', {
           srtText,
           operation: task === 'translate' ? 'translate' : 'correct',
           targetLanguage,
         });
       } else {
         if (!hasCloudKey) throw new Error(t('Salve primeiro a chave da {brand}.', { brand: selectedProvider.brand }));
-        srtText = await invoke('transcribe_media_with_ai', {
+        srtText = await command('transcribe_media_with_ai', {
           provider,
           mediaPath: targetMedia.sourcePath,
           mediaType: targetMedia.type,

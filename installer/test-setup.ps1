@@ -76,6 +76,17 @@ Assert (-not $app.HasExited) "o aplicativo não foi encerrado"
 [void]$app.CloseMainWindow()
 if (-not $app.WaitForExit(15000)) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
 
+Write-Host "`n== O programa instalado testa a si mesmo =="
+$report = Join-Path $env:RUNNER_TEMP "autoteste.txt"
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$app = Start-Process (Join-Path $Folder "edit-master.exe") -ArgumentList "--autoteste", "`"$report`"" -PassThru
+$finished = $app.WaitForExit(15 * 60 * 1000)
+if (-not $finished) { Stop-Process -Id $app.Id -Force; $app.WaitForExit(); Get-Content $Log -Encoding UTF8 | Select-Object -Last 25 | Write-Host }
+if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Select-Object -First 220 | Write-Host }
+Assert $finished ("o diagnóstico terminou sozinho em {0:N0}s" -f $clock.Elapsed.TotalSeconds)
+Assert (Test-Path $report) "o relatório foi gravado"
+Assert ($app.ExitCode -eq 0) "nenhum defeito encontrado no programa instalado (código $($app.ExitCode))"
+
 Write-Host "`n== Atualização sem as ferramentas e sem atalho =="
 Install @("/NOFFMPEG", "/NOWHISPER", "/NODESKTOP")
 Assert (-not (Test-Path (Join-Path $Folder "resources"))) "FFmpeg e Whisper removidos ao desmarcar"

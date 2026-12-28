@@ -160,10 +160,36 @@ export async function track(media, box, from, to, onProgress, signal) {
 
 export function smooth(points, radius) {
   return points.map((point, index) => {
-    const near = points.slice(Math.max(0, index - radius), index + radius + 1);
+    // The same distance to both sides, or the ends would lag behind.
+    const reach = Math.min(radius, index, points.length - 1 - index);
+    const near = points.slice(index - reach, index + reach + 1);
     return { ...point, x: near.reduce((sum, item) => sum + item.x, 0) / near.length, y: near.reduce((sum, item) => sum + item.y, 0) / near.length };
   });
 }
+
+/**
+ * The model only sees faces that take a good part of the picture. Look at the whole frame, then
+ * at square pieces of it, starting where the face was. The smallest pieces only now and then.
+ */
+function findFace(detector, sheet_, width, height, near, deep) {
+  const look = (x, y, side) => {
+    piece ||= new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true });
+    piece.drawImage(sheet_, x, y, side, side, 0, 0, 256, 256);
+    const best = detector.detect(piece.canvas).detections.map(item => item.boundingBox).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    return best && { x: (x + (best.originX + best.width / 2) / 256 * side) / width, y: (y + (best.originY + best.height / 2) / 256 * side) / height, size: best.width / 256 * side };
+  };
+  const inside = (value, room) => Math.max(0, Math.min(room, value));
+  if (near) { const side = Math.min(width, height, Math.max(48, near.size * 3)); const found = look(inside(near.x * width - side / 2, width - side), inside(near.y * height - side / 2, height - side), side); if (found) return found; }
+  const [short, long] = [Math.min(width, height), Math.max(width, height)]; const candidates = [];
+  for (const share of deep ? [1, 0.55] : [1]) {
+    const side = short * share; const step = side * 0.55;
+    for (let y = 0; ; y += step) { for (let x = 0; ; x += step) { candidates.push([inside(x, width - side), inside(y, height - side), side]); if (x >= width - side) break; } if (y >= height - side) break; }
+    const found = candidates.splice(0).map(area => look(...area)).filter(Boolean).sort((a, b) => b.size - a.size)[0];
+    if (found) return found;
+  }
+  return long === short ? null : look(0, 0, long);
+}
+let piece = null;
 
 /** Where the interest of each moment is: faces, or movement when there are none. */
 export async function followSubject(media, from, to, onProgress, signal) {
@@ -171,21 +197,22 @@ export async function followSubject(media, from, to, onProgress, signal) {
   const { default: url } = await import('../assets/modelos/blaze_face_short_range.tflite?url');
   const detector = await vision.FaceDetector.createFromOptions(files, { baseOptions: { modelAssetBuffer: await model(url), delegate: 'CPU' }, runningMode: 'IMAGE', minDetectionConfidence: 0.45 });
   const points = [];
-  let previous = null; let last = { x: 0.5, y: 0.5 }; let faces = 0;
+  let previous = null; let last = { x: 0.5, y: 0.5 }; let faces = 0; let face = null;
   try {
     await readFrames(media, from, to, 5, 480, (bytes, index, time, width, height) => {
       const image = drawable({ width, height, planes: bytes });
-      const found = detector.detect(image instanceof VideoFrame ? draw(image, width, height) : image).detections.map(item => item.boundingBox).sort((a, b) => b.width * b.height - a.width * a.height);
+      const found = findFace(detector, draw(image, width, height), width, height, face, index % 5 === 0);
       image.close?.();
+      face = found;
       let next = null;
-      if (found.length) { faces += 1; next = { x: (found[0].originX + found[0].width / 2) / width, y: (found[0].originY + found[0].height / 2) / height }; }
+      if (found) { faces += 1; next = found; }
       else if (previous) {
         let [sum, x, y] = [0, 0, 0];
         for (let row = 0; row < height; row += 4) for (let column = 0; column < width; column += 4) { const change = Math.abs(bytes[row * width + column] - previous[row * width + column]); if (change > 18) { sum += change; x += change * column; y += change * row; } }
         if (sum > 400) next = { x: x / sum / width, y: y / sum / height };
       }
       previous = bytes;
-      const calm = found.length ? 0.6 : 0.2;
+      const calm = found ? 0.6 : 0.2;
       last = next ? { x: last.x + (next.x - last.x) * (index ? calm : 1), y: last.y + (next.y - last.y) * (index ? calm : 1) } : last;
       points.push({ time, ...last });
       onProgress?.((time - from) / (to - from));

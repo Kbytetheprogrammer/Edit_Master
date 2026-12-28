@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { openDialog as open } from './lab.js';
-import { errorText } from './api.js';
+import { command, errorText } from './api.js';
 import { Button, Row, Select } from './ui/kit.jsx';
 import { Feedback } from './ui/HubParts.jsx';
 import { t } from './ui/text.js';
@@ -25,7 +24,7 @@ export default function YouTubePublish({ initialVideoPath = '', initialTitle = '
 
   useEffect(() => {
     let cancelled = false;
-    invoke('youtube_connection_status').then(value => { if (!cancelled) setConnected(Boolean(value)); })
+    command('youtube_connection_status').then(value => { if (!cancelled) setConnected(Boolean(value)); })
       .catch(error => { if (!cancelled) bad('Não foi possível consultar a conexão.', error); })
       .finally(() => { if (!cancelled) setChecking(false); });
     return () => { cancelled = true; };
@@ -34,14 +33,14 @@ export default function YouTubePublish({ initialVideoPath = '', initialTitle = '
   const connect = async () => {
     setConnecting(true); good('Autorize no navegador que acabou de abrir.');
     try {
-      await invoke('youtube_connect', { clientId: clientId.trim(), clientSecret: clientSecret.trim() });
+      await command('youtube_connect', { clientId: clientId.trim(), clientSecret: clientSecret.trim() });
       setConnected(true); setFeedback(null); setClientSecret('');
     } catch (error) { bad('Não foi possível conectar.', error); }
     finally { setConnecting(false); }
   };
 
   const disconnect = async () => {
-    try { await invoke('youtube_disconnect'); setConnected(false); good('Conta desconectada.'); }
+    try { await command('youtube_disconnect'); setConnected(false); good('Conta desconectada.'); }
     catch (error) { bad('Não foi possível desconectar.', error); }
   };
 
@@ -55,7 +54,7 @@ export default function YouTubePublish({ initialVideoPath = '', initialTitle = '
   const upload = async () => {
     setUploading(true); good('Enviando. Não feche o Edit Master.'); setPublishedUrl('');
     try {
-      const result = await invoke('upload_video_to_youtube', {
+      const result = await command('upload_video_to_youtube', {
         filePath: videoPath,
         title: title.trim(),
         description,
