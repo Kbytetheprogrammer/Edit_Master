@@ -1174,6 +1174,7 @@ export const MESSAGES = [
   ["O arquivo é grande demais.", "The file is too big.", "El archivo es demasiado grande."],
   ["O download foi interrompido. Tente de novo.", "The download was interrupted. Try again.", "La descarga se interrumpió. Inténtalo de nuevo."],
   ["O limite de buscas grátis por agora acabou. Tente de novo em alguns minutos.", "The free searches for now are used up. Try again in a few minutes.", "Se acabaron las búsquedas gratis por ahora. Inténtalo en unos minutos."],
+  ["A Wikimedia Commons está ocupada agora. Tente de novo em alguns minutos.", "Wikimedia Commons is busy right now. Try again in a few minutes.", "Wikimedia Commons está ocupada ahora. Inténtalo en unos minutos."],
   ["O site demorou demais para responder.", "The site took too long to answer.", "El sitio tardó demasiado en responder."],
   ["O site respondeu com o erro {a}.", "The site answered with error {a}.", "El sitio respondió con el error {a}."],
   ["O site respondeu de um jeito inesperado.", "The site answered in an unexpected way.", "El sitio respondió de forma inesperada."],

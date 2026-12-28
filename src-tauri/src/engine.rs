@@ -524,14 +524,15 @@ fn mix(request: MixRequest) -> Outcome<Value> {
     let mut parts = Vec::new();
     for (number, group) in groups.iter().enumerate() {
         let mut command = base_command(Some(&scratch.0))?;
-        let mut graph = String::new();
-        let mut labels = String::new();
+        // Silence of the exact length underneath. `apad` would do, but in FFmpeg 8.1 it sometimes adds nothing.
+        let mut graph = format!("anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration:.6}[quiet];");
+        let mut labels = String::from("[quiet]");
         for (index, segment) in group.iter().enumerate() {
             command.args(["-ss", &format!("{:.6}", segment.start.max(0.0)), "-t", &format!("{:.6}", segment.duration + 0.05), "-vn", "-i"]).arg(source_file(&segment.path)?);
             let _ = write!(graph, "[{index}:a:0]{}[s{index}];", segment_filter(segment));
             let _ = write!(labels, "[s{index}]");
         }
-        let _ = write!(graph, "{labels}amix=inputs={}:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur={duration:.6},atrim=duration={duration:.6}[out]", group.len());
+        let _ = write!(graph, "{labels}amix=inputs={}:duration=first:dropout_transition=0:normalize=0,atrim=duration={duration:.6}[out]", group.len() + 1);
         fs::write(scratch.0.join("mistura.txt"), graph).map_err(|error| format!("Não foi possível preparar a mixagem: {error}"))?;
         let name = format!("parte-{number}.wav");
         command.args([graph_file_option()?, "mistura.txt", "-map", "[out]", "-t", &format!("{duration:.6}"), "-c:a", "pcm_f32le", "-rf64", "auto", &name]);
@@ -1128,6 +1129,20 @@ mod tests {
         assert!(redness(&id, 5_000) < 140, "depois do fim, repete o último quadro");
         ask("decoder_close", json!({ "id": id })).unwrap();
         assert!(call("decoder_frame", json!({ "id": id, "index": 0 }), &[]).is_err());
+    }
+
+    /// The last sound ends before the montage: the rest has to be silence, always.
+    #[test]
+    fn fills_the_end_of_the_sound_with_silence() {
+        let Some(bench) = Bench::new() else { return };
+        let tone = bench.make("tom.m4a", &["-f", "lavfi", "-i", "sine=duration=6:sample_rate=48000", "-c:a", "aac"]);
+        let segments = json!([{ "path": tone, "start": 0, "duration": 1.2, "at": 0, "speed": 1, "volume": [] }, { "path": tone, "start": 0.5, "duration": 1.0, "at": 0.8, "speed": 1, "volume": [] }]);
+        for _ in 0..20 {
+            let sound = ask("mix", json!({ "segments": segments, "duration": 2.0 })).unwrap()["path"].as_str().unwrap().to_string();
+            let length = ask("probe", json!({ "path": sound })).unwrap()["duration"].as_f64().unwrap();
+            let _ = fs::remove_file(&sound);
+            assert!((length - 2.0).abs() < 0.01, "veio {length} s");
+        }
     }
 
     #[test]

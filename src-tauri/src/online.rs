@@ -174,8 +174,26 @@ fn search_one(source: &str, kind: &str, words: &str, page: u64, open_use: bool) 
             let mut query = vec![("action", "query"), ("format", "json"), ("generator", "search"), ("gsrsearch", search.as_str()), ("gsrnamespace", "6"), ("gsrlimit", "20"), ("gsroffset", &skip)];
             // Photos answer to `imageinfo`; only films and sounds have `videoinfo`, with the lighter copies.
             query.extend(if kind == "image" { [("prop", "imageinfo"), ("iiprop", "url|size|mime|extmetadata"), ("iiurlwidth", "320")] } else { [("prop", "videoinfo"), ("viprop", "url|size|mime|extmetadata|derivatives"), ("viurlwidth", "320")] });
-            let answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &query)?;
-            Ok(from_commons(&answer, kind))
+            let mut query: Vec<(String, String)> = query.into_iter().map(|(key, value)| (key.into(), value.into())).collect();
+            let mut found = Vec::new();
+            // The site may hand the details of the files over in parts, or say it is too busy (with code 200).
+            for attempt in 0..4 {
+                let pairs = query.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect::<Vec<_>>();
+                let answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &pairs)?;
+                if cfg!(test) { eprintln!("   commons, pedido {attempt}: {}", answer.to_string().chars().take(500).collect::<String>()); }
+                if let Some(code) = answer.pointer("/error/code").and_then(Value::as_str) {
+                    if attempt == 3 || !["busy", "limit", "lag"].iter().any(|word| code.contains(word)) { return Err("A Wikimedia Commons está ocupada agora. Tente de novo em alguns minutos.".into()); }
+                    std::thread::sleep(Duration::from_millis(1500 * (attempt + 1)));
+                    continue;
+                }
+                found.extend(from_commons(&answer, kind));
+                // `gsroffset` is the next page of the search; the other keys are the rest of this one.
+                let rest = answer["continue"].as_object().filter(|rest| !rest.contains_key("gsroffset")).cloned().unwrap_or_default();
+                if rest.is_empty() { break; }
+                query.retain(|(key, _)| !rest.contains_key(key));
+                query.extend(rest.into_iter().map(|(key, value)| (key, value.as_str().map_or_else(|| value.to_string(), str::to_string))));
+            }
+            Ok(found)
         }
         _ => Ok(from_nasa(&read_json(&client, "https://images-api.nasa.gov/search", &[("q", words), ("media_type", kind), ("page_size", "20"), ("page", &number)])?, kind)),
     }
