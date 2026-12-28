@@ -19,7 +19,7 @@ const HEAD = 34;
 const SPARE = 20;
 
 /** Pictures and sound of a clip, drawn only for the part that is visible. */
-const ClipArt = memo(function ClipArt({ clip, media, width, height, from, to, pictures, waves }) {
+const ClipArt = memo(function ClipArt({ clip, media, width, height, top, from, to, pictures, waves }) {
   const canvas = useRef(null);
   const [round, setRound] = useState(0);
   const refresh = useCallback(() => setRound(value => value + 1), []);
@@ -67,10 +67,10 @@ const ClipArt = memo(function ClipArt({ clip, media, width, height, from, to, pi
     }
   }, [clip, media, width, height, left, right, levels, pictures, sound, round]);
   if (right <= left) return null;
-  return <canvas ref={canvas} className="clip-art" style={{ left, width: right - left, height }}/>;
+  return <canvas ref={canvas} className="clip-art" style={{ left, top, width: right - left, height }}/>;
 });
 
-const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, shift, pictures, waves, view, joined, onDown, onTrim }) {
+const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, shift, pictures, waves, view, joined, band, onDown, onTrim }) {
   const width = durationOf(clip) * zoom;
   const left = clip.start * zoom;
   const Icon = ICONS[clip.type] || Video;
@@ -80,7 +80,7 @@ const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, s
   const steps = hasSteps(stepsOf(clip));
   return <div className={cx('clip', kind, selected && 'selected', locked && 'locked', media?.missing && 'missing', shift && 'moving', clip.group && 'grouped')} style={{ left, width: Math.max(4, width), height: height - 4, transform: shift ? `translate(${shift.x}px, ${shift.y}px)` : undefined }}
     onPointerDown={event => onDown(event, clip)} onContextMenu={event => onDown(event, clip)} title={`${clip.name || t('Clipe')} · ${formatTime(durationOf(clip))}`} role="button" tabIndex={-1} aria-label={clip.name || t('Clipe')} aria-pressed={selected}>
-    {(pictures || waves) && media && <ClipArt clip={clip} media={media} width={width} height={height - 6} from={view[0] - left} to={view[1] - left} pictures={pictures} waves={waves && !clip.muted}/>}
+    {(pictures || waves) && media && <ClipArt clip={clip} media={media} width={width} height={height - 6 - (kind === 'video' ? band : 0)} top={kind === 'video' ? band : 0} from={view[0] - left} to={view[1] - left} pictures={pictures} waves={waves && !clip.muted}/>}
     {width > 26 && <span className="clip-name"><Icon size="1em" aria-hidden/><b>{media?.missing ? `${t('Arquivo perdido')}: ` : ''}{clip.text ? clip.text.content : clip.symbol || clip.name}</b>{speed && <em>{speed}</em>}{clip.freeze !== undefined && <Snowflake size="0.9em"/>}{steps && <Star size="0.9em"/>}{clip.muted && <VolumeX size="0.9em"/>}</span>}
     {clip.fadeIn > 0 && <i className="fade-in" style={{ width: Math.min(width, clip.fadeIn * zoom) }}/>}{clip.fadeOut > 0 && <i className="fade-out" style={{ width: Math.min(width, clip.fadeOut * zoom) }}/>}
     {keys.map(local => <i key={local} className="key-dot" style={{ left: local * zoom }} onPointerDown={event => { event.stopPropagation(); S.getPlayer()?.seek(clip.start + local); }}/>)}
@@ -343,7 +343,7 @@ export default function Timeline({ simple = false }) {
             {rows.map(({ track, top, height }) => <div key={track.id} className={cx('lane', track.kind, track.main && 'main', track.hidden && 'off', drag?.target === track.id && 'target')} style={{ top, height }}/>)}
             {rows.map(({ track, top, height }) => <div key={track.id} className="lane-clips" style={{ top }}>
               {project.clips.filter(clip => clip.track === track.id && endOf(clip) * zoom > from && clip.start * zoom < to).map(clip => <Clip key={clip.id} clip={clip} media={byId.get(clip.mediaId)} zoom={zoom} height={height} selected={selection.includes(clip.id)} locked={track.locked}
-                shift={drag?.ids.has(clip.id) ? drag : null} pictures={settings.power.thumbnails} waves={settings.power.waveforms} view={view} joined={neighbours.has(clip.id)} onDown={onDown} onTrim={onTrim}/>)}
+                shift={drag?.ids.has(clip.id) ? drag : null} pictures={settings.power.thumbnails} waves={settings.power.waveforms} view={view} joined={neighbours.has(clip.id)} band={Math.round(17 * settings.look.textSize / 100)} onDown={onDown} onTrim={onTrim}/>)}
             </div>)}
             {guide !== null && <i className="snap-line" style={{ left: guide * zoom }}/>}
             {box && <i className="select-box" style={{ left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top }}/>}

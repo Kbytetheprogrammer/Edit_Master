@@ -1753,6 +1753,10 @@ pub fn run() {
                     let _ = append_diagnostic_log(app_handle, &format!("Falha ao definir o ícone da janela: {error}"));
                     return Err(error.into());
                 }
+                #[cfg(target_os = "windows")]
+                if let Ok(handle) = window.hwnd() {
+                    if !system::set_window_icons(handle.0 as isize) { let _ = append_diagnostic_log(app_handle, "Aviso: ícones por tamanho indisponíveis; usando o ícone único."); }
+                }
                 let _ = append_diagnostic_log(app_handle, "Etapa: janela e ícone inicializados; aguardando a interface WebView.");
             } else {
                 let _ = append_diagnostic_log(app_handle, "ERRO: janela principal 'main' não foi encontrada.");

@@ -26,9 +26,12 @@ const HelpCenter = lazy(() => import('./HelpCenter.jsx'));
 /** First opening: which mode to use. */
 function Welcome() {
   const pick = mode => setSettings('editor', { mode });
+  const modes = [
+    ['beginner', 'Iniciante', 'Um passo de cada vez, em abas: mídia, corte, texto, áudio, efeitos e exportação.', <><path d="M8 7h24M44 7h24M80 7h24M116 7h24"/><path className="on" d="M44 12h24"/><rect y="18" width="52" height="42"/><rect x="54" y="18" width="106" height="42"/><rect y="62" width="160" height="28"/><rect className="clip" x="8" y="70" width="84" height="12"/></>],
+    ['pro', 'Profissional', 'Tudo na tela: biblioteca, monitor, ajustes e linha do tempo com várias faixas.', <><rect y="8" width="46" height="46"/><rect x="48" y="8" width="70" height="46"/><rect x="120" y="8" width="40" height="46"/><path d="M6 16h34M126 16h28M126 24h28M126 32h28M126 40h28"/><rect y="56" width="160" height="34"/><rect className="clip" x="20" y="60" width="46" height="7"/><rect className="clip" x="8" y="70" width="112" height="9"/><rect className="clip" x="30" y="82" width="70" height="5"/></>],
+  ];
   return <div className="welcome"><h1>{t('Como você quer editar?')}</h1><p>{t('Dá para trocar a qualquer momento, sem perder nada.')}</p>
-    <div><button type="button" onClick={() => pick('beginner')}><ListOrdered size="2em"/><b>{t('Iniciante')}</b><span>{t('Em abas, um passo de cada vez: mídia, corte, texto, áudio, efeitos e exportação.')}</span></button>
-      <button type="button" onClick={() => pick('pro')}><LayoutPanelLeft size="2em"/><b>{t('Profissional')}</b><span>{t('Tudo na tela: biblioteca, monitor, ajustes e linha do tempo com várias faixas.')}</span></button></div></div>;
+    <div>{modes.map(([id, name, about, art]) => <button type="button" key={id} onClick={() => pick(id)}><svg viewBox="0 0 160 90" aria-hidden>{art}</svg><b>{t(name)}</b><span>{t(about)}</span></button>)}</div></div>;
 }
 
 function LeaveDialog({ onClose }) {

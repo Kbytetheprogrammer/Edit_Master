@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock3, FolderOpen, LifeBuoy, Settings, Trash2, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { FORMATS, TEXT_STYLES } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { engine } from '../api.js';
@@ -25,18 +25,18 @@ export default function Home() {
   const [own, setOwn] = useState([]);
   const list = () => engine('store_list', { bucket: 'modelos' }).then(setOwn).catch(() => {});
   useEffect(() => { S.loadRecents(); list(); }, []);
+  const folder = path => path.replace(/[\\/][^\\/]*$/, '');
   return <main className="home">
-    <header><img src={mark} alt=""/><b>Edit Master</b><span className="grow"/><Tool icon={LifeBuoy} label={t('Ajuda')} onClick={() => S.openPanel('help')}/><Tool icon={Settings} label={t('Configurações')} onClick={() => S.openPanel('settings')}/></header>
+    <header><img src={mark} alt=""/><b>Edit Master</b><span className="grow"/><button type="button" className="menu-button" onClick={() => S.openPanel('help')}>{t('Ajuda')}</button><button type="button" className="menu-button" onClick={() => S.openPanel('settings')}>{t('Configurações')}</button></header>
+    {recovery && <div className="recovery" role="status"><p><b>{t('O programa fechou sem salvar “{name}”.', { name: recovery.name })}</b> {t('Última cópia: {when}.', { when: ago(recovery.at) })}</p><Button kind="primary" onClick={S.recover}>{t('Recuperar')}</Button><Button kind="tool" onClick={S.discardRecovery}>{t('Descartar')}</Button></div>}
     <div className="home-body">
-      {recovery && <div className="recovery panel" role="status"><div><b>{t('O programa fechou sem salvar “{name}”.', { name: recovery.name })}</b><small>{t('Última cópia: {when}.', { when: ago(recovery.at) })}</small></div><Button kind="primary" onClick={S.recover}>{t('Recuperar')}</Button><Button onClick={S.discardRecovery}>{t('Descartar')}</Button></div>}
-      <section className="panel new-project"><h2>{t('Novo projeto')}</h2><div className="new-formats">{FORMATS.slice(0, 4).map(([id, name, use]) => { const [w, h] = id.split(':').map(Number); const k = 64 / Math.max(w, h); return <button type="button" key={id} onClick={() => S.newProject({ ratio: id })}><i style={{ width: w * k, height: h * k }}/><b>{t(name)}</b><small>{t(use)}</small></button>; })}</div></section>
-      <div className="home-columns">
-        <section className="panel"><h2>{t('Projetos recentes')}<Button icon={FolderOpen} onClick={() => S.openProject()}>{t('Abrir')}</Button></h2>
-          {recents.length ? <ul className="recents">{recents.map(item => <li key={item.path}><button type="button" title={item.path} onClick={() => S.openProject(item.path)}><Clock3 size="1.1em"/><span><b>{item.name}</b><small>{ago(item.at)}</small></span></button><Tool icon={X} label={t('Tirar da lista')} onClick={() => S.forget(item.path)}/></li>)}</ul> : <p className="hint">{t('Os projetos salvos aparecem aqui.')}</p>}</section>
-        <section className="panel"><h2>{t('Modelos')}</h2><ul className="recents">
-          {own.map(item => <li key={item.name}><button type="button" onClick={() => S.openStored('modelos', item.name, { keepPath: false })}><span><b>{item.name}</b><small>{t('Seu modelo')}</small></span></button><Tool icon={Trash2} label={t('Excluir modelo')} onClick={async () => { await engine('store_delete', { bucket: 'modelos', name: item.name }); list(); }}/></li>)}
-          {TEMPLATES.map(([name, about, canvas, build]) => <li key={name}><button type="button" onClick={() => S.newProject(canvas, build())}><span><b>{t(name)}</b><small>{t(about)}</small></span></button></li>)}</ul></section>
-      </div>
+      <section className="new-project"><h2>{t('Novo projeto')}</h2>
+        <div className="new-formats">{FORMATS.map(([id, name, use]) => { const [w, h] = id.split(':').map(Number); const k = 128 / Math.sqrt(w * w + h * h); return <button type="button" key={id} onClick={() => S.newProject({ ratio: id })}><i style={{ width: w * k, height: h * k }}>{id}</i><b>{t(name)}</b><small>{t(use)}</small></button>; })}</div></section>
+      <section className="projects"><h2>{t('Projetos')}<Button onClick={() => S.openProject()}>{t('Abrir arquivo')}</Button></h2>
+        {recents.length ? <ul>{recents.map(item => <li key={item.path}><button type="button" title={item.path} onClick={() => S.openProject(item.path)}><b>{item.name}</b><span>{folder(item.path)}</span><time>{ago(item.at)}</time></button><Tool icon={X} label={t('Tirar da lista')} onClick={() => S.forget(item.path)}/></li>)}</ul> : <p className="hint">{t('Os projetos salvos aparecem aqui.')}</p>}</section>
+      <section className="templates"><h2>{t('Modelos')}</h2><ul>
+        {own.map(item => <li key={item.name}><button type="button" onClick={() => S.openStored('modelos', item.name, { keepPath: false })}><b>{item.name}</b><small>{t('Seu modelo')}</small></button><Tool icon={Trash2} label={t('Excluir modelo')} onClick={async () => { await engine('store_delete', { bucket: 'modelos', name: item.name }); list(); }}/></li>)}
+        {TEMPLATES.map(([name, about, canvas, build]) => <li key={name}><button type="button" onClick={() => S.newProject(canvas, build())}><b>{t(name)}</b><small>{t(about)}</small></button></li>)}</ul></section>
     </div>
   </main>;
 }

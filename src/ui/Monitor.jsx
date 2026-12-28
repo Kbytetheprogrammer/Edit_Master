@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronFirst, ChevronLast, Maximize, Pause, Play, Repeat, RotateCw, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { FORMATS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { endOf, formatTime } from '../core/time.js';
 import { Player } from '../engine/player.js';
 import * as S from './store.js';
 import { run, showKeys } from './commands.js';
 import { getSettings, setSettings, useSettings } from './settings.js';
-import { Select, Tool, cx, follow } from './kit.jsx';
+import { Button, Select, Tool, cx, follow, openMenu } from './kit.jsx';
 import { errorText } from '../api.js';
 import { t } from './text.js';
 
@@ -187,7 +188,8 @@ export default function Monitor({ simple }) {
         <div className="transport-end">
           <Tool icon={Repeat} label={t('Repetir')} active={loop} onClick={() => setLoop(!loop)}/>
           <Tool icon={settings.video.volume ? Volume2 : VolumeX} label={settings.video.volume ? t('Silenciar monitor') : t('Ativar som do monitor')} onClick={() => { const volume = settings.video.volume ? 0 : 1; setSettings('video', { volume }); S.getPlayer()?.setVolume(volume); }}/>
-          {!simple && <Select label={t('Qualidade da prévia')} value={quality} onChange={value => setSettings('power', { quality: value, profile: 'custom' })} options={[['auto', t('Automática')], ['full', t('Total')], ['half', '1/2'], ['quarter', '1/4']]}/>}
+          {!simple && <Select label={t('Qualidade da prévia')} value={quality} onChange={value => setSettings('power', { quality: value, profile: 'custom' })} options={[['auto', t('Auto')], ['full', t('Total')], ['half', '1/2'], ['quarter', '1/4']]}/>}
+          <Button kind="tool ratio" title={t('Formato do vídeo')} aria-label={t('Formato do vídeo')} onClick={event => openMenu(event, FORMATS.map(([id, name]) => [`${id}  ${t(name)}`, () => S.edit(old => ({ ...old, canvas: { ...old.canvas, ratio: id } })), { checked: project.canvas.ratio === id }]))}>{project.canvas.ratio}</Button>
           <Tool icon={Maximize} label={t('Tela cheia')} keys={showKeys('fullscreen')} onClick={() => run('fullscreen')}/>
         </div>
       </div>

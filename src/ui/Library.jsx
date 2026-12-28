@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Blend, Captions, FileWarning, Film, Folder, Image as ImageIcon, Layers, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Upload, Volume2, Wand2 } from 'lucide-react';
+import { Blend, Captions, FileWarning, Film, Folder, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Volume2 } from 'lucide-react';
 import { CAPTION_STYLES, EFFECTS, FILTERS, LAYOUTS, SHAPES, STICKERS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
@@ -11,10 +11,18 @@ import * as S from './store.js';
 import * as Tools from './tools.js';
 import { run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
-import { Button, Chips, Color, Empty, Section, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
+import { Button, Color, Empty, Section, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
 import { applyFilter, applyLayout, applyTransition, insertPayload, longest, playAround, toggleEffect } from './payload.js';
 import { paint, paintText, refreshSample } from './previews.js';
 import { t } from './text.js';
+
+/** A panel with its own index on the left: the parts of the subject, one at a time. */
+function Split({ options, value, onChange, foot = [], label, children }) {
+  return <div className="split"><nav className="split-index" role="tablist" aria-orientation="vertical" aria-label={label}>{options.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={value === id} className={cx(value === id && 'active')} onClick={() => onChange(id)}>{t(name)}</button>)}
+    {foot.map(([name, open]) => <button type="button" key={name} className="outside" onClick={open}>{t(name)}</button>)}</nav>
+    <div className="panel-body" key={value}>{children}</div></div>;
+}
+const groupOf = (groups, id) => groups.find(group => group[0] === id)?.[2];
 
 // --- Media -------------------------------------------------------------------------------
 
@@ -36,7 +44,6 @@ function MediaPicture({ media }) {
 }
 
 function MediaCard({ media, used }) {
-  const Icon = { video: Film, audio: AudioLines, image: ImageIcon }[media.type];
   const menu = event => openMenu(event, [
     [t('Colocar na linha do tempo'), () => insertPayload({ kind: 'media', ids: [media.id] }), { disabled: media.missing }],
     [media.missing ? t('Localizar arquivo') : t('Trocar arquivo'), () => S.replaceMedia(media.id)],
@@ -44,11 +51,11 @@ function MediaCard({ media, used }) {
     null, [t('Tirar da biblioteca'), () => S.removeMedia([media.id]), { danger: true }],
   ]);
   const details = [media.duration > 0 && formatTime(media.duration), media.width && media.type !== 'audio' && `${media.width}×${media.height}`].filter(Boolean).join(' · ');
-  return <div className={cx('media-card', media.missing && 'missing')} title={`${media.name}\n${media.path}`} onContextMenu={menu} tabIndex={0} role="button" aria-label={media.name} onPointerDown={event => { if (!media.missing && !media.loading) dragOut(event, { kind: 'media', ids: [media.id] }, media.name); }}
+  return <div className={cx('media-card', media.missing && 'missing')} title={`${media.name}\n${details}\n${media.path}`} onContextMenu={menu} tabIndex={0} role="button" aria-label={media.name} onPointerDown={event => { if (!media.missing && !media.loading) dragOut(event, { kind: 'media', ids: [media.id] }, media.name); }}
     onDoubleClick={() => (media.missing ? S.replaceMedia(media.id) : insertPayload({ kind: 'media', ids: [media.id] }))} onKeyDown={event => { if (event.key === 'Enter') insertPayload({ kind: 'media', ids: [media.id] }); }}>
-    <div className="media-picture"><MediaPicture media={media}/>{details && <small>{details}</small>}{used && <em>{t('Em uso')}</em>}
+    <div className="media-picture"><MediaPicture media={media}/>{media.duration > 0 && <small>{formatTime(media.duration)}</small>}
       {!media.missing && !media.loading && <button type="button" className="add" aria-label={t('Colocar na linha do tempo')} title={t('Colocar na linha do tempo')} onClick={() => insertPayload({ kind: 'media', ids: [media.id] })}><Plus size="1.2em"/></button>}</div>
-    <span><Icon size="1em"/>{media.name}</span>
+    <span>{media.name}</span>{used && <em>{t('Na montagem')}</em>}
   </div>;
 }
 
@@ -59,14 +66,13 @@ export function MediaPanel({ only }) {
   const own = media.filter(item => !item.derived && (!only || item.type === only));
   const list = own.filter(item => (!filter || item.type === filter) && item.name.toLowerCase().includes(search.toLowerCase()));
   const missing = own.filter(item => item.missing).length;
-  return <div className="panel-body">
-    <Button kind="primary wide" icon={Upload} title={showKeys('import')} onClick={() => run('import')}>{only === 'audio' ? t('Importar som') : t('Importar mídia')}</Button>
+  const body = <>
+    <div className="media-top"><Button icon={Plus} title={showKeys('import')} onClick={() => run('import')}>{only === 'audio' ? t('Importar som') : t('Importar')}</Button>{own.length > 4 && <label className="search"><Search size="1em"/><input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('Procurar')} aria-label={t('Procurar mídia')}/></label>}</div>
     {missing > 0 && <div className="warning"><FileWarning size="1.2em"/><span>{t('{n} arquivo(s) não foram encontrados.', { n: missing })}</span><Button onClick={S.findMissing}>{t('Procurar em uma pasta')}</Button></div>}
-    {own.length > 4 && <label className="search"><Search size="1em"/><input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('Procurar')} aria-label={t('Procurar mídia')}/></label>}
-    {own.length > 4 && !only && <Chips label={t('Tipo')} value={filter} onChange={setFilter} options={[['', t('Tudo')], ['video', t('Vídeos')], ['audio', t('Sons')], ['image', t('Imagens')]]}/>}
     {own.length ? <div className="media-grid">{list.map(item => <MediaCard key={item.id} media={item} used={used.has(item.id)}/>)}</div>
       : only === 'audio' ? <p className="hint">{t('Os sons importados e baixados aparecem aqui.')}</p> : <Empty icon={Folder} title={t('A biblioteca está vazia')}>{t('Importe vídeos, sons e imagens ou solte os arquivos nesta janela.')}</Empty>}
-  </div>;
+  </>;
+  return only ? body : <Split label={t('Tipo')} value={filter} onChange={setFilter} options={[['', 'Tudo'], ['video', 'Vídeos'], ['audio', 'Sons'], ['image', 'Imagens']]} foot={[['Media Hub', () => S.openPanel('stock')]]}>{body}</Split>;
 }
 
 // --- Text --------------------------------------------------------------------------------
@@ -77,8 +83,8 @@ function TextTile({ style, name, onAdd, payload, active }) {
   return <div role="button" tabIndex={0} className={cx('tile text-tile', active && 'active')} title={t(name)} onPointerDown={event => (payload ? dragOut(event, payload, t(name), onAdd) : event.button === 0 && onAdd())} onKeyDown={event => { if (event.key === 'Enter') onAdd(); }}><canvas ref={canvas}/><span>{t(name)}</span></div>;
 }
 export function TextPanel() {
-  return <div className="panel-body"><Button kind="primary wide" icon={Type} onClick={() => insertPayload({ kind: 'text', style: 'simples' })}>{t('Adicionar texto')}</Button>
-    <h3>{t('Modelos')}</h3><div className="tiles">{TEXT_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} payload={{ kind: 'text', style: id }} onAdd={() => insertPayload({ kind: 'text', style: id })}/>)}</div></div>;
+  return <div className="panel-body"><Button className="wide" icon={Plus} onClick={() => insertPayload({ kind: 'text', style: 'simples' })}>{t('Adicionar texto')}</Button>
+    <div className="tiles">{TEXT_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} payload={{ kind: 'text', style: id }} onAdd={() => insertPayload({ kind: 'text', style: id })}/>)}</div></div>;
 }
 
 // --- Sound -------------------------------------------------------------------------------
@@ -110,10 +116,9 @@ function Speech() {
   </>;
 }
 export function AudioPanel() {
-  return <div className="panel-body"><Recorder/>
-    <Section title={t('Texto para fala')} open={false}><Speech/></Section>
-    <Button icon={Music} className="wide" onClick={() => S.openPanel('stock')}>{t('Buscar sons gratuitos')}</Button>
-    <h3>{t('Sons do projeto')}</h3><MediaPanel only="audio"/></div>;
+  const [part, setPart] = useState('own');
+  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Sons gratuitos', () => S.openPanel('stock')]]}>
+    {part === 'own' && <MediaPanel only="audio"/>}{part === 'voice' && <><p className="hint">{t('O monitor toca enquanto você fala, sem som, para não gravar a montagem junto.')}</p><Recorder/></>}{part === 'speech' && <Speech/>}</Split>;
 }
 
 // --- Elements ----------------------------------------------------------------------------
@@ -124,13 +129,13 @@ function ShapeTile({ kind, name }) {
   return <button type="button" className="tile square" title={t(name)} aria-label={t(name)} onClick={() => insertPayload({ kind: 'shape', id: kind })}><canvas ref={canvas}/></button>;
 }
 export function ElementsPanel({ simple }) {
-  return <div className="panel-body">
-    <Section title={t('Figurinhas')}><div className="stickers">{STICKERS.map(symbol => <button type="button" key={symbol} aria-label={symbol} onClick={() => insertPayload({ kind: 'sticker', symbol })}>{symbol}</button>)}</div>
-      <Button icon={Upload} onClick={async () => { const items = await S.importFiles(); if (items.length) insertPayload({ kind: 'media', ids: items.map(item => item.id) }); }}>{t('Usar uma imagem ou GIF')}</Button></Section>
-    <Section title={t('Formas e setas')}><div className="tiles small">{SHAPES.map(([id, name]) => <ShapeTile key={id} kind={id} name={name}/>)}</div></Section>
-    <Section title={t('Telas divididas')}><p className="hint">{t('Selecione dois ou mais clipes e escolha o desenho.')}</p><div className="tiles small">{LAYOUTS.map(([id, name, cells]) => <button type="button" key={id} className="tile layout" title={t(name)} aria-label={t(name)} onClick={() => applyLayout(id)}><svg viewBox="0 0 160 90">{cells.map(([x, y, w, h], index) => <rect key={index} x={x * 160 + 2} y={y * 90 + 2} width={w * 160 - 4} height={h * 90 - 4} rx="4"/>)}</svg></button>)}</div></Section>
-    {!simple && <Button icon={Layers} className="wide" onClick={() => insertPayload({ kind: 'adjust' })}>{t('Camada de ajuste')}</Button>}
-  </div>;
+  const [part, setPart] = useState('stickers');
+  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['shapes', 'Formas'], ['layouts', 'Telas divididas'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
+    {part === 'stickers' && <><Button icon={Plus} onClick={async () => { const items = await S.importFiles(); if (items.length) insertPayload({ kind: 'media', ids: items.map(item => item.id) }); }}>{t('Usar uma imagem ou GIF')}</Button><div className="stickers">{STICKERS.map(symbol => <button type="button" key={symbol} aria-label={symbol} onClick={() => insertPayload({ kind: 'sticker', symbol })}>{symbol}</button>)}</div></>}
+    {part === 'shapes' && <div className="tiles small">{SHAPES.map(([id, name]) => <ShapeTile key={id} kind={id} name={name}/>)}</div>}
+    {part === 'layouts' && <><p className="hint">{t('Selecione dois ou mais clipes e escolha o desenho.')}</p><div className="tiles small">{LAYOUTS.map(([id, name, cells]) => <button type="button" key={id} className="tile layout" title={t(name)} aria-label={t(name)} onClick={() => applyLayout(id)}><svg viewBox="0 0 160 90">{cells.map(([x, y, w, h], index) => <rect key={index} x={x * 160 + 2} y={y * 90 + 2} width={w * 160 - 4} height={h * 90 - 4}/>)}</svg></button>)}</div></>}
+    {part === 'adjust' && <><p className="hint">{t('Cor, filtros e efeitos desta camada valem para tudo que está embaixo dela.')}</p><Button icon={Plus} onClick={() => insertPayload({ kind: 'adjust' })}>{t('Colocar no cursor')}</Button></>}
+  </Split>;
 }
 
 // --- Effects, filters and transitions ----------------------------------------------------
@@ -152,24 +157,37 @@ function EffectTile({ kind, id, name, active, onPick, sample }) {
 }
 function useSample() { const [sample, setSample] = useState(0); useEffect(() => { refreshSample(); setSample(1); }, []); return sample; }
 
+const TRANSITION_GROUPS = [
+  ['', 'Todas'], ['basic', 'Básicas', ['fade', 'black', 'white', 'blur', 'noise', 'zoomIn', 'zoomOut', 'spin']],
+  ['move', 'Movimento', ['slideL', 'slideR', 'slideU', 'slideD', 'pushL', 'pushR', 'pushU', 'pushD', 'whipL', 'whipR', 'squeeze']],
+  ['wipe', 'Cortinas', ['wipeL', 'wipeR', 'wipeU', 'wipeD', 'diag', 'blindsH', 'blindsV', 'splitH', 'splitV']],
+  ['shape', 'Formas', ['circle', 'circleIn', 'rect', 'clock', 'checker', 'heart']], ['light', 'Impacto', ['glitch', 'pixel', 'ripple', 'leak', 'white', 'whipL', 'whipR']],
+];
+const EFFECT_GROUPS = [
+  ['', 'Todos'], ['motion', 'Movimento', ['shake', 'pulse', 'strobe', 'wave', 'swirl']], ['retro', 'Retrô', ['vhs', 'scan', 'film', 'sepia', 'leak', 'halftone']],
+  ['digital', 'Digital', ['glitch', 'rgb', 'pixel', 'night', 'edges']], ['lens', 'Lente', ['glow', 'fisheye', 'tilt', 'mirror', 'kaleido']], ['colour', 'Cor', ['negative', 'sepia', 'duotone', 'poster', 'night']],
+];
 export function TransitionsPanel() {
+  const [group, setGroup] = useState('');
   const { transition, project } = S.useStore(s => ({ transition: s.transition, project: s.project }));
   const sample = useSample();
   const clip = transition ? P.clipById(project, transition) : null;
   const { transitionSeconds } = useSettings().editor;
   const seconds = clip?.transition?.d ?? transitionSeconds;
-  return <div className="panel-body">
+  const inside = groupOf(TRANSITION_GROUPS, group);
+  return <Split label={t('Transições')} value={group} onChange={setGroup} options={TRANSITION_GROUPS}>
     <Slider label={t('Duração')} value={seconds} base={transitionSeconds} min={0.1} max={clip ? Math.max(0.2, Math.min(4, longest(project, clip))) : 3} step={0.05} unit=" s" disabled={!clip?.transition} onChange={value => applyTransition(null, { seconds: value })}/>
     <div className="buttons"><Button disabled={!clip?.transition} onClick={() => applyTransition(clip.transition.id, { all: true, seconds })}>{t('Usar em todos os cortes')}</Button><Button disabled={!clip?.transition} onClick={() => S.remove()} icon={Trash2} aria-label={t('Remover')} title={t('Remover')}/></div>
     <p className="hint">{t('Passe o mouse para ver. O clique aplica no corte mais perto do cursor.')}</p>
-    <div className="tiles">{TRANSITIONS.map(([id, name]) => <EffectTile key={id} kind="transition" id={id} name={name} sample={sample} active={clip?.transition?.id === id} onPick={value => { const target = applyTransition(value); if (target) playAround(P.clipById(S.getState().project, target.id)); }}/>)}</div>
-  </div>;
+    <div className="tiles">{TRANSITIONS.filter(item => !inside || inside.includes(item[0])).map(([id, name]) => <EffectTile key={id} kind="transition" id={id} name={name} sample={sample} active={clip?.transition?.id === id} onPick={value => { const target = applyTransition(value); if (target) playAround(P.clipById(S.getState().project, target.id)); }}/>)}</div>
+  </Split>;
 }
 const firstPicture = s => P.clipById(s.project, s.selection.find(id => { const clip = P.clipById(s.project, id); return clip && clip.type !== 'audio'; }));
 export function EffectsPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();
-  return <div className="panel-body"><p className="hint">{clip ? t('O clique liga ou desliga no clipe selecionado.') : t('Sem seleção, o efeito vai para o clipe sob o cursor.')}</p>
-    <div className="tiles">{EFFECTS.map(([id, name]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></div>;
+  const [group, setGroup] = useState(''); const inside = groupOf(EFFECT_GROUPS, group);
+  return <Split label={t('Efeitos')} value={group} onChange={setGroup} options={EFFECT_GROUPS}><p className="hint">{clip ? t('O clique liga ou desliga no clipe selecionado.') : t('Sem seleção, o efeito vai para o clipe sob o cursor.')}</p>
+    <div className="tiles">{EFFECTS.filter(item => !inside || inside.includes(item[0])).map(([id, name]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></Split>;
 }
 export function FiltersPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();
@@ -203,23 +221,24 @@ export function CaptionsPanel({ simple }) {
   const captions = C.captionsOf(project);
   const look = Tools.captionLook();
   const mark = look.mark || null;
-  return <div className="panel-body">
-    <Select label={t('Idioma da fala')} value={language} onChange={setLanguage} options={LANGUAGES.map(([id, name]) => [id, t(name)])}/>
-    <Button kind="primary wide" icon={Wand2} disabled={busy} onClick={() => Tools.autoCaptions(language)}>{t('Gerar legendas automáticas')}</Button>
-    <div className="buttons"><Button icon={Upload} onClick={() => Tools.importSrt()}>{t('Abrir SRT')}</Button><Button disabled={!captions.length} onClick={event => openMenu(event, [[t('Salvar legenda'), () => Tools.exportSrt()], [t('Salvar segundo idioma'), () => Tools.exportSrt(true), { disabled: !captions.some(clip => clip.text.second) }]])}>{t('Salvar SRT')}</Button></div>
-    <Section title={t('Estilo')}><div className="tiles">{CAPTION_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} onAdd={() => Tools.setCaptionLook(style)}/>)}</div>
+  const [part, setPart] = useState('make');
+  return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ...(simple ? [] : [['second', 'Outro idioma'], ['words', 'Cortar pela fala']])]}>
+    {part === 'make' && <><Row label={t('Idioma da fala')}><Select label={t('Idioma da fala')} value={language} onChange={setLanguage} options={LANGUAGES.map(([id, name]) => [id, t(name)])}/></Row>
+      <Button kind="primary wide" disabled={busy} onClick={async () => { await Tools.autoCaptions(language); }}>{t('Legendar a fala')}</Button>
+      <p className="hint">{t('A fala é ouvida neste computador, sem internet depois do primeiro uso.')}</p>
+      <div className="buttons"><Button onClick={() => Tools.importSrt()}>{t('Abrir SRT')}</Button><Button disabled={!captions.length} onClick={event => openMenu(event, [[t('Salvar legenda'), () => Tools.exportSrt()], [t('Salvar segundo idioma'), () => Tools.exportSrt(true), { disabled: !captions.some(clip => clip.text.second) }]])}>{t('Salvar SRT')}</Button></div></>}
+    {part === 'style' && <><div className="tiles">{CAPTION_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} onAdd={() => Tools.setCaptionLook(style)}/>)}</div>
       <Slider label={t('Tamanho')} value={look.size} base={6.2} min={2} max={20} step={0.1} onChange={size => Tools.setCaptionLook({ size })}/>
       <Slider label={t('Altura')} value={project.captionPlace?.y ?? 36} base={36} min={-45} max={45} step={0.5} onChange={y => Tools.setCaptionLook({}, { y })}/>
       <Row label={t('Cor')}><Color label={t('Cor')} value={look.color} onChange={color => Tools.setCaptionLook({ color })}/></Row>
       <Row label={t('Destacar a palavra falada')}><Toggle label={t('Destacar a palavra falada')} value={Boolean(mark)} onChange={on => Tools.setCaptionLook({ mark: on ? { mode: 'color', color: '#ffd60a' } : null })}/></Row>
-      {mark && <Row label={t('Destaque')}><Select label={t('Destaque')} value={mark.mode} onChange={mode => Tools.setCaptionLook({ mark: { ...mark, mode } })} options={[['color', t('Cor')], ['box', t('Caixa')], ['reveal', t('Surgir')]]}/><Color label={t('Cor do destaque')} value={mark.color} onChange={color => Tools.setCaptionLook({ mark: { ...mark, color } })}/></Row>}
-    </Section>
-    {!simple && <Section title={t('Segundo idioma')} open={false}><p className="hint">{t('Traduza no AI Hub ou abra um SRT traduzido: ele entra embaixo da legenda.')}</p><div className="buttons"><Button icon={Upload} disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button><Button icon={Sparkles} onClick={() => S.openPanel('ai')}>AI Hub</Button></div></Section>}
-    {!simple && <Section title={t('Cortar pelo texto da fala')} open={false}><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project}/></Section>}
-    <Section title={t('Legendas ({n})', { n: captions.length })}>{captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>
+      {mark && <Row label={t('Destaque')}><Select label={t('Destaque')} value={mark.mode} onChange={mode => Tools.setCaptionLook({ mark: { ...mark, mode } })} options={[['color', t('Cor')], ['box', t('Caixa')], ['reveal', t('Surgir')]]}/><Color label={t('Cor do destaque')} value={mark.color} onChange={color => Tools.setCaptionLook({ mark: { ...mark, color } })}/></Row>}</>}
+    {part === 'second' && <><p className="hint">{t('Traduza no AI Hub ou abra um SRT traduzido: ele entra embaixo da legenda.')}</p><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button><Button onClick={() => S.openPanel('ai')}>AI Hub</Button></div></>}
+    {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project}/></>}
+    {part === 'list' && (captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>
       <div><textarea rows={1} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>
-      <Tool icon={Trash2} label={t('Excluir')} onClick={() => S.edit(current => P.removeClips(current, [clip.id]))}/></li>)}</ul> : <p className="hint">{t('Nenhuma legenda ainda.')}</p>}</Section>
-  </div>;
+      <Tool icon={Trash2} label={t('Excluir')} onClick={() => S.edit(current => P.removeClips(current, [clip.id]))}/></li>)}</ul> : <p className="hint">{t('Nenhuma legenda ainda.')}</p>)}
+  </Split>;
 }
 
 export const PANELS = [
@@ -229,9 +248,9 @@ export const PANELS = [
 export default function Library() {
   const active = S.useStore(s => s.panel);
   const { buttonLabels } = useSettings().look;
-  const [, name, , Body] = PANELS.find(panel => panel[0] === active) || PANELS[0];
+  const [, , , Body] = PANELS.find(panel => panel[0] === active) || PANELS[0];
   return <aside className="library panel" aria-label={t('Biblioteca')}>
-    <nav className={cx('rail', !buttonLabels && 'bare')} role="tablist" aria-orientation="vertical">{PANELS.map(([id, label, Icon]) => <button type="button" role="tab" key={id} aria-selected={active === id} title={t(label)} className={cx(active === id && 'active')} onClick={() => S.setState({ panel: id })}><Icon size="1.35em" aria-hidden/><span>{t(label)}</span></button>)}</nav>
-    <div className="library-main"><h2>{t(name)}</h2><Body/></div>
+    <nav className={cx('rail', !buttonLabels && 'bare')} role="tablist">{PANELS.map(([id, label, Icon]) => <button type="button" role="tab" key={id} aria-selected={active === id} aria-label={t(label)} title={t(label)} className={cx(active === id && 'active')} onClick={() => S.setState({ panel: id })}><Icon size="1.4em" strokeWidth={1.7} aria-hidden/><span>{t(label)}</span></button>)}</nav>
+    <Body/>
   </aside>;
 }

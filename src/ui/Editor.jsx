@@ -1,7 +1,7 @@
 // The editor window. The two modes share the same project, monitor and timeline: only the
 // panels around them change, so switching keeps the selection, the cursor and the undo list.
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Film, LoaderCircle, Music, Scissors, Settings, SlidersHorizontal, Sparkles, Trash2, Type, Upload, X } from 'lucide-react';
+import { Film, LoaderCircle, Music, Scissors, Settings, Sparkles, Type, Upload, X } from 'lucide-react';
 import * as P from '../core/project.js';
 import * as S from './store.js';
 import * as Tools from './tools.js';
@@ -14,6 +14,7 @@ import Monitor from './Monitor.jsx';
 import Timeline from './Timeline.jsx';
 import { ExportForm } from './Export.jsx';
 import { t } from './text.js';
+import mark from '../assets/brand/edit-master-symbol.png';
 
 const MENUS = {
   file: () => [menuItem('new'), menuItem('open'), menuItem('import'), null, menuItem('save'), menuItem('saveAs'), [t('Versões anteriores'), () => S.openPanel('versions'), { disabled: !S.getState().filePath }], [t('Salvar como modelo'), () => S.openPanel('template')], null, menuItem('export'), [t('Voltar ao início'), S.goHome]],
@@ -29,20 +30,22 @@ function Clock() {
   return <time className="clock">{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>;
 }
 
+function ProjectName() {
+  const { name, dirty } = S.useStore(s => ({ name: s.project.name, dirty: s.savedAs !== s.project }));
+  return <div className="project"><input className="project-name" value={name} aria-label={t('Nome do projeto')} onChange={event => S.updateProject({ name: event.target.value }, 'nome')} onBlur={event => { if (!event.target.value.trim()) S.updateProject({ name: t('Projeto sem título') }, 'nome'); }}/>
+    <button type="button" className="save-state" disabled={!dirty} title={showKeys('save')} onClick={() => run('save')}>{dirty ? t('Salvar') : t('Salvo')}</button></div>;
+}
+/** The same bar in both modes. In the middle goes what guides the work: the name or the steps. */
 function TopBar({ simple }) {
-  const { name, dirty } = S.useStore(s => ({ name: s.project.name, dirty: s.savedAs !== s.project}));
   const settings = useSettings();
   return <header className="topbar">
-    <Tool icon={ArrowLeft} label={t('Voltar ao início')} onClick={S.goHome}/>
-    {simple ? <Button onClick={() => run('save')} title={showKeys('save')}>{t('Salvar')}</Button>
-      : <nav className="menubar"><Menu name={t('Arquivo')} items={MENUS.file}/><Menu name={t('Editar')} items={MENUS.edit}/><Menu name={t('Ver')} items={() => MENUS.view(settings)}/><Menu name={t('Ferramentas')} items={MENUS.tools}/><button type="button" className="menu-button" onClick={() => run('help')}>{t('Ajuda')}</button></nav>}
-    <input className="project-name" value={name} aria-label={t('Nome do projeto')} onChange={event => S.updateProject({ name: event.target.value }, 'nome')} onBlur={event => { if (!event.target.value.trim()) S.updateProject({ name: t('Projeto sem título') }, 'nome'); }}/>
-    <i className={cx('dot', dirty && 'on')} title={dirty ? t('Há mudanças não salvas') : t('Tudo salvo')}/>
-    <span className="grow"/>
-    {settings.look.clock && <Clock/>}
-    <Chips label={t('Modo de edição')} value={simple ? 'beginner' : 'pro'} onChange={mode => setSettings('editor', { mode })} options={[['beginner', t('Iniciante')], ['pro', t('Profissional')]]}/>
-    <Tool icon={Settings} label={t('Configurações')} keys={showKeys('settings')} onClick={() => run('settings')}/>
-    <Button kind="primary" icon={Upload} onClick={() => (simple ? S.setState({ step: 'export' }) : run('export'))}>{t('Exportar')}</Button>
+    <div><button type="button" className="mark" aria-label={t('Voltar ao início')} title={t('Voltar ao início')} onClick={S.goHome}><img src={mark} alt=""/></button>
+      {simple ? <ProjectName/> : <nav className="menubar"><Menu name={t('Arquivo')} items={MENUS.file}/><Menu name={t('Editar')} items={MENUS.edit}/><Menu name={t('Ver')} items={() => MENUS.view(settings)}/><Menu name={t('Ferramentas')} items={MENUS.tools}/><button type="button" className="menu-button" onClick={() => run('help')}>{t('Ajuda')}</button></nav>}</div>
+    {simple ? <Steps/> : <ProjectName/>}
+    <div>{settings.look.clock && <Clock/>}
+      <button type="button" className="menu-button" title={t('Trocar o modo de edição')} onClick={() => setSettings('editor', { mode: simple ? 'pro' : 'beginner' })}>{simple ? t('Modo profissional') : t('Modo iniciante')}</button>
+      <Tool icon={Settings} label={t('Configurações')} keys={showKeys('settings')} onClick={() => run('settings')}/>
+      {!simple && <Button kind="primary" onClick={() => run('export')}>{t('Exportar')}</Button>}</div>
   </header>;
 }
 
@@ -56,15 +59,25 @@ function ProNote({ clip }) {
   const names = PRO.filter(([field]) => (field === 'chroma' ? clip.chroma?.on : clip[field])).map(item => t(item[1]));
   if (clip.kf && Object.keys(clip.kf).length) names.push(t('quadros-chave'));
   if (clip.type === 'adjust') names.push(t('camada de ajuste'));
-  return names.length ? <div className="pro-note"><SlidersHorizontal size="1.2em" aria-hidden/><div><b>{t('Ajuste profissional')}</b><small>{t('Este clipe usa {names}. Continua valendo aqui.', { names: names.join(', ') })}</small></div><Button onClick={() => setSettings('editor', { mode: 'pro' })}>{t('Abrir')}</Button></div> : null;
+  return names.length ? <div className="pro-note"><div><b>{t('Ajuste profissional')}</b><small>{t('Este clipe usa {names}. Continua valendo aqui.', { names: names.join(', ') })}</small></div><Button onClick={() => setSettings('editor', { mode: 'pro' })}>{t('Abrir')}</Button></div> : null;
 }
+
+const block = (x, w, gone) => <rect x={x} y="6" width={w} height="12" className={gone ? 'gone' : undefined}/>;
+const CURSOR = <path d="M28 1v22"/>;
+/** What each cut does, drawn: the clip, the cursor and the part that goes away. */
+const CUTS = [
+  ['split', 'Dividir', 'Corta em dois no cursor', <>{block(2, 24)}{block(30, 24)}{CURSOR}</>],
+  ['trimStart', 'Tirar o começo', 'Fica só o que vem depois do cursor', <>{block(2, 24, true)}{block(29, 25)}{CURSOR}</>],
+  ['trimEnd', 'Tirar o final', 'Fica só o que vem antes do cursor', <>{block(2, 25)}{block(30, 24, true)}{CURSOR}</>],
+  ['delete', 'Excluir', 'Tira o clipe selecionado', block(2, 52, true)],
+];
 
 function CutStep({ clip }) {
   const busy = S.useStore(s => s.tasks.length > 0);
   const [threshold, setThreshold] = useState(-38); const [minimum, setMinimum] = useState(0.5);
   const paced = clip && ['video', 'audio', 'compound'].includes(clip.type) && clip.freeze === undefined;
   return <div className="panel-body">
-    <div className="big-buttons"><Button icon={Scissors} onClick={() => run('split')}>{t('Dividir no cursor')}</Button><Button onClick={() => run('trimStart')}>{t('Cortar o que vem antes')}</Button><Button onClick={() => run('trimEnd')}>{t('Cortar o que vem depois')}</Button><Button icon={Trash2} disabled={!clip} onClick={() => run('delete')}>{t('Excluir')}</Button></div>
+    <ul className="cuts">{CUTS.map(([id, name, about, art]) => <li key={id}><button type="button" disabled={id === 'delete' && !clip} onClick={() => run(id)}><svg viewBox="0 0 56 24" aria-hidden>{art}</svg><span><b>{t(name)}</b><small>{t(about)}</small></span></button></li>)}</ul>
     {!clip && <p className="hint">{t('Clique em um clipe na linha do tempo para ver mais opções.')}</p>}
     {paced && <Section title={t('Velocidade')}><Chips label={t('Velocidade')} value={clip.curve ? '' : clip.speed} onChange={setSpeed} options={[0.5, 1, 1.5, 2, 4].map(value => [value, `${String(value).replace('.', ',')}×`])}/><Slider label={t('Velocidade')} value={clip.curve ? 1 : clip.speed} base={1} min={0.1} max={10} step={0.05} unit="×" onChange={setSpeed}/></Section>}
     {clip && P.PICTURE.has(clip.type) && <Section title={t('Tamanho e giro')}><Transform clip={clip} simple/></Section>}
@@ -87,7 +100,7 @@ function EffectsStep({ clip, joint }) {
 
 function Steps() {
   const step = S.useStore(s => s.step);
-  return <nav className="steps" role="tablist" aria-label={t('Etapas')}>{STEPS.map(([id, name, Icon], index) => <button type="button" role="tab" key={id} aria-selected={step === id} className={cx(step === id && 'active')} onClick={() => S.setState({ step: id })}><i>{index + 1}</i><Icon size="1.25em" aria-hidden/><span>{t(name)}</span></button>)}</nav>;
+  return <nav className="steps" role="tablist" aria-label={t('Etapas')}>{STEPS.map(([id, name, Icon]) => <button type="button" role="tab" key={id} aria-selected={step === id} className={cx(step === id && 'active')} onClick={() => S.setState({ step: id })}><Icon size="1.35em" aria-hidden/><span>{t(name)}</span></button>)}</nav>;
 }
 function StepPanel() {
   const { step, project, selection, transition } = S.useStore(s => ({ step: s.step, project: s.project, selection: s.selection, transition: s.transition }));
@@ -139,7 +152,6 @@ export default function Editor() {
   const panel = name => (name === 'library' ? <Library/> : name === 'inspector' ? <Inspector/> : <StepPanel/>);
   return <main className={cx('editor', simple && 'simple')}>
     <TopBar simple={simple}/>
-    {simple && <Steps/>}
     <div className="workspace" style={place}>
       <div className="slot" style={{ gridArea: 'left' }} key="left">{panel(left)}</div>
       <Splitter key="s1" area="s1" label={t('Largura do painel')} value={sizes[left]} min={220} max={620} onChange={change(left)}/>

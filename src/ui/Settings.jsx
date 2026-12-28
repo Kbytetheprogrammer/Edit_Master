@@ -18,7 +18,7 @@ const pickFile = (title, name, extensions) => openDialog({ multiple: false, titl
 // --- Themes ------------------------------------------------------------------------------
 
 const ThemeCard = ({ theme, active, onClick }) => <button type="button" className={cx('theme-card', active && 'active')} aria-pressed={active} onClick={onClick}>
-  <span className="theme-sample" style={{ background: theme.frame }}><i style={{ background: theme.panel, color: theme.text }}>Aa<b style={{ background: theme.accent }}/></i><em style={{ background: theme.accent }}/><em style={{ background: theme.accent2 }}/></span><span>{t(theme.name)}</span></button>;
+  <span className="theme-sample" style={{ background: theme.frame }}><svg viewBox="0 0 96 54" aria-hidden><rect y="6" width="26" height="25" fill={theme.panel}/><rect x="27" y="6" width="44" height="25" fill={theme.panel}/><rect x="72" y="6" width="24" height="25" fill={theme.panel}/><rect y="32" width="96" height="22" fill={theme.panel}/><rect x="31" y="9" width="36" height="17" fill={theme.text} opacity=".16"/><path d="M3 11h14M3 15h10M3 19h16M75 11h9M75 15h15M75 19h12" stroke={theme.text} strokeWidth="1.4" opacity=".7"/><rect x="6" y="37" width="34" height="5" fill={theme.accent2} opacity=".75"/><rect x="14" y="44" width="58" height="6" fill={theme.accent}/><path d="M46 33v21" stroke={theme.text}/></svg></span><span>{t(theme.name)}</span></button>;
 
 const COLORS = [['frame', 'Moldura'], ['panel', 'Painéis'], ['text', 'Texto'], ['accent', 'Destaque'], ['accent2', 'Segundo destaque']];
 const validTheme = value => value && typeof value.name === 'string' && COLORS.every(([id]) => /^#[0-9a-f]{6}$/i.test(value[id]));
@@ -131,13 +131,13 @@ function pages(settings, search) {
   const themes = allThemes().map(item => [item.id, item.name]);
   const hours = Array.from({ length: 24 }, (_, hour) => [hour, `${String(hour).padStart(2, '0')}:00`]);
   return [
-    ['look', 'Personalização', Palette, ['look', ['theme', 'auto', 'lightTheme', 'darkTheme', 'darkFrom', 'darkTo', 'accent', 'radius', 'animations', 'translucency']], [
+    ['look', 'Personalização', Palette, ['look', ['theme', 'auto', 'lightTheme', 'darkTheme', 'darkFrom', 'darkTo', 'accent', 'radius', 'paneGap', 'animations', 'translucency']], [
       ['Tema', [{ label: t('Tema'), full: <ThemePicker look={look} set={L}/> },
         choose('Trocar sozinho', 'Usa um tema claro de dia e um escuro à noite.', look.auto, [['off', 'Não'], ['system', 'Junto com o Windows'], ['hours', 'Por horário']], auto => L({ auto })),
         look.auto !== 'off' && choose('Tema claro', '', look.lightTheme, themes, lightTheme => L({ lightTheme })), look.auto !== 'off' && choose('Tema escuro', '', look.darkTheme, themes, darkTheme => L({ darkTheme })),
         look.auto === 'hours' && choose('Escurecer às', '', look.darkFrom, hours, value => L({ darkFrom: Number(value) })), look.auto === 'hours' && choose('Clarear às', '', look.darkTo, hours, value => L({ darkTo: Number(value) }))]],
       ['Meu tema', [{ label: t('Meu tema'), full: <ThemeEditor look={look} set={L}/> }]],
-      ['Detalhes', [{ label: t('Cor de destaque'), stacked: true, control: <Accents value={look.accent} onChange={accent => L({ accent })}/> }, slide('Cantos arredondados', { value: look.radius, base: 8, min: 0, max: 18, unit: ' px', onChange: radius => L({ radius }) }),
+      ['Detalhes', [{ label: t('Cor de destaque'), stacked: true, control: <Accents value={look.accent} onChange={accent => L({ accent })}/> }, slide('Espaço entre os painéis', { value: look.paneGap, base: 3, min: 0, max: 14, unit: ' px', onChange: paneGap => L({ paneGap }) }), slide('Cantos arredondados', { value: look.radius, base: 4, min: 0, max: 18, unit: ' px', onChange: radius => L({ radius }) }),
         toggle('Animações', 'Desligue para a interface responder mais rápido.', look.animations, animations => L({ animations })), toggle('Transparência nos painéis', 'Usa mais a placa de vídeo.', look.translucency, translucency => L({ translucency }))]],
     ]],
     ['fonts', 'Fontes', Type, ['look', ['font', 'fontFile', 'textSize', 'bold']], [
@@ -198,7 +198,7 @@ export default function Settings({ onClose, page = 'look' }) {
   const line = (item, index) => (item.full ? <div className="full" key={index}>{item.full}</div> : <Row key={index} label={item.label} hint={item.hint} stacked={item.stacked}>{item.control}</Row>);
   return <Dialog title={t('Configurações')} onClose={onClose} size="settings">
     <nav className="settings-nav"><label className="search"><Search size="1.1em" aria-hidden/><input value={search} placeholder={t('Procurar')} aria-label={t('Procurar nas configurações')} onChange={event => setSearch(event.target.value)}/></label>
-      <div role="tablist" aria-orientation="vertical">{list.map(([id, name, Icon]) => <button type="button" role="tab" key={id} aria-selected={!words && active === id} className={cx(!words && active === id && 'active')} onClick={() => { setActive(id); setSearch(''); }}><Icon size="1.2em" aria-hidden/><span>{t(name)}</span></button>)}</div></nav>
+      <div role="tablist" aria-orientation="vertical">{list.map(([id, name, Icon]) => <button type="button" role="tab" key={id} aria-selected={!words && active === id} className={cx(!words && active === id && 'active')} onClick={() => { setActive(id); setSearch(''); }}><Icon size="1.15em" aria-hidden/><span>{t(name)}</span></button>)}</div></nav>
     <div className="settings-page" ref={body}>
       {shown.map(([id, name, , group, sections]) => <div key={id}><h3>{t(name)}{!words && group && <Button icon={RotateCcw} onClick={() => resetSettings(...group)}>{t('Voltar ao padrão')}</Button>}</h3>{sections.map(([title, rows]) => <section key={title} className="settings-group"><h4>{t(title)}</h4><div>{rows.filter(Boolean).map(line)}</div></section>)}</div>)}
       {!shown.length && <p className="hint">{t('Nada encontrado.')}</p>}

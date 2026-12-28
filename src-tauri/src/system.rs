@@ -127,3 +127,35 @@ mod tests {
         assert_eq!(media_root_from_ini("[MediaTools]\r\n"), None);
     }
 }
+
+/// Give the title bar and the taskbar the drawing made for their size. The program carries one
+/// drawing per size, and shrinking a big one leaves the letter blurred.
+#[cfg(target_os = "windows")]
+pub fn set_window_icons(window: isize) -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDpiForWindow(window: isize) -> u32;
+        fn GetSystemMetricsForDpi(index: i32, dpi: u32) -> i32;
+        fn LoadImageW(module: isize, name: *const u16, kind: u32, width: i32, height: i32, flags: u32) -> isize;
+        fn SendMessageW(window: isize, message: u32, kind: usize, value: isize) -> isize;
+    }
+    #[link(name = "kernel32")]
+    extern "system" { fn GetModuleHandleW(name: *const u16) -> isize; }
+
+    /// Number under which the build stores the icon of the program.
+    const PROGRAM_ICON: *const u16 = 32512 as *const u16;
+    const IMAGE_ICON: u32 = 1;
+    const WM_SETICON: u32 = 0x0080;
+    const SM_CXICON: i32 = 11;
+    const SM_CXSMICON: i32 = 49;
+    let mut complete = true;
+    for (kind, metric) in [(0, SM_CXSMICON), (1, SM_CXICON)] {
+        // SAFETY: the handle belongs to the main window, and the icons live as long as the program.
+        unsafe {
+            let size = GetSystemMetricsForDpi(metric, GetDpiForWindow(window));
+            let icon = LoadImageW(GetModuleHandleW(std::ptr::null()), PROGRAM_ICON, IMAGE_ICON, size, size, 0);
+            if icon == 0 { complete = false; } else { SendMessageW(window, WM_SETICON, kind, icon); }
+        }
+    }
+    complete
+}

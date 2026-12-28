@@ -11,7 +11,7 @@ export const DEFAULTS = {
   language: 'pt-BR',
   look: {
     theme: 'orange', customThemes: [], auto: 'off', lightTheme: 'white', darkTheme: 'orange', darkFrom: 18, darkTo: 6,
-    accent: '', radius: 8, density: 'normal', translucency: false, animations: true,
+    accent: '', radius: 4, paneGap: 3, density: 'normal', translucency: false, animations: true,
     font: '', fontFile: '', textSize: 100, bold: false,
     wallpaper: '', wallpaperMode: 'cover', wallpaperPlace: 'home', wallpaperDim: 45, wallpaperBlur: 0,
     swapPanels: false, monitorTop: true, buttonLabels: true, clock: false, scrollbars: 'normal', cursor: 'normal',
@@ -25,7 +25,7 @@ export const DEFAULTS = {
   },
   video: { format: 'mp4', codec: 'h264', device: 'cpu', quality: 20, height: 1080, fps: 30, ffmpeg: '', volume: 1, microphone: '' },
   storage: { mediaFolder: '' },
-  layout: { library: 340, inspector: 330, timeline: 310, step: 400 },
+  layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
   shortcuts: {},
 };
 
@@ -100,8 +100,9 @@ export function applyLook() {
   root.dataset.scrollbars = look.scrollbars; root.dataset.cursor = look.cursor; root.dataset.wallpaper = look.wallpaper ? look.wallpaperPlace : 'off';
   root.style.setProperty('--fz', look.textSize / 100);
   root.style.setProperty('--radius', `${look.radius}px`);
-  root.style.setProperty('--weight', look.bold ? 600 : 400);
-  root.style.setProperty('--font', look.fontFile ? `"Fonte escolhida", ${look.font ? `"${look.font}",` : ''} "Segoe UI", system-ui, sans-serif` : look.font ? `"${look.font}", "Segoe UI", system-ui, sans-serif` : '"Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif');
+  root.style.setProperty('--pane-gap', `${Math.max(1, look.paneGap)}px`);
+  root.style.setProperty('--weight', look.bold ? 600 : 500);
+  root.style.setProperty('--font', look.fontFile ? `"Fonte escolhida", ${look.font ? `"${look.font}",` : ''} "Segoe UI", system-ui, sans-serif` : look.font ? `"${look.font}", "Segoe UI", system-ui, sans-serif` : 'Barlow, "Segoe UI", system-ui, sans-serif');
   root.style.setProperty('--wallpaper', look.wallpaper ? `url("${fileUrl(look.wallpaper).replace(/"/g, '%22')}")` : 'none');
   root.style.setProperty('--wallpaper-size', look.wallpaperMode === 'tile' ? 'auto' : look.wallpaperMode === 'contain' ? 'contain' : 'cover');
   root.style.setProperty('--wallpaper-repeat', look.wallpaperMode === 'tile' ? 'repeat' : 'no-repeat');

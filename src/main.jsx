@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import AppErrorBoundary from "./AppErrorBoundary.jsx";
 import { installRuntimeDiagnosticHandlers, captureRuntimeDiagnostic, reportInterfaceReady } from "./runtimeDiagnostics.js";
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-500.css";
+import "@fontsource/barlow/latin-600.css";
 import "./ui/ui.css";
 import "./ui/hubs.css";
 

@@ -82,7 +82,7 @@ export function Dialog({ title, onClose, children, size = 'medium', footer }) {
   const box = useRef(null);
   useEffect(() => {
     const before = document.activeElement;
-    box.current.querySelector('[autofocus], input, select, button:not(.close)')?.focus({ preventScroll: true });
+    (box.current.querySelector('[autofocus], input:not([type=range], [type=checkbox], [type=color])') || box.current).focus({ preventScroll: true });
     return () => before?.focus?.({ preventScroll: true });
   }, []);
   const onKeyDown = event => {
@@ -93,7 +93,7 @@ export function Dialog({ title, onClose, children, size = 'medium', footer }) {
     if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1).focus(); } else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
   };
   return <div className="backdrop" onPointerDown={event => { if (event.target === event.currentTarget) onClose?.(); }}>
-    <div className={cx('dialog', size)} role="dialog" aria-modal="true" aria-label={title} ref={box} onKeyDown={onKeyDown}>
+    <div className={cx('dialog', size)} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
       <header className="dialog-head"><h2>{title}</h2>{onClose && <button type="button" className="close" aria-label={t('Fechar')} onClick={() => onClose()}><X size="1.2em"/></button>}</header>
       <div className="dialog-body">{children}</div>
       {footer && <footer className="dialog-foot">{footer}</footer>}
