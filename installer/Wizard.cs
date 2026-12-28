@@ -305,7 +305,7 @@ namespace EditMaster
             subtitle.Bounds = R(32, 64, ContentWidth, 28);
             body.ForeColor = Theme.Muted;
             body.Font = Theme.Ui(10f, false);
-            body.Bounds = R(32, 96, ContentWidth, 60);
+            body.Bounds = R(32, 96, ContentWidth, 30);
             foreach (Label label in new Label[] { title, subtitle, body, Step }) label.UseMnemonic = false;
             Content.Controls.AddRange(new Control[] { title, subtitle, body });
             Controls.AddRange(new Control[] { Content, footer, top });
