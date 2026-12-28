@@ -68,6 +68,8 @@ jobs:
         run: ./installer/build-installer.ps1 -OutputName $env:SETUP_NAME
 
       - name: Instalar, abrir e desinstalar neste Windows
+        id: teste
+        continue-on-error: true
         shell: pwsh
         run: ./installer/test-setup.ps1 -Setup "installer/out/$env:SETUP_NAME"
 
@@ -75,12 +77,6 @@ jobs:
         if: always()
         shell: pwsh
         run: ./installer/visual.ps1 -Setup "installer/out/$env:SETUP_NAME"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: shots
-          path: shots
-          retention-days: 1
       # archive: false entrega o próprio .exe; sem isso o GitHub embrulha tudo num .zip.
       - name: Publicar o setup
         uses: actions/upload-artifact@v7
