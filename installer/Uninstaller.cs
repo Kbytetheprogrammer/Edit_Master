@@ -62,7 +62,7 @@ namespace EditMaster
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             foreach (string data in new string[] { Path.Combine(local, BundleId), Path.Combine(roaming, BundleId), Path.Combine(local, Installation.AppFolder, "Logs") })
-                try { if (Directory.Exists(data)) Directory.Delete(data, true); } catch { }
+                Tools.DeleteFolder(data);
             RemoveIfEmpty(Path.Combine(local, Installation.AppFolder));
             foreach (string credential in Credentials) NativeMethods.CredDelete(credential, 1, 0);
         }

@@ -555,6 +555,16 @@ namespace EditMaster
             try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "EditMaster-Setup.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine); } catch { }
         }
 
+        /// <summary>O WebView2 leva alguns segundos para soltar os arquivos depois que o editor fecha.</summary>
+        public static void DeleteFolder(string folder)
+        {
+            for (int attempt = 0; attempt < 20 && Directory.Exists(folder); attempt++)
+            {
+                try { Directory.Delete(folder, true); return; }
+                catch { Thread.Sleep(300); }
+            }
+        }
+
         public static void DeleteQuietly(string file)
         {
             for (int attempt = 0; attempt < 10; attempt++)
