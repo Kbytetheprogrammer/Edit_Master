@@ -55,7 +55,7 @@ static ENCODERS: LazyLock<Mutex<HashMap<u32, Arc<Mutex<Option<Encoder>>>>>> = La
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
 /// A panic in one operation must not make every later one fail.
-fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -67,6 +67,18 @@ pub fn configure(ffmpeg: Option<PathBuf>, derived: PathBuf, data: PathBuf) {
 }
 
 fn paths() -> Paths { lock(&PATHS).clone() }
+
+pub(crate) fn data_folder() -> PathBuf { paths().data }
+
+/// Tell how far a long job is. Fails when the person cancelled it.
+pub(crate) fn report(job: Option<&str>, progress: f64) -> Outcome<()> {
+    let Some(job) = job else { return Ok(()) };
+    let mut jobs = lock(&JOBS);
+    let state = jobs.entry(job.into()).or_default();
+    if state.cancelled { return Err("CANCELADO".into()); }
+    state.progress = progress.clamp(0.0, 1.0);
+    Ok(())
+}
 
 fn ffmpeg() -> Outcome<PathBuf> {
     let path = paths().ffmpeg;
@@ -947,6 +959,7 @@ fn samples(clear: bool) -> Outcome<Value> {
 pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     let text = |key: &str| input[key].as_str().unwrap_or_default().to_string();
     let id = input["id"].as_u64().unwrap_or(0) as u32;
+    if let Some(answer) = crate::online::call(operation, &input) { return answer; }
     let job = input["job"].as_str().map(String::from);
     let result = match operation {
         "probe" => probe(&text("path"))?,

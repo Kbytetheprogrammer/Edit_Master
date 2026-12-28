@@ -1,7 +1,7 @@
 // The editor window. The two modes share the same project, monitor and timeline: only the
 // panels around them change, so switching keeps the selection, the cursor and the undo list.
 import { useEffect, useMemo, useState } from 'react';
-import { Film, LoaderCircle, Music, Scissors, Settings, Sparkles, Type, Upload, X } from 'lucide-react';
+import { ChevronDown, Film, LoaderCircle, Music, Scissors, Settings, Sparkles, Type, Upload, X } from 'lucide-react';
 import * as P from '../core/project.js';
 import * as S from './store.js';
 import * as Tools from './tools.js';
@@ -35,6 +35,13 @@ function ProjectName() {
   return <div className="project"><input className="project-name" value={name} aria-label={t('Nome do projeto')} onChange={event => S.updateProject({ name: event.target.value }, 'nome')} onBlur={event => { if (!event.target.value.trim()) S.updateProject({ name: t('Projeto sem título') }, 'nome'); }}/>
     <button type="button" className="save-state" disabled={!dirty} title={showKeys('save')} onClick={() => run('save')}>{dirty ? t('Salvar') : t('Salvo')}</button></div>;
 }
+/** Shows the mode in use. A click offers the two. */
+function ModeTab({ simple }) {
+  const option = (mode, name, note) => [t(name), () => setSettings('editor', { mode }), { checked: simple === (mode === 'beginner'), note: t(note) }];
+  return <button type="button" className="mode-tab" aria-haspopup="menu" title={t('Trocar o modo de edição')} aria-label={t('Modo de edição: {name}', { name: simple ? t('Iniciante') : t('Profissional') })}
+    onClick={event => openMenu(event, [option('beginner', 'Iniciante', 'Uma etapa de cada vez, em abas'), option('pro', 'Profissional', 'Todos os painéis na tela')])}>{simple ? t('Iniciante') : t('Profissional')}<ChevronDown aria-hidden/></button>;
+}
+
 /** The same bar in both modes. In the middle goes what guides the work: the name or the steps. */
 function TopBar({ simple }) {
   const settings = useSettings();
@@ -43,7 +50,7 @@ function TopBar({ simple }) {
       {simple ? <ProjectName/> : <nav className="menubar"><Menu name={t('Arquivo')} items={MENUS.file}/><Menu name={t('Editar')} items={MENUS.edit}/><Menu name={t('Ver')} items={() => MENUS.view(settings)}/><Menu name={t('Ferramentas')} items={MENUS.tools}/><button type="button" className="menu-button" onClick={() => run('help')}>{t('Ajuda')}</button></nav>}</div>
     {simple ? <Steps/> : <ProjectName/>}
     <div>{settings.look.clock && <Clock/>}
-      <button type="button" className="menu-button" title={t('Trocar o modo de edição')} onClick={() => setSettings('editor', { mode: simple ? 'pro' : 'beginner' })}>{simple ? t('Modo profissional') : t('Modo iniciante')}</button>
+      <ModeTab simple={simple}/>
       <Tool icon={Settings} label={t('Configurações')} keys={showKeys('settings')} onClick={() => run('settings')}/>
       {!simple && <Button kind="primary" onClick={() => run('export')}>{t('Exportar')}</Button>}</div>
   </header>;
@@ -146,7 +153,8 @@ export default function Editor() {
   const room = 'minmax(0, 1fr)';
   const place = {
     gridTemplateAreas: areas,
-    gridTemplateColumns: `minmax(220px, ${sizes[left]}px) auto minmax(240px, 1fr) auto ${right ? `minmax(220px, ${sizes[right]}px)` : '0'}`,
+    // In a small window both sides give room to the monitor.
+    gridTemplateColumns: `max(220px, min(${sizes[left]}px, 37vw)) auto minmax(240px, 1fr) auto ${right ? `max(220px, min(${sizes[right]}px, 30vw))` : '0'}`,
     gridTemplateRows: monitorTop ? `${room} auto minmax(150px, min(62vh, ${sizes.timeline}px))` : `minmax(150px, min(62vh, ${sizes.timeline}px)) auto ${room}`,
   };
   const panel = name => (name === 'library' ? <Library/> : name === 'inspector' ? <Inspector/> : <StepPanel/>);

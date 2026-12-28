@@ -135,7 +135,7 @@ function Menu({ x, y, items, onClose }) {
   };
   return <div className="menu" role="menu" ref={box} style={place} onKeyDown={onKeyDown}>
     {items.filter(item => item !== undefined).map((item, index) => (item === null ? <hr key={index}/> : <button type="button" role="menuitem" key={index} disabled={item[2]?.disabled} className={cx(item[2]?.danger && 'danger')} onClick={() => { onClose(); item[1](); }}>
-      <i>{item[2]?.checked ? '✓' : ''}</i><span>{item[0]}</span>{item[2]?.keys && <kbd>{item[2].keys}</kbd>}</button>))}
+      <i>{item[2]?.checked ? '✓' : ''}</i><span>{item[0]}{item[2]?.note && <small>{item[2].note}</small>}</span>{item[2]?.keys && <kbd>{item[2].keys}</kbd>}</button>))}
   </div>;
 }
 

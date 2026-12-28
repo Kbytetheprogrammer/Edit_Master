@@ -225,7 +225,7 @@ export function CaptionsPanel({ simple }) {
   return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ...(simple ? [] : [['second', 'Outro idioma'], ['words', 'Cortar pela fala']])]}>
     {part === 'make' && <><Row label={t('Idioma da fala')}><Select label={t('Idioma da fala')} value={language} onChange={setLanguage} options={LANGUAGES.map(([id, name]) => [id, t(name)])}/></Row>
       <Button kind="primary wide" disabled={busy} onClick={async () => { await Tools.autoCaptions(language); }}>{t('Legendar a fala')}</Button>
-      <p className="hint">{t('A fala é ouvida neste computador, sem internet depois do primeiro uso.')}</p>
+      <p className="hint">{t('O Whisper ouve a fala neste computador, sem internet e sem chave.')}</p>
       <div className="buttons"><Button onClick={() => Tools.importSrt()}>{t('Abrir SRT')}</Button><Button disabled={!captions.length} onClick={event => openMenu(event, [[t('Salvar legenda'), () => Tools.exportSrt()], [t('Salvar segundo idioma'), () => Tools.exportSrt(true), { disabled: !captions.some(clip => clip.text.second) }]])}>{t('Salvar SRT')}</Button></div></>}
     {part === 'style' && <><div className="tiles">{CAPTION_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} onAdd={() => Tools.setCaptionLook(style)}/>)}</div>
       <Slider label={t('Tamanho')} value={look.size} base={6.2} min={2} max={20} step={0.1} onChange={size => Tools.setCaptionLook({ size })}/>
