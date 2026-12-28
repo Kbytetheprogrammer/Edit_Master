@@ -1,360 +1,223 @@
+// Desinstalador do Edit Master. Fica na pasta do aplicativo e, ao abrir, continua a partir de uma
+// cópia temporária para que a própria pasta possa ser removida.
+//
+// Uso sem janela: EditMasterUninstaller.exe /S [/DELETEDATA]
+// Assim como nos desinstaladores do NSIS, o processo inicial termina logo e a cópia faz o trabalho.
 using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
-internal sealed class UninstallerForm : Form
+[assembly: AssemblyTitle("Edit Master Uninstaller")]
+[assembly: AssemblyDescription("Desinstalador do Edit Master")]
+
+namespace EditMaster
 {
-    private readonly Color bg = Color.FromArgb(18, 18, 18);
-    private readonly Color orange = Color.FromArgb(255, 122, 0);
-    private readonly Color muted = Color.FromArgb(185, 185, 185);
-    private Panel content;
-    private Label title, subtitle, body, step, progressFill, progressStatus, progressPercent;
-    private Button back, next, cancel;
-    private CheckBox deleteData;
-    private ComboBox languagePicker;
-    private int language;
-    private int page;
-    private int progress;
-    private System.Windows.Forms.Timer timer;
-    private bool working;
-
-    private string L(string pt, string en, string es)
+    internal static class Removal
     {
-        return language == 1 ? en : language == 2 ? es : pt;
-    }
+        private const string BundleId = "com.editmaster.desktop";
+        // Nomes no Cofre de Credenciais: conta.serviço, como em src-tauri/src/lib.rs.
+        private static readonly string[] Credentials = {
+            "gpt.EditMaster.AI", "gemini.EditMaster.AI", "claude.EditMaster.AI",
+            "pexels.EditMaster.Stock", "pixabay.EditMaster.Stock", "freesound.EditMaster.Stock",
+            "client_id.EditMaster.YouTube", "client_secret.EditMaster.YouTube", "refresh_token.EditMaster.YouTube"
+        };
 
-    public UninstallerForm()
-    {
-        Text = "Edit Master - Uninstaller";
-        Width = 800;
-        Height = 560;
-        MinimumSize = new Size(760, 520);
-        FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.CenterScreen;
-        BackColor = bg;
-        Font = new Font("Segoe UI", 10f);
-        ShowInTaskbar = true;
-        try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-
-        Panel top = new Panel { Dock = DockStyle.Top, Height = 65, BackColor = Color.FromArgb(12, 12, 12) };
-        top.MouseDown += DragWindow;
-        Label mark = new Label { Text = "M", ForeColor = Color.Black, BackColor = orange, Font = new Font("Segoe UI", 19, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(22, 11, 40, 40) };
-        mark.MouseDown += DragWindow;
-        Label brand = new Label { Text = "EDIT MASTER", ForeColor = Color.White, Font = new Font("Segoe UI", 12, FontStyle.Bold), AutoSize = true, Location = new Point(76, 20) };
-        brand.MouseDown += DragWindow;
-        Button close = MakeButton("×", false);
-        close.Bounds = new Rectangle(Width - 54, 0, 54, 62);
-        close.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        close.Click += delegate { if (!working) Close(); };
-        languagePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Color.White, Font = new Font("Segoe UI", 9), Location = new Point(570, 17), Size = new Size(170, 30), Anchor = AnchorStyles.Top | AnchorStyles.Right };
-        languagePicker.Items.AddRange(new object[] { "Português", "English", "Español" });
-        string culture = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        language = culture == "en" ? 1 : culture == "es" ? 2 : 0;
-        languagePicker.SelectedIndex = language;
-        languagePicker.SelectedIndexChanged += delegate {
-            if (languagePicker.SelectedIndex >= 0 && !working) {
-                language = languagePicker.SelectedIndex;
-                ShowPage(page);
+        /// <summary>Remove o aplicativo. Devolve null quando deu certo ou o motivo da falha.</summary>
+        public static string Run(string folder, bool deleteData, Action<double> progress)
+        {
+            try
+            {
+                string engine = Path.Combine(folder, "uninstall.exe");
+                if (!File.Exists(engine))
+                    return Language.T("O arquivo uninstall.exe não está na pasta do Edit Master. Instale de novo por cima e repita a desinstalação.", "uninstall.exe is missing from the Edit Master folder. Install again over it and repeat the removal.", "Falta uninstall.exe en la carpeta de Edit Master. Instala de nuevo encima y repite la desinstalación.");
+                progress(15);
+                // Com _?= o NSIS trabalha na própria pasta e este processo consegue esperar o fim.
+                int code = Tools.Run(engine, "/S /EMDELETEAPPDATA=" + (deleteData ? 1 : 0) + " _?=" + folder, delegate { });
+                progress(75);
+                if (code != 0 || File.Exists(Path.Combine(folder, Installation.AppExe)))
+                    return Language.T("Alguns arquivos estão em uso. Feche o Edit Master e tente de novo.", "Some files are in use. Close Edit Master and try again.", "Algunos archivos están en uso. Cierra Edit Master e inténtalo de nuevo.") + " (" + code + ")";
+                Tools.DeleteQuietly(engine);
+                // Sem recursão: se houver algum arquivo da pessoa aqui dentro, a pasta fica.
+                RemoveIfEmpty(folder);
+                if (deleteData) DeleteUserData();
+                progress(100);
+                return null;
             }
-        };
-        Panel accent = new Panel { Dock = DockStyle.Bottom, Height = 3, BackColor = orange };
-        top.Controls.Add(mark);
-        top.Controls.Add(brand);
-        top.Controls.Add(close);
-        top.Controls.Add(languagePicker);
-        top.Controls.Add(accent);
-        Controls.Add(top);
+            catch (Exception error) { return error.Message; }
+        }
 
-        Panel footer = new Panel { Dock = DockStyle.Bottom, Height = 78, BackColor = Color.FromArgb(14, 14, 14) };
-        step = new Label { ForeColor = muted, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Location = new Point(26, 22), Size = new Size(190, 32) };
-        back = MakeButton("VOLTAR", false);
-        back.SetBounds(footer.Width - 348, 17, 96, 44);
-        back.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        back.Click += delegate { if (page > 0 && !working) ShowPage(page - 1); };
-        cancel = MakeButton("CANCELAR", false);
-        cancel.SetBounds(footer.Width - 240, 17, 108, 44);
-        cancel.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        cancel.Click += delegate { if (!working) Close(); };
-        next = MakeButton("CONTINUAR", true);
-        next.SetBounds(footer.Width - 120, 17, 104, 44);
-        next.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        next.Click += NextClicked;
-        footer.Controls.Add(step);
-        footer.Controls.Add(back);
-        footer.Controls.Add(cancel);
-        footer.Controls.Add(next);
-        Controls.Add(footer);
+        private static void DeleteUserData()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            foreach (string data in new string[] { Path.Combine(local, BundleId), Path.Combine(roaming, BundleId), Path.Combine(local, Installation.AppFolder, "Logs") })
+                try { if (Directory.Exists(data)) Directory.Delete(data, true); } catch { }
+            RemoveIfEmpty(Path.Combine(local, Installation.AppFolder));
+            foreach (string credential in Credentials) NativeMethods.CredDelete(credential, 1, 0);
+        }
 
-        content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(30, 22, 30, 18), BackColor = bg };
-        title = new Label { ForeColor = orange, Font = new Font("Segoe UI", 22, FontStyle.Bold), AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Location = new Point(30, 20), Size = new Size(680, 48) };
-        subtitle = new Label { ForeColor = Color.White, Font = new Font("Segoe UI", 13), AutoSize = false, Location = new Point(32, 78), Size = new Size(670, 32) };
-        body = new Label { ForeColor = muted, Font = new Font("Segoe UI", 10), AutoSize = false, Location = new Point(32, 122), Size = new Size(670, 70) };
-        content.Controls.Add(title);
-        content.Controls.Add(subtitle);
-        content.Controls.Add(body);
-        Controls.Add(content);
-        FormClosed += delegate { if (page == 3) ScheduleSelfDelete(); };
-        ShowPage(0);
-    }
-
-    private Button MakeButton(string text, bool primary)
-    {
-        Button b = new Button { Text = text, FlatStyle = FlatStyle.Flat, BackColor = primary ? orange : Color.FromArgb(43, 43, 43), ForeColor = primary ? Color.Black : Color.White, Font = new Font("Segoe UI", 9, FontStyle.Bold), Cursor = Cursors.Hand };
-        b.FlatAppearance.BorderSize = primary ? 0 : 1;
-        b.FlatAppearance.BorderColor = Color.FromArgb(75, 75, 75);
-        b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 145, 40) : Color.FromArgb(58, 58, 58);
-        return b;
-    }
-
-    private void DragWindow(object sender, MouseEventArgs e)
-    {
-        if (e.Button == MouseButtons.Left) {
-            ReleaseCapture();
-            SendMessage(Handle, 0xA1, 0x2, 0);
+        private static void RemoveIfEmpty(string folder)
+        {
+            try { if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder); } catch { }
         }
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ReleaseCapture();
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
-
-    private void ResetPage()
+    internal sealed class UninstallForm : WizardForm
     {
-        if (timer != null) { timer.Stop(); timer.Dispose(); timer = null; }
-        for (int i = content.Controls.Count - 1; i >= 3; i--) content.Controls.RemoveAt(i);
-        progressFill = null;
-        progressStatus = null;
-        progressPercent = null;
-    }
+        private const int Confirm = 0, Removing = 1, Finished = 2;
+        private readonly string folder;
+        private bool deleteData;
+        private ProgressLine progressLine;
+        private string failure;
 
-    private void ShowPage(int index)
-    {
-        page = index;
-        ResetPage();
-        back.Visible = page == 1;
-        cancel.Visible = page < 2;
-        next.Visible = page != 2;
-        next.Text = page == 0 ? L("CONTINUAR", "CONTINUE", "CONTINUAR") :
-                    page == 1 ? L("DESINSTALAR", "UNINSTALL", "DESINSTALAR") :
-                    L("CONCLUIR", "FINISH", "FINALIZAR");
-        step.Text = page == 0 ? L("ETAPA 1 DE 2", "STEP 1 OF 2", "PASO 1 DE 2") :
-                    page == 1 ? L("ETAPA 2 DE 2", "STEP 2 OF 2", "PASO 2 DE 2") :
-                    page == 3 ? L("CONCLUÍDO", "COMPLETED", "COMPLETADO") :
-                    L("PROCESSANDO", "PROCESSING", "PROCESANDO");
-
-        if (page == 0) {
-            title.Text = L("Que pena que você partiu...", "We're sorry to see you go...", "Qué pena que te vayas...");
-            subtitle.Text = L("O Edit Master agradece por ter feito parte dos seus projetos.", "Thank you for letting Edit Master be part of your projects.", "Gracias por permitir que Edit Master formara parte de tus proyectos.");
-            body.Text = L("Esperamos encontrar você novamente no futuro! Na próxima etapa, você poderá escolher se deseja manter ou apagar os dados locais do aplicativo.", "We hope to see you again! On the next step, you can choose whether to keep or remove the app's local data.", "¡Esperamos verte de nuevo! En el siguiente paso podrás elegir si deseas conservar o borrar los datos locales de la aplicación.");
-        } else if (page == 1) {
-            title.Text = L("Antes de você partir...", "Before you go...", "Antes de que te vayas...");
-            subtitle.Text = L("Confirme a desinstalação do Edit Master.", "Confirm the uninstallation of Edit Master.", "Confirma la desinstalación de Edit Master.");
-            body.Text = L("Seus vídeos originais e arquivos exportados não serão apagados.", "Your original videos and exported files will not be deleted.", "Tus videos originales y archivos exportados no serán eliminados.");
-            deleteData = new CheckBox { Text = L("Também apagar configurações e dados locais do Edit Master", "Also remove Edit Master's settings and local data", "También borrar la configuración y los datos locales de Edit Master"), Checked = false, ForeColor = Color.White, BackColor = bg, AutoSize = false, Location = new Point(34, 220), Size = new Size(650, 38), Font = new Font("Segoe UI", 10, FontStyle.Bold) };
-            content.Controls.Add(deleteData);
-            Label note = new Label { Text = L("Se deixar esta opção desmarcada, suas preferências serão mantidas para uma instalação futura.", "If unchecked, your preferences will be kept for a future installation.", "Si no marcas esta opción, tus preferencias se conservarán para una futura instalación."), ForeColor = muted, Font = new Font("Segoe UI", 9), AutoSize = false, Location = new Point(52, 264), Size = new Size(630, 44) };
-            content.Controls.Add(note);
-        } else if (page == 2) {
-            title.Text = L("Desinstalando o Edit Master", "Uninstalling Edit Master", "Desinstalando Edit Master");
-            subtitle.Text = L("Só mais um momento.", "Just a moment.", "Un momento.");
-            body.Text = L("Estamos removendo os arquivos do aplicativo. Não feche esta janela.", "We're removing the application files. Please don't close this window.", "Estamos eliminando los archivos de la aplicación. No cierres esta ventana.");
-            Label heading = new Label { Text = L("PROGRESSO DA DESINSTALAÇÃO", "UNINSTALL PROGRESS", "PROGRESO DE DESINSTALACIÓN"), ForeColor = orange, Font = new Font("Segoe UI", 9, FontStyle.Bold), AutoSize = true, Location = new Point(34, 220) };
-            progressPercent = new Label { Text = "0%", ForeColor = Color.White, Font = new Font("Segoe UI", 10, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight, Location = new Point(630, 216), Size = new Size(64, 24) };
-            Panel track = new Panel { BackColor = Color.FromArgb(48, 48, 48), Location = new Point(34, 252), Size = new Size(660, 12) };
-            progressFill = new Label { BackColor = orange, Location = new Point(2, 2), Size = new Size(0, 8) };
-            track.Controls.Add(progressFill);
-            progressStatus = new Label { Text = L("Preparando a remoção...", "Preparing removal...", "Preparando la eliminación..."), ForeColor = muted, Font = new Font("Segoe UI", 9), AutoSize = false, Location = new Point(34, 274), Size = new Size(660, 26) };
-            content.Controls.Add(heading);
-            content.Controls.Add(progressPercent);
-            content.Controls.Add(track);
-            content.Controls.Add(progressStatus);
-            back.Visible = false;
-            cancel.Visible = false;
-            next.Visible = false;
-            working = true;
-            StartUninstall();
-        } else {
-            title.Text = L("Desinstalação concluída!", "Uninstallation complete!", "¡Desinstalación completada!");
-            subtitle.Text = L("Obrigado por ter usado o Edit Master.", "Thank you for using Edit Master.", "Gracias por usar Edit Master.");
-            body.Text = L("O aplicativo foi removido do computador. Seus vídeos originais permaneceram intactos.", "The application has been removed. Your original videos have been left untouched.", "La aplicación se ha eliminado. Tus videos originales permanecen intactos.");
-            back.Visible = false;
-            cancel.Visible = false;
-            next.Visible = true;
-            next.Text = L("CONCLUIR", "FINISH", "FINALIZAR");
+        public UninstallForm(string folder) : base(T("Desinstalar o Edit Master", "Uninstall Edit Master", "Desinstalar Edit Master"))
+        {
+            this.folder = folder;
+            ShowPage(Confirm);
         }
-    }
 
-    private void SetProgress(int value, string status)
-    {
-        progress = Math.Max(0, Math.Min(100, value));
-        if (progressFill != null) progressFill.Width = Math.Max(0, 656 * progress / 100);
-        if (progressPercent != null) progressPercent.Text = progress.ToString() + "%";
-        if (progressStatus != null) progressStatus.Text = status;
-    }
+        protected override void BuildPage(int page)
+        {
+            Step.Text = "";
+            if (page == Confirm) BuildConfirm();
+            else if (page == Removing) BuildRemoving();
+            else BuildFinished();
+        }
 
-    private void NextClicked(object sender, EventArgs e)
-    {
-        if (page == 0) { ShowPage(1); return; }
-        if (page == 1) { ShowPage(2); return; }
-        if (page == 3) Close();
-    }
+        private void BuildConfirm()
+        {
+            Headline(T("Desinstalar o Edit Master", "Uninstall Edit Master", "Desinstalar Edit Master"),
+                T("O programa, o FFmpeg, o Whisper e os atalhos serão removidos.", "The program, FFmpeg, Whisper and the shortcuts will be removed.", "Se quitarán el programa, FFmpeg, Whisper y los accesos directos."),
+                T("Seus projetos, vídeos exportados e mídias originais não são apagados.", "Your projects, exported videos and original media are not deleted.", "Tus proyectos, videos exportados y medios originales no se borran."));
+            AddLabel(T("Pasta: ", "Folder: ", "Carpeta: ") + folder, Theme.Muted, 9.5f, false, R(32, 152, ContentWidth, 24));
+            AddOption(T("Apagar também preferências e chaves salvas", "Also delete preferences and saved keys", "Borrar también preferencias y claves guardadas"),
+                T("Tema, idioma, recuperação automática, registros e chaves de API. Não dá para desfazer.", "Theme, language, auto-recovery, logs and API keys. This cannot be undone.", "Tema, idioma, recuperación automática, registros y claves de API. No se puede deshacer."),
+                deleteData, true, R(32, 192, ContentWidth, 66), delegate(bool on) { deleteData = on; });
+            Buttons(false, true, T("DESINSTALAR", "UNINSTALL", "DESINSTALAR"));
+        }
 
-    private void StartUninstall()
-    {
-        SetProgress(5, L("Localizando o desinstalador...", "Locating the uninstaller...", "Buscando el desinstalador..."));
-        timer = new System.Windows.Forms.Timer { Interval = 500 };
-        timer.Tick += delegate {
-            if (progress < 88) SetProgress(progress + 2, L("Removendo arquivos do aplicativo...", "Removing application files...", "Eliminando archivos de la aplicación..."));
-        };
-        timer.Start();
+        private void BuildRemoving()
+        {
+            Headline(T("Desinstalando", "Uninstalling", "Desinstalando"), T("Só um instante.", "Just a moment.", "Solo un momento."), "");
+            progressLine = new ProgressLine { Bounds = R(32, 200, ContentWidth, 12) };
+            Content.Controls.Add(progressLine);
+            Buttons(false, false, null);
+        }
 
-        bool removeLocalData = deleteData != null && deleteData.Checked;
-        ThreadPool.QueueUserWorkItem(delegate {
-            int exitCode = -1;
-            string error = null;
-            try {
-                string installDir = FindInstallDirectory();
-                // The branded UI is installed in ProgramData; the NSIS engine remains in
-                // the application directory and performs the actual file/registry cleanup.
-                string nsisUninstaller = Path.Combine(installDir, "uninstall.exe");
-                if (!File.Exists(nsisUninstaller)) throw new FileNotFoundException("O mecanismo interno de desinstalação não foi encontrado.", nsisUninstaller);
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = nsisUninstaller;
-                psi.Arguments = "/S /EMDELETEAPPDATA=" + (removeLocalData ? "1" : "0") + " _?=" + installDir;
-                psi.UseShellExecute = true;
-                using (Process p = Process.Start(psi)) {
-                    p.WaitForExit();
-                    exitCode = p.ExitCode;
-                }
-                if (exitCode != 0) throw new Exception("O mecanismo interno retornou o código " + exitCode + ".");
-            } catch (Exception ex) { error = ex.Message; }
+        private void BuildFinished()
+        {
+            if (failure != null)
+            {
+                Headline(T("A desinstalação não terminou", "Uninstall did not finish", "La desinstalación no terminó"), "", "");
+                Label details = AddLabel(failure, Theme.Warning, 10.5f, false, R(32, 80, ContentWidth, 160));
+                details.AutoEllipsis = false;
+                Buttons(false, true, T("TENTAR DE NOVO", "TRY AGAIN", "REINTENTAR"));
+                CancelAction.Text = T("FECHAR", "CLOSE", "CERRAR");
+                return;
+            }
+            Headline(T("Edit Master removido", "Edit Master removed", "Edit Master eliminado"),
+                T("Obrigado por testar o Edit Master.", "Thank you for trying Edit Master.", "Gracias por probar Edit Master."),
+                deleteData ? T("As preferências também foram apagadas.", "Your preferences were deleted too.", "También se borraron las preferencias.")
+                    : T("As preferências foram mantidas para uma próxima instalação.", "Your preferences were kept for a future installation.", "Las preferencias se conservaron para una próxima instalación."));
+            if (Directory.Exists(folder))
+                AddLabel(T("A pasta foi mantida porque ainda tem outros arquivos: ", "The folder was kept because it still has other files: ", "La carpeta se conservó porque aún tiene otros archivos: ") + folder, Theme.Warning, 9.5f, false, R(32, 160, ContentWidth, 44));
+            Buttons(false, false, T("CONCLUIR", "FINISH", "FINALIZAR"));
+        }
 
-            if (IsDisposed || !IsHandleCreated) return;
-            BeginInvoke((MethodInvoker)delegate {
-                working = false;
-                if (timer != null) { timer.Stop(); timer.Dispose(); timer = null; }
-                if (error != null) {
-                    MessageBox.Show(this, L("Não foi possível concluir a desinstalação.\r\n\r\n", "The uninstallation could not be completed.\r\n\r\n", "No se pudo completar la desinstalación.\r\n\r\n") + error, "Edit Master", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    Close();
-                    return;
-                }
-                SetProgress(100, L("Desinstalação concluída!", "Uninstallation complete!", "¡Desinstalación completada!"));
-                ShowPage(3);
+        protected override void Advance()
+        {
+            if (Page == Finished && failure == null) { Close(); return; }
+            while (Installation.IsRunning(folder))
+            {
+                if (Ask(T("O Edit Master está aberto. Salve seu projeto, feche o programa e clique em Repetir.", "Edit Master is open. Save your project, close the program and click Retry.", "Edit Master está abierto. Guarda tu proyecto, cierra el programa y haz clic en Reintentar."),
+                    MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) == DialogResult.Cancel) return;
+            }
+            failure = null;
+            Working = true;
+            ShowPage(Removing);
+            Thread worker = new Thread(delegate()
+            {
+                string outcome = Removal.Run(folder, deleteData, delegate(double value) { BeginInvoke((MethodInvoker)delegate { progressLine.Value = value; }); });
+                BeginInvoke((MethodInvoker)delegate { failure = outcome; Working = false; ShowPage(Finished); });
             });
-        });
-    }
-
-
-    private string FindInstallDirectory()
-    {
-        string[] keys = new string[] {
-            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Edit Master",
-            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Edit Master"
-        };
-        RegistryKey[] roots = new RegistryKey[] { Registry.LocalMachine, Registry.CurrentUser };
-        foreach (RegistryKey root in roots) {
-            foreach (string key in keys) {
-                try {
-                    using (RegistryKey item = root.OpenSubKey(key)) {
-                        if (item == null) continue;
-                        string location = Convert.ToString(item.GetValue("InstallLocation", "")).Trim().Trim('"');
-                        if (!String.IsNullOrWhiteSpace(location) && File.Exists(Path.Combine(location, "uninstall.exe")))
-                            return location;
-                    }
-                } catch { }
-            }
+            worker.IsBackground = true;
+            worker.Start();
         }
-        string[] fallbacks = new string[] {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Edit Master"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Edit Master")
-        };
-        foreach (string candidate in fallbacks)
-            if (File.Exists(Path.Combine(candidate, "uninstall.exe"))) return candidate;
-        throw new DirectoryNotFoundException("A pasta de instalação do Edit Master não foi encontrada no registro do Windows.");
     }
 
-    private void ScheduleSelfDelete()
+    internal static class Program
     {
-        try {
-            string exe = Application.ExecutablePath;
-            string command = "/c timeout /t 3 /nobreak >nul & del /f /q \"" + exe + "\"";
-            Process.Start(new ProcessStartInfo {
-                FileName = Environment.GetEnvironmentVariable("ComSpec"),
-                Arguments = command,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            });
-        } catch { }
-    }
-}
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            bool silent = Tools.HasFlag(args, "/S");
+            string folder = Tools.Option(args, "/FROM=");
+            if (folder.Length == 0) return ContinueFromCopy(args, silent);
 
-internal static class UninstallerProgram
-{
-    private static string FindInstallDirectory()
-    {
-        string[] keys = new string[] {
-            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Edit Master",
-            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Edit Master"
-        };
-        RegistryKey[] roots = new RegistryKey[] { Registry.LocalMachine, Registry.CurrentUser };
-        foreach (RegistryKey root in roots) {
-            foreach (string key in keys) {
-                try {
-                    using (RegistryKey item = root.OpenSubKey(key)) {
-                        if (item == null) continue;
-                        string location = Convert.ToString(item.GetValue("InstallLocation", "")).Trim().Trim('"');
-                        if (!String.IsNullOrWhiteSpace(location) && File.Exists(Path.Combine(location, "uninstall.exe")))
-                            return location;
-                    }
-                } catch { }
+            WaitForParent(Tools.Option(args, "/PARENT="));
+            int code = 0;
+            if (silent)
+            {
+                if (Installation.IsRunning(folder)) code = 2;
+                else code = Removal.Run(folder, Tools.HasFlag(args, "/DELETEDATA"), delegate { }) == null ? 0 : 1;
             }
-        }
-        string[] fallbacks = new string[] {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Edit Master"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Edit Master")
-        };
-        foreach (string candidate in fallbacks)
-            if (File.Exists(Path.Combine(candidate, "uninstall.exe"))) return candidate;
-        throw new DirectoryNotFoundException("A pasta de instalação do Edit Master não foi encontrada no registro do Windows.");
-    }
-
-    [STAThread]
-    private static void Main()
-    {
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-
-        // NSIS calls the registered uninstaller with /UPDATE during an upgrade.
-        // In that case, silently delegate to the internal engine instead of showing
-        // the farewell UI or removing the external branded helper.
-        string[] args = Environment.GetCommandLineArgs();
-        bool updateMode = false;
-        foreach (string arg in args)
-            if (String.Equals(arg, "/UPDATE", StringComparison.OrdinalIgnoreCase)) updateMode = true;
-
-        if (updateMode) {
-            try {
-                string installDir = FindInstallDirectory();
-                ProcessStartInfo psi = new ProcessStartInfo {
-                    FileName = Path.Combine(installDir, "uninstall.exe"),
-                    Arguments = "/S /UPDATE _?=" + installDir,
-                    UseShellExecute = true
-                };
-                using (Process p = Process.Start(psi)) {
-                    p.WaitForExit();
-                    Environment.ExitCode = p.ExitCode;
-                }
-            } catch (Exception ex) {
-                MessageBox.Show("Não foi possível preparar a atualização do Edit Master.\\r\\n\\r\\n" + ex.Message, "Edit Master", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Environment.ExitCode = 1;
+            else
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new UninstallForm(folder));
             }
-            return;
+            DeleteThisCopy();
+            return code;
         }
 
-        Application.Run(new UninstallerForm());
+        private static int ContinueFromCopy(string[] args, bool silent)
+        {
+            string here = Path.GetDirectoryName(Application.ExecutablePath);
+            Installation installed = File.Exists(Path.Combine(here, "uninstall.exe")) ? new Installation { Folder = here } : Installation.Find();
+            if (installed == null)
+            {
+                if (!silent) MessageBox.Show(Language.T("O Edit Master não está instalado neste computador.", "Edit Master is not installed on this computer.", "Edit Master no está instalado en este equipo."), "Edit Master");
+                return 1;
+            }
+            try
+            {
+                string copy = Path.Combine(Tools.CreatePrivateFolder(), "EditMasterUninstaller.exe");
+                File.Copy(Application.ExecutablePath, copy);
+                string arguments = "\"/FROM=" + installed.Folder.TrimEnd('\\') + "\" /PARENT=" + Process.GetCurrentProcess().Id
+                    + (silent ? " /S" : "") + (Tools.HasFlag(args, "/DELETEDATA") ? " /DELETEDATA" : "");
+                Process.Start(new ProcessStartInfo(copy, arguments) { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
+                return 0;
+            }
+            catch (Exception error)
+            {
+                if (!silent) MessageBox.Show(error.Message, "Edit Master", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
+        }
+
+        private static void WaitForParent(string id)
+        {
+            int parent;
+            if (!Int32.TryParse(id, out parent)) return;
+            try { using (Process process = Process.GetProcessById(parent)) process.WaitForExit(10000); } catch { }
+        }
+
+        private static void DeleteThisCopy()
+        {
+            // O ping serve de espera: o timeout.exe falha quando não há console.
+            try
+            {
+                string folder = Path.GetDirectoryName(Application.ExecutablePath);
+                string system = Environment.SystemDirectory;
+                Process.Start(new ProcessStartInfo(Path.Combine(system, "cmd.exe"), "/d /c \"\"" + Path.Combine(system, "ping.exe") + "\" -n 4 127.0.0.1 >nul & rd /s /q \"" + folder + "\"\"")
+                    { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = system });
+            }
+            catch { }
+        }
     }
 }

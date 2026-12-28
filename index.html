@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101010" />
     <title>Edit Master 1.0</title>
+    <script>
+      // Antes de qualquer desenho: sem isto o tema branco abriria com um clarão escuro.
+      try { document.documentElement.dataset.theme = localStorage.getItem('edit-master-theme') || 'orange'; } catch (error) { /* usa o tema padrão */ }
+    </script>
     <style>
       html, body, #root { margin: 0; width: 100%; min-height: 100%; background: #101010; color: #f4f4f4; }
       #boot-fallback { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; font: 14px/1.6 'Segoe UI', Arial, sans-serif; }
@@ -12,6 +16,10 @@
       #boot-fallback strong { color: #ff922b; letter-spacing: 2px; }
       #boot-fallback p { color: #aaa; overflow-wrap: anywhere; }
       #boot-fallback small { color: #ddd; overflow-wrap: anywhere; }
+      [data-theme="white"], [data-theme="white"] body, [data-theme="white"] #root { background: #fff; color: #1a1a1a; }
+      [data-theme="white"] #boot-fallback > div { background: #fff; border-color: #d4d4d4; }
+      [data-theme="white"] #boot-fallback :is(p, small) { color: #444; }
+      [data-theme="white"] #boot-fallback strong { color: #a84300; }
     </style>
   </head>
   <body>

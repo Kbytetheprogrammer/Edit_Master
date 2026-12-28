@@ -54,6 +54,11 @@ export function captureRuntimeDiagnostic(error, details = {}) {
   return report;
 }
 
+/** Records in the native log that React drew the interface; the setup test waits for this line. */
+export function reportInterfaceReady() {
+  try { void invoke('write_runtime_diagnostic', { message: 'INTERFACE PRONTA: tela desenhada pelo WebView.' }).catch(() => {}); } catch { /* browser preview */ }
+}
+
 export function getRuntimeDiagnosticHistory() {
   try {
     const storage = typeof globalThis !== 'undefined' ? globalThis.localStorage : null;

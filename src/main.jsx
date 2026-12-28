@@ -1,11 +1,21 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import AppErrorBoundary from "./AppErrorBoundary.jsx";
-import { installRuntimeDiagnosticHandlers, captureRuntimeDiagnostic } from "./runtimeDiagnostics.js";
+import { installRuntimeDiagnosticHandlers, captureRuntimeDiagnostic, reportInterfaceReady } from "./runtimeDiagnostics.js";
 import "./styles.css";
 
 installRuntimeDiagnosticHandlers();
+
+// Sits beside <App />, so the effect only runs when the whole interface rendered without an error.
+function ReadySignal() {
+  useEffect(() => {
+    // Two frames later the first drawing is on the screen.
+    const frame = requestAnimationFrame(() => requestAnimationFrame(reportInterfaceReady));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return null;
+}
 
 const mountNode = document.getElementById("root");
 if (!mountNode) {
@@ -18,7 +28,7 @@ if (!mountNode) {
 } else {
   createRoot(mountNode).render(
     <React.StrictMode>
-      <AppErrorBoundary><App /></AppErrorBoundary>
+      <AppErrorBoundary><App /><ReadySignal /></AppErrorBoundary>
     </React.StrictMode>
   );
 }
