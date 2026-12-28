@@ -167,7 +167,7 @@ function HelpCenter({ onClose }) {
         ))}
       </div>
       <div className="help-course-note">
-        <b>Nota sobre a versão 1.0</b>
+        <b>Nota sobre esta versão</b>
         <p>Este curso descreve o comportamento da versão beta. No setup você escolhe se quer instalar FFmpeg/FFprobe e Whisper Tiny; sem eles, exportar e transcrever dependem de uma instalação sua. Transições entre clipes, várias camadas simultâneas e o atualizador pela internet ainda não fazem parte desta versão.</p>
       </div>
       <button className="export-button" onClick={onClose}>Concluir curso</button>

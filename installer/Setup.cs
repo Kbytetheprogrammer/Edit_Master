@@ -22,7 +22,7 @@ namespace EditMaster
     /// <summary>Tamanho de cada parte, gravado por build-installer.ps1 (payload.ini).</summary>
     internal sealed class PayloadInfo
     {
-        public string Version = "1.0.0";
+        public string Version = "";
         public long App, Ffmpeg, Whisper;
 
         public static PayloadInfo Read()

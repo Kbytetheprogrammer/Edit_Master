@@ -7,9 +7,10 @@
 ## Repositório e branch de trabalho
 
 - Repositório: https://github.com/Kbytetheprogrammer/Edit_Master
-- Branch ativa de desenvolvimento 1.0: `v1.0-development`
+- Branch de trabalho: `claude/edit-master-1.0-polido`
 - Aplicativo: Edit Master
-- Versão de trabalho configurada no projeto: 1.0.0
+- Versão atual: 0.9.1, só com correção de bugs. Depois vem a 0.9.5, a última antes da 1.0.
+- Ao mudar a versão, altere `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` e `installer/Wizard.cs`.
 - Tecnologias principais: Tauri 2, React, JavaScript, Rust, FFmpeg/FFprobe, Whisper.cpp e GitHub Actions.
 - Alvo inicial de distribuição: Windows, instalador NSIS em um único `.exe`.
 

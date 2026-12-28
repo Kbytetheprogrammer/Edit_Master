@@ -15,9 +15,6 @@ concurrency:
   group: windows-build-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  SETUP_NAME: Edit-Master-1.0-Beta-Oficial-Setup.exe
-
 jobs:
   setup:
     name: Gerar e testar o setup
@@ -65,17 +62,17 @@ jobs:
 
       - name: Gerar o setup
         shell: pwsh
-        run: ./installer/build-installer.ps1 -OutputName $env:SETUP_NAME
+        run: ./installer/build-installer.ps1
 
       - name: Instalar, abrir e desinstalar neste Windows
         shell: pwsh
-        run: ./installer/test-setup.ps1 -Setup "installer/out/$env:SETUP_NAME"
+        run: ./installer/test-setup.ps1 -Setup (Get-Item installer/out/*.exe).FullName
 
       # archive: false entrega o próprio .exe; sem isso o GitHub embrulha tudo num .zip.
       - name: Publicar o setup
         uses: actions/upload-artifact@v7
         with:
-          path: installer/out/${{ env.SETUP_NAME }}
+          path: installer/out/*.exe
           archive: false
           if-no-files-found: error
           retention-days: 90
