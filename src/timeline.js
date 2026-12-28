@@ -1,16 +1,4 @@
 /**
- * Project duration follows the visual sequence; soundtrack clips are mixed
- * over that sequence and must not extend the displayed video duration.
- */
-export function getVisualTimelineDuration(clips = []) {
-  return (Array.isArray(clips) ? clips : []).reduce((total, clip) => {
-    if (!clip || (clip.type !== 'video' && clip.type !== 'image')) return total;
-    const duration = Number(clip.duration);
-    return total + (Number.isFinite(duration) && duration > 0 ? duration : 5);
-  }, 0);
-}
-
-/**
  * Convert a pointer position inside a timeline clip into an absolute timestamp
  * in the original media file. Clip start/end values are source-media times.
  */
@@ -103,4 +91,44 @@ export function splitTimelineClip(clip, sourceTime, createId) {
   };
 
   return { ok: true, left, right };
+}
+
+/** Playback speed that is really applied to a clip. Still images have none. */
+export function getClipSpeed(clip) {
+  if (!clip || clip.type === 'image') return 1;
+  const speed = Number(clip.playbackSpeed ?? 1);
+  return Number.isFinite(speed) ? Math.max(0.25, Math.min(2, speed)) : 1;
+}
+
+/** Seconds a clip occupies on the timeline (and in the MP4) after its speed. */
+export function getRenderedDuration(clip) {
+  const { start, end } = getClipPlaybackRange(clip);
+  return (end - start) / getClipSpeed(clip);
+}
+
+/** Final length of the montage: the visual sequence rules, audio only fills in. */
+export function getTimelineDuration(clips) {
+  const list = Array.isArray(clips) ? clips : [];
+  const sum = items => items.reduce((total, clip) => total + getRenderedDuration(clip), 0);
+  const visual = list.filter(clip => clip.type !== 'audio');
+  return visual.length ? sum(visual) : sum(list);
+}
+
+/** Give their real length to clips added before the media duration was known. */
+export function resolvePendingClips(clips, durationByMediaId) {
+  return (Array.isArray(clips) ? clips : []).map(clip => {
+    const duration = Number(durationByMediaId.get(clip.mediaId)) || 0;
+    if (!clip.durationPending || !Number.isFinite(duration) || duration <= 0) return clip;
+    return { ...clip, duration, start: 0, end: duration, durationPending: false };
+  });
+}
+
+const RULER_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+
+/** Ruler marks drawn on the same pixel scale as the clips below them. */
+export function getRulerTicks(totalSeconds, pixelsPerSecond, minGap = 64, maxTicks = 400) {
+  const total = Math.max(0, Number(totalSeconds) || 0);
+  const scale = Math.max(0.01, Number(pixelsPerSecond) || 0);
+  const step = RULER_STEPS.find(value => value * scale >= minGap && total / value <= maxTicks) || RULER_STEPS.at(-1);
+  return Array.from({ length: Math.floor(total / step) + 1 }, (_, index) => index * step);
 }

@@ -14,26 +14,23 @@ export function createExportRequest(media = [], clips = [], ffmpegPath, outputPa
     const item = mediaById.get(id);
     if (!item) return { ok: false, reason: `A mídia ${id || '(sem ID)'} não está na biblioteca do projeto.` };
     if (!item.sourcePath) return { ok: false, reason: `A mídia “${item.name}” não tem caminho permanente. Reimporte pelo seletor nativo do Windows.` };
+    if (item.missing) return { ok: false, reason: `O arquivo da mídia “${item.name}” não foi encontrado. Use Localizar arquivo na biblioteca antes de exportar.` };
     usedMedia.push({ id: item.id, sourcePath: item.sourcePath });
   }
 
-  // Never silently omit preview features. Static transforms, color
-  // adjustments, and timed text cues are rendered natively. Animated
-  // keyframes remain blocked until interpolation is implemented.
+  // Only cues that are visible inside a rendered segment reach the MP4.
+  const cueIsVisible = cue => clips.some(clip => VISUAL_TYPES.has(clip.type) && clip.mediaId === cue.mediaId
+    && Number(cue.start) < Number(clip.end) && Number(cue.end) > Number(clip.start));
   const visualMediaIds = new Set(clips.filter(clip => VISUAL_TYPES.has(clip.type)).map(clip => clip.mediaId));
-  const exportSubtitles = (Array.isArray(subtitles) ? subtitles : [])
-    .filter(cue => cue && visualMediaIds.has(cue.mediaId));
-  for (const cue of exportSubtitles) {
+  const exportSubtitles = [];
+  for (const cue of Array.isArray(subtitles) ? subtitles : []) {
+    if (!cue || !visualMediaIds.has(cue.mediaId)) continue;
     const start = Number(cue.start);
     const end = Number(cue.end);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || !String(cue.text || '').trim()) {
       return { ok: false, reason: 'Uma das legendas ou títulos tem texto ou intervalo de tempo inválido.' };
     }
-  }
-  for (const clip of clips.filter(item => VISUAL_TYPES.has(item.type))) {
-    if (Array.isArray(clip.keyframes) && clip.keyframes.length > 0) {
-      return { ok: false, reason: `O clipe “${clip.name || 'sem nome'}” contém keyframes animados que ainda não são reproduzidos no MP4. Remova os keyframes antes de exportar.` };
-    }
+    if (cueIsVisible(cue)) exportSubtitles.push(cue);
   }
 
   const visualClips = clips.filter(clip => VISUAL_TYPES.has(clip.type));
@@ -43,7 +40,14 @@ export function createExportRequest(media = [], clips = [], ffmpegPath, outputPa
     const duration = Number(clip.duration) || 0;
     const start = Number(clip.start) || 0;
     const end = Number(clip.end) || 0;
-    if (!Number.isFinite(duration) || !Number.isFinite(start) || !Number.isFinite(end) || duration <= 0 || start < 0 || end > duration + 0.05 || end - start <= 0.05) {
+    if (clip.durationPending) {
+      return { ok: false, reason: `A duração de “${clip.name || 'sem nome'}” ainda não foi identificada. Aguarde alguns segundos e tente exportar novamente.` };
+    }
+    // start/end are positions in the original file. After a split, duration is
+    // the length of the segment, so the second half legitimately ends past it.
+    const mediaDuration = clip.type === 'image' ? 0 : Number(mediaById.get(clip.mediaId)?.duration) || 0;
+    if (!Number.isFinite(duration) || !Number.isFinite(start) || !Number.isFinite(end) || duration <= 0 || start < 0
+      || end - start <= 0.05 || end - start > duration + 0.05 || (mediaDuration > 0 && end > mediaDuration + 0.05)) {
       return { ok: false, reason: `O segmento “${clip.name || 'sem nome'}” tem duração inválida.` };
     }
   }
@@ -82,6 +86,7 @@ export function createExportRequest(media = [], clips = [], ffmpegPath, outputPa
         overlayScale: clip.overlayScale,
         overlayOpacity: clip.overlayOpacity,
         overlayRotation: clip.overlayRotation,
+        keyframes: VISUAL_TYPES.has(clip.type) && Array.isArray(clip.keyframes) ? clip.keyframes : [],
       })),
       width: Number(options.width) || 1920,
       height: Number(options.height) || 1080,

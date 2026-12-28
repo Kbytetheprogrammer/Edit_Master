@@ -1,4 +1,5 @@
 import React from 'react';
+import { extraEnglish, extraSpanish } from './i18nExtra.js';
 
 // Every entry is an exact, user-visible Portuguese string. Unknown strings remain
 // unchanged rather than being mistranslated; the UI audit expands these dictionaries.
@@ -562,10 +563,8 @@ Object.assign(dictionaries.en, {
   'Somente o texto das legendas SRT será enviado à Anthropic. Custos de API podem ser aplicados.':'Only SRT subtitle text is sent to Anthropic. API charges may apply.',
   'O áudio será enviado ao provedor selecionado apenas após clicar em gerar. APIs de nuvem podem cobrar pelo uso.':'Audio is sent to the selected provider only after you click Generate. Cloud APIs may charge for usage.',
   'Curso completo · Do primeiro projeto à publicação':'Complete course · From first project to publishing',
-  'O instalador da versão candidata inclui whisper-cli.exe e o modelo Tiny, e o aplicativo tenta detectá-los automaticamente. Se algum componente não for encontrado, selecione o executável e o modelo manualmente nas configurações do AI Hub.':'The candidate installer includes whisper-cli.exe and the Tiny model, and the app attempts to detect them automatically. If a component is not found, select the executable and model manually in AI Hub settings.',
   'Use o botão **Extrair áudio de mídia** na Biblioteca. Escolha a origem, selecione MP3, WAV, FLAC, AAC ou OGG e indique onde salvar. O FFmpeg e o FFprobe incluídos no instalador são detectados automaticamente; você também pode selecionar outra instalação. Se a origem não tiver faixa de áudio, o aplicativo mostrará a falha sem substituir o original.':'Use the **Extract audio from media** button in the Library. Choose the source, select MP3, WAV, FLAC, AAC, or OGG, and choose where to save. FFmpeg and FFprobe bundled with the installer are detected automatically; you can also select another installation. If the source has no audio track, the app reports the failure without replacing the original.',
   'Abra Exportar MP4. FFmpeg e FFprobe incluídos no instalador são detectados automaticamente; se necessário, selecione um ffmpeg.exe confiável manualmente.':'Open Export MP4. FFmpeg and FFprobe bundled with the installer are detected automatically; if needed, manually select a trusted ffmpeg.exe.',
-  'Este curso descreve o comportamento da versão candidata. O instalador inclui FFmpeg/FFprobe e Whisper Tiny; a detecção automática desses recursos ainda precisa ser validada no Windows. A exportação MP4 aplica correções de cor, transformações estáticas e textos SRT/títulos; keyframes animados e composição em múltiplas camadas ainda não são renderizados. O atualizador pela internet também precisa ser implementado e validado antes do lançamento final.':'This course describes the candidate version. The installer includes FFmpeg/FFprobe and Whisper Tiny; automatic detection still needs validation on Windows. MP4 export applies color adjustments, static transforms, and SRT/title text; animated keyframes and multi-layer compositing are not rendered yet. The online updater also needs to be implemented and validated before the final release.'
 });
 Object.assign(dictionaries.es, {
   'Arquivo':'Archivo','Editar':'Editar','Visualizar':'Ver','01 / ASSETS':'01 / RECURSOS','02 / MONITOR':'02 / MONITOR',
@@ -707,10 +706,8 @@ Object.assign(dictionaries.es, {
   'O áudio é processado neste computador. Vídeos precisam de FFmpeg para extrair o áudio.':'El audio se procesa en este equipo. Los vídeos necesitan FFmpeg para extraer el audio.',
   'Somente o texto das legendas SRT será enviado à Anthropic. Custos de API podem ser aplicados.':'Solo se enviará a Anthropic el texto de los subtítulos SRT. Pueden aplicarse cargos de API.',
   'O áudio será enviado ao provedor selecionado apenas após clicar em gerar. APIs de nuvem podem cobrar pelo uso.':'El audio se enviará al proveedor seleccionado solo después de pulsar Generar. Las API en la nube pueden cobrar por el uso.',
-  'O instalador da versão candidata inclui whisper-cli.exe e o modelo Tiny, e o aplicativo tenta detectá-los automaticamente. Se algum componente não for encontrado, selecione o executável e o modelo manualmente nas configurações do AI Hub.':'El instalador candidato incluye whisper-cli.exe y el modelo Tiny, y la aplicación intenta detectarlos automáticamente. Si falta algún componente, selecciona manualmente el ejecutable y el modelo en la configuración de AI Hub.',
   'Use o botão **Extrair áudio de mídia** na Biblioteca. Escolha a origem, selecione MP3, WAV, FLAC, AAC ou OGG e indique onde salvar. O FFmpeg e o FFprobe incluídos no instalador são detectados automaticamente; você também pode selecionar outra instalação. Se a origem não tiver faixa de áudio, o aplicativo mostrará a falha sem substituir o original.':'Usa el botón **Extraer audio del archivo multimedia** de la Biblioteca. Elige el origen, selecciona MP3, WAV, FLAC, AAC u OGG e indica dónde guardar. FFmpeg y FFprobe incluidos en el instalador se detectan automáticamente; también puedes seleccionar otra instalación. Si el origen no tiene pista de audio, la aplicación mostrará el error sin reemplazar el original.',
   'Abra Exportar MP4. FFmpeg e FFprobe incluídos no instalador são detectados automaticamente; se necessário, selecione um ffmpeg.exe confiável manualmente.':'Abre Exportar MP4. FFmpeg y FFprobe incluidos en el instalador se detectan automáticamente; si es necesario, selecciona manualmente un ffmpeg.exe de confianza.',
-  'Este curso descreve o comportamento da versão candidata. O instalador inclui FFmpeg/FFprobe e Whisper Tiny; a detecção automática desses recursos ainda precisa ser validada no Windows. A exportação MP4 aplica correções de cor, transformações estáticas e textos SRT/títulos; keyframes animados e composição em múltiplas camadas ainda não são renderizados. O atualizador pela internet também precisa ser implementado e validado antes do lançamento final.':'Este curso describe el comportamiento de la versión candidata. El instalador incluye FFmpeg/FFprobe y Whisper Tiny; la detección automática aún debe validarse en Windows. La exportación MP4 aplica ajustes de color, transformaciones estáticas y texto SRT/títulos; los fotogramas clave animados y la composición multicapa aún no se renderizan. El actualizador por internet también debe implementarse y validarse antes del lanzamiento final.'
 });
 
 Object.assign(dictionaries.en, {
@@ -1135,11 +1132,9 @@ Object.assign(dictionaries.es, {
 });
 
 Object.assign(dictionaries.en, {
-  'A exportação aplica correções estáticas de brilho, contraste, saturação e aquecimento, além de posição, escala, opacidade e rotação. Keyframes animados e composição em múltiplas camadas ainda não são renderizados.':'Export applies static brightness, contrast, saturation, and warmth adjustments, plus position, scale, opacity, and rotation. Animated keyframes and multi-layer compositing are not rendered yet.',
   'O desinstalador foi iniciado. O Edit Master será fechado.':'The uninstaller has started. Edit Master will now close.'
 });
 Object.assign(dictionaries.es, {
-  'A exportação aplica correções estáticas de brilho, contraste, saturação e aquecimento, além de posição, escala, opacidade e rotação. Keyframes animados e composição em múltiplas camadas ainda não são renderizados.':'La exportación aplica ajustes estáticos de brillo, contraste, saturación y calidez, además de posición, escala, opacidad y rotación. Los fotogramas clave animados y la composición multicapa aún no se renderizan.',
   'O desinstalador foi iniciado. O Edit Master será fechado.':'El desinstalador se ha iniciado. Edit Master se cerrará ahora.'
 });
 
@@ -1411,15 +1406,8 @@ Object.assign(dictionaries.es, {
   "Volume do clipe · {Math.round((selectedClipData.audioGain ?? 1)*100)}%": "Volumen del clip · {Math.round((selectedClipData.audioGain ?? 1)*100)}%",
 });
 
-// Keep full renderer-capability notices localized as complete UI strings.
-Object.assign(dictionaries.en, {
-  'A exportação aplica correções estáticas de brilho, contraste, saturação e aquecimento, além de posição, escala, opacidade e rotação. Keyframes animados, títulos/legendas e composição em múltiplas camadas ainda não são renderizados.':'Export applies static brightness, contrast, saturation, and warmth adjustments, plus position, scale, opacity, and rotation. Animated keyframes, titles/subtitles, and multi-layer compositing are not rendered yet.',
-  'A exportação MP4 aplica correções de cor, transformações estáticas e textos SRT/títulos; keyframes animados e composição em múltiplas camadas ainda não são renderizados.':'MP4 export applies color adjustments, static transforms, and SRT/title text; animated keyframes and multi-layer compositing are not rendered yet.'
-});
-Object.assign(dictionaries.es, {
-  'A exportação aplica correções estáticas de brilho, contraste, saturação e aquecimento, além de posição, escala, opacidade e rotação. Keyframes animados, títulos/legendas e composição em múltiplas camadas ainda não são renderizados.':'La exportación aplica ajustes estáticos de brillo, contraste, saturación y calidez, además de posición, escala, opacidad y rotación. Los fotogramas clave animados, títulos/subtítulos y la composición multicapa aún no se renderizan.',
-  'A exportação MP4 aplica correções de cor, transformações estáticas e textos SRT/títulos; keyframes animados e composição em múltiplas camadas ainda não são renderizados.':'La exportación MP4 aplica ajustes de color, transformaciones estáticas y texto SRT/títulos; los fotogramas clave animados y la composición multicapa aún no se renderizan.'
-});
+Object.assign(dictionaries.en, extraEnglish);
+Object.assign(dictionaries.es, extraSpanish);
 
 const attributeNames = new Set([
   'placeholder', 'title', 'aria-label', 'aria-description', 'alt', 'label',
@@ -1461,11 +1449,26 @@ function translateTemplate(value, language) {
   return undefined;
 }
 
+const translationCache = new Map();
+
 export function translateText(value, language = 'pt-BR') {
-  if (typeof value !== 'string' || language === 'pt-BR') return value;
+  if (typeof value !== 'string' || language === 'pt-BR' || !dictionaries[language] || !/\p{L}/u.test(value)) return value;
+  // The whole tree is translated on every render, so repeated lookups must be cheap.
+  const cacheKey = language + '\u0000' + value;
+  const cached = translationCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const translated = findTranslation(value, language);
+  if (translationCache.size > 3000) translationCache.clear();
+  translationCache.set(cacheKey, translated);
+  return translated;
+}
+
+function findTranslation(value, language) {
   const dictionary = dictionaries[language];
-  if (!dictionary) return value;
-  if (dictionary[value] !== undefined) return dictionary[value];
+  if (Object.hasOwn(dictionary, value)) return dictionary[value];
+  // JSX splits "Volume · {n}%" into pieces with spaces at the edges.
+  const trimmed = value.trim();
+  if (trimmed !== value && Object.hasOwn(dictionary, trimmed)) return value.replace(trimmed, () => dictionary[trimmed]);
   const templated = translateTemplate(value, language);
   if (templated !== undefined) return templated;
 
@@ -1498,25 +1501,48 @@ const dynamicPrefixes = language === 'en'
   return value;
 }
 
+const isTextPart = child => typeof child === 'string' || typeof child === 'number';
+
+/** JSX delivers `Brilho · {x}%` as separate children. Rebuild the sentence before
+    looking it up; otherwise templates with values never match. */
+function translateChildren(children, language) {
+  const output = [];
+  for (let index = 0; index < children.length; index += 1) {
+    if (!isTextPart(children[index])) { output.push(translateNode(children[index], language)); continue; }
+    let end = index;
+    while (end + 1 < children.length && isTextPart(children[end + 1])) end += 1;
+    const run = children.slice(index, end + 1);
+    const sentence = run.join('');
+    const translated = run.length > 1 ? translateText(sentence, language) : sentence;
+    if (translated !== sentence) output.push(translated);
+    else output.push(...run.map(part => translateNode(part, language)));
+    index = end;
+  }
+  return output;
+}
+
 function translateNode(node, language) {
   if (node == null || typeof node === 'boolean' || typeof node === 'number') return node;
   if (typeof node === 'string') return translateText(node, language);
-  if (Array.isArray(node)) return node.map(child => translateNode(child, language));
+  if (Array.isArray(node)) return translateChildren(node, language);
   if (!React.isValidElement(node)) return node;
   if (node.props.translate === 'no' || node.props['data-no-translate'] === true) return node;
 
   // Preserve every original prop (className, style, event handlers, refs, keys, etc.).
   // Only translate visible children and the small set of user-facing text attributes.
   const props = { ...node.props };
-  if (Object.prototype.hasOwnProperty.call(node.props, 'children')) {
-    props.children = translateNode(node.props.children, language);
-  }
+  const { children } = node.props;
+  delete props.children;
   for (const key of attributeNames) {
     if (typeof node.props[key] === 'string') {
       props[key] = translateText(node.props[key], language);
     }
   }
-  return React.cloneElement(node, props);
+  if (children === undefined) return React.cloneElement(node, props);
+  // Spread static children so React does not ask for keys that JSX never needed.
+  return Array.isArray(children)
+    ? React.cloneElement(node, props, ...translateChildren(children, language))
+    : React.cloneElement(node, props, translateNode(children, language));
 }
 
 export function LocalizedTree({ language = 'pt-BR', children }) {
@@ -1524,12 +1550,10 @@ export function LocalizedTree({ language = 'pt-BR', children }) {
 }
 
 export function withLocalization(Component) {
+  // The component is called here, so its own output is what gets translated.
+  // Wrapping its element only reached the props and left the content in Portuguese.
   function LocalizedComponent({ language = 'pt-BR', ...props }) {
-    return React.createElement(
-      LocalizedTree,
-      { language },
-      React.createElement(Component, { ...props, uiLanguage: language })
-    );
+    return translateNode(Component({ ...props, uiLanguage: language }), language);
   }
   LocalizedComponent.displayName = 'Localized(' + (Component.displayName || Component.name || 'Component') + ')';
   return LocalizedComponent;

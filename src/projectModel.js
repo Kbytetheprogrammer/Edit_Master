@@ -67,7 +67,8 @@ export function restoreProjectPayload(project, toAssetUrl) {
     sourcePath: item.sourcePath,
     sourceProvider: item.sourceProvider || null, sourcePageUrl: item.sourcePageUrl || null, sourceAuthor: item.sourceAuthor || null,
     sourceLicense: item.sourceLicense || null, sourceLicenseUrl: item.sourceLicenseUrl || null,
-    url: toAssetUrl(item.sourcePath),
+    missing: Boolean(item.missing),
+    url: item.missing ? '' : toAssetUrl(item.sourcePath),
   }));
   const byId = new Map(media.map(item => [item.id, item]));
   const clips = (project?.clips || []).map(clip => ({

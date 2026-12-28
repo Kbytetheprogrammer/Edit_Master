@@ -17,7 +17,7 @@ const lessons = [
     level: 'Iniciante',
     steps: [
       'Na tela inicial, escolha Novo projeto para começar uma montagem.',
-      'Use Abrir projeto para selecionar um arquivo .emproj criado pelo Edit Master.',
+      'Use Abrir projeto para selecionar um arquivo .emproj criado pelo Edit Master. Se um arquivo de mídia tiver sido movido, use Localizar arquivo na Biblioteca.',
       'Use Salvar projeto + mídia para salvar o projeto e copiar os arquivos de mídia para a pasta do projeto, facilitando transportar ou restaurar o trabalho.',
       'Mantenha a pasta do projeto completa. Não apague a pasta de mídia enquanto o projeto depender desses arquivos.'
     ]
@@ -27,8 +27,8 @@ const lessons = [
     level: 'Iniciante',
     steps: [
       'Clique em Importar arquivos e escolha vídeos, imagens ou áudios compatíveis no seletor do Windows.',
-      'A importação pelo seletor nativo registra caminhos permanentes e é a opção recomendada para projetos que serão exportados.',
-      'Também é possível arrastar arquivos para a janela para uma importação rápida; para exportar, prefira reimportar pelo seletor nativo se o arquivo não tiver caminho permanente.',
+      'Os arquivos originais não são alterados: o projeto guarda o caminho de cada um e, ao salvar, copia as mídias para a pasta do projeto.',
+      'Também é possível arrastar arquivos do Explorador do Windows para a janela do editor.',
       'Selecione um item na Biblioteca para visualizar e adicionar à Timeline.'
     ]
   },
@@ -48,7 +48,7 @@ const lessons = [
     steps: [
       'Posicione o indicador de reprodução no ponto em que deseja dividir.',
       'Use a ferramenta de tesoura ou o atalho S para separar o clipe no ponto atual.',
-      'Ajuste os pontos inicial e final do segmento no Inspetor quando esses controles estiverem disponíveis.',
+      'Para descartar um trecho, divida o clipe nas duas pontas e remova o segmento do meio com a tecla Delete.',
       'Use Desfazer e Refazer para voltar ou restaurar alterações recentes da Timeline.'
     ]
   },
@@ -71,7 +71,7 @@ const lessons = [
       'Selecione o item e abra os controles de sobreposição no Inspetor.',
       'Ajuste posição, escala, rotação e opacidade para compor a prévia.',
       'Os quadros-chave permitem registrar valores em instantes diferentes e interpolar o movimento na prévia.',
-      'Importante: a renderização MP4 atual ainda não incorpora todas as sobreposições e animações da prévia.'
+      'Posição, escala, rotação, opacidade e keyframes também são aplicados no MP4 exportado. As imagens entram na sequência da montagem; empilhar várias camadas ao mesmo tempo ainda não é possível.'
     ]
   },
   {
@@ -81,7 +81,7 @@ const lessons = [
       'Abra o AI Hub e selecione a mídia que deseja transcrever.',
       'É possível importar legendas SRT existentes e aplicar os trechos ao projeto.',
       'Os horários definem quando cada legenda aparece e desaparece.',
-      'O setup permite instalar opcionalmente whisper-cli.exe e o modelo Tiny. Se você pular essa etapa, poderá selecionar o executável e o modelo manualmente nas configurações do AI Hub.',
+      'O setup permite instalar whisper-cli.exe e o modelo Tiny, e o aplicativo os detecta automaticamente. Se você pulou essa etapa, abra o setup de novo e marque o componente ou selecione o executável e o modelo manualmente no AI Hub.',
       'Revise nomes, pontuação, sincronização e tradução antes de usar as legendas.'
     ]
   },
@@ -114,7 +114,7 @@ const lessons = [
       'Abra Exportar MP4. FFmpeg e FFprobe incluídos no instalador são detectados automaticamente; se necessário, selecione um ffmpeg.exe confiável manualmente.',
       'A predefinição de destino é Full HD 1920 × 1080 a 60 FPS, com vídeo H.264 e áudio AAC.',
       'Escolha um destino com extensão .mp4 e aguarde a conclusão.',
-      'A exportação aplica correções estáticas de brilho, contraste, saturação e aquecimento, além de posição, escala, opacidade e rotação. Keyframes animados e composição em múltiplas camadas ainda não são renderizados.'
+      'O MP4 reproduz os segmentos visuais em sequência, com cortes, velocidade, correção de cor, transformações, keyframes, títulos e legendas, e mistura as faixas de áudio por baixo. Transições entre clipes e várias camadas simultâneas ainda não são renderizadas.'
     ]
   },
   {
@@ -168,7 +168,7 @@ function HelpCenter({ onClose }) {
       </div>
       <div className="help-course-note">
         <b>Nota sobre a versão 1.0</b>
-        <p>Este curso descreve o comportamento da versão candidata. O setup permite escolher separadamente a instalação de FFmpeg/FFprobe e Whisper Tiny. Se um componente não for instalado, os recursos que dependem dele ficam indisponíveis até que o usuário selecione uma instalação própria. A exportação MP4 aplica correções de cor, transformações estáticas e textos SRT/títulos; keyframes animados e composição em múltiplas camadas ainda não são renderizados. O atualizador pela internet também precisa ser implementado e validado antes do lançamento final.</p>
+        <p>Este curso descreve o comportamento da versão beta. No setup você escolhe se quer instalar FFmpeg/FFprobe e Whisper Tiny; sem eles, exportar e transcrever dependem de uma instalação sua. Transições entre clipes, várias camadas simultâneas e o atualizador pela internet ainda não fazem parte desta versão.</p>
       </div>
       <button className="export-button" onClick={onClose}>Concluir curso</button>
     </div>

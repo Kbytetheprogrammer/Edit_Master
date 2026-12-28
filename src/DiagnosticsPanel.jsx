@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { buildDiagnosticReport } from './diagnosticsScan.js';
+import { withLocalization } from './i18n.js';
 
-export default function DiagnosticsPanel() {
+function DiagnosticsPanel() {
   const [report, setReport] = useState('Preparando a varredura…');
   const [scanning, setScanning] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -51,3 +52,5 @@ export default function DiagnosticsPanel() {
     </div>
   );
 }
+
+export default withLocalization(DiagnosticsPanel);

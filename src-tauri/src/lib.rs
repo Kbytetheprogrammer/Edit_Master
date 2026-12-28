@@ -1,3 +1,6 @@
+mod render;
+mod system;
+
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -17,6 +20,9 @@ use serde_json::{json, Value};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
+
+use render::{export_timeline, ExportResult, ExportTimelineRequest};
+use system::{find_media_tool, media_tool_roots, plain_path, quiet_command, real_path};
 
 #[derive(Debug, Deserialize)]
 struct LocalUpdateManifest {
@@ -220,6 +226,7 @@ struct LoadedProjectMedia {
     media_type: String,
     size: u64,
     duration: f64,
+    missing: bool,
     source_path: String,
     #[serde(default)] source_provider: Option<String>,
     #[serde(default)] source_page_url: Option<String>,
@@ -319,7 +326,7 @@ fn supported_media_type(path: &Path) -> Option<&'static str> {
     None
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn register_media_paths(
     app: tauri::AppHandle,
     paths: Vec<String>,
@@ -327,8 +334,7 @@ fn register_media_paths(
     let scope = app.asset_protocol_scope();
     let mut media = Vec::new();
     for raw_path in paths {
-        let path = PathBuf::from(raw_path)
-            .canonicalize()
+        let path = real_path(raw_path)
             .map_err(|error| format!("Não foi possível acessar um dos arquivos selecionados: {error}"))?;
         if !path.is_file() {
             continue;
@@ -372,7 +378,7 @@ fn unique_media_destination(folder: &Path, file_name: &str) -> PathBuf {
     folder.join(format!("{}_{}.{}", stem, Uuid::new_v4(), extension.unwrap_or("bin")))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn copy_media_to_folder(
     app: tauri::AppHandle,
     paths: Vec<String>,
@@ -381,7 +387,7 @@ fn copy_media_to_folder(
     let requested_folder = PathBuf::from(folder_path);
     fs::create_dir_all(&requested_folder)
         .map_err(|error| format!("Não foi possível criar a pasta de mídia escolhida: {error}"))?;
-    let folder = requested_folder.canonicalize()
+    let folder = real_path(&requested_folder)
         .map_err(|error| format!("Não foi possível acessar a pasta de mídia escolhida: {error}"))?;
     if !folder.is_dir() {
         return Err("Escolha uma pasta válida para armazenar as mídias.".into());
@@ -390,7 +396,7 @@ fn copy_media_to_folder(
     let scope = app.asset_protocol_scope();
     let mut copied = Vec::new();
     for raw_path in paths {
-        let source = PathBuf::from(raw_path).canonicalize()
+        let source = real_path(&raw_path)
             .map_err(|error| format!("Não foi possível acessar um dos arquivos selecionados: {error}"))?;
         if !source.is_file() {
             continue;
@@ -415,7 +421,8 @@ fn copy_media_to_folder(
         let name = destination.file_name().and_then(|value| value.to_str())
             .unwrap_or(file_name).to_string();
         copied.push(CopiedMediaDescriptor {
-            source_path: source.to_string_lossy().into_owned(),
+            // Returned exactly as received: the interface matches it with its own list.
+            source_path: raw_path,
             path: destination.to_string_lossy().into_owned(),
             name,
             media_type: media_type.to_string(),
@@ -425,7 +432,7 @@ fn copy_media_to_folder(
     Ok(copied)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn move_media_to_recycle_bin(file_path: String) -> Result<(), String> {
     let file = PathBuf::from(file_path)
         .canonicalize()
@@ -446,20 +453,32 @@ fn safe_asset_folder_name(stem: &str) -> String {
     format!("{}_assets", if cleaned.is_empty() { "projeto" } else { &cleaned })
 }
 
-#[tauri::command]
-fn save_project_bundle(file_path: String, project: ProjectSaveInput) -> Result<serde_json::Value, String> {
-    let destination = PathBuf::from(&file_path);
-    let parent = destination.parent().ok_or("Escolha uma pasta válida para salvar o projeto.")?;
+/// Write next to the destination and swap, so a crash or a full disk never leaves
+/// a truncated file where a good one used to be.
+fn write_atomically(destination: &Path, contents: &[u8]) -> std::io::Result<()> {
+    let folder = destination.parent().unwrap_or(Path::new("."));
+    let partial = folder.join(format!(".edit-master-{}.tmp", Uuid::new_v4()));
+    let result = fs::write(&partial, contents).and_then(|()| fs::rename(&partial, destination));
+    if result.is_err() { let _ = fs::remove_file(&partial); }
+    result
+}
+
+/// Copy the media beside the project and write the `.emproj`. Returns the final paths.
+fn save_project_files(destination: &Path, project: ProjectSaveInput) -> Result<Vec<SavedMediaLocation>, String> {
+    let parent = destination.parent().filter(|path| !path.as_os_str().is_empty())
+        .ok_or("Escolha uma pasta válida para salvar o projeto.")?;
     fs::create_dir_all(parent).map_err(|error| format!("Não foi possível criar a pasta do projeto: {error}"))?;
+    let parent = real_path(parent).map_err(|error| format!("Não foi possível acessar a pasta do projeto: {error}"))?;
+    let destination = parent.join(destination.file_name().ok_or("Escolha um nome para o projeto.")?);
     let stem = destination.file_stem().and_then(|value| value.to_str()).unwrap_or("projeto");
     let assets_name = safe_asset_folder_name(stem);
     let assets_dir = parent.join(&assets_name);
     fs::create_dir_all(&assets_dir).map_err(|error| format!("Não foi possível criar a pasta de mídia do projeto: {error}"))?;
 
     let mut saved_media = Vec::with_capacity(project.media.len());
-    let mut saved_locations = Vec::with_capacity(project.media.len());
-    for (index, media) in project.media.iter().enumerate() {
-        let source = PathBuf::from(&media.source_path).canonicalize()
+    let mut locations = Vec::with_capacity(project.media.len());
+    for media in &project.media {
+        let source = real_path(&media.source_path)
             .map_err(|error| format!("A mídia '{}' não está mais acessível: {error}", media.name))?;
         if !source.is_file() {
             return Err(format!("A mídia '{}' não é um arquivo válido.", media.name));
@@ -467,35 +486,38 @@ fn save_project_bundle(file_path: String, project: ProjectSaveInput) -> Result<s
         if supported_media_type(&source).is_none() {
             return Err(format!("O formato da mídia '{}' não é compatível.", media.name));
         }
-        let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("bin");
-        let safe_id = media.id.chars().map(|character| if character.is_ascii_alphanumeric() || character == '-' { character } else { '_' }).collect::<String>();
-        let asset_name = format!("media_{:04}_{}.{}", index + 1, safe_id, extension);
-        let asset_path = assets_dir.join(&asset_name);
-        let same_file = asset_path
-            .canonicalize()
-            .map(|existing_path| existing_path.as_path() == source.as_path())
-            .unwrap_or(false);
-        if !same_file {
-            fs::copy(&source, &asset_path)
-                .map_err(|error| format!("Não foi possível copiar '{}': {error}", media.name))?;
-        }
-        saved_locations.push(SavedMediaLocation {
-            id: media.id.clone(),
-            path: asset_path.to_string_lossy().into_owned(),
-        });
+        // A file that already belongs to this project stays where it is. Copying it
+        // again under another number duplicated gigabytes on every save.
+        let asset_path = if source.parent() == Some(assets_dir.as_path()) {
+            source
+        } else {
+            let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("bin");
+            let safe_id = media.id.chars().map(|character| if character.is_ascii_alphanumeric() || character == '-' { character } else { '_' }).collect::<String>();
+            let target = assets_dir.join(format!("media_{safe_id}.{extension}"));
+            let partial = assets_dir.join(format!(".media_{safe_id}.partial"));
+            fs::copy(&source, &partial)
+                .and_then(|_| fs::rename(&partial, &target))
+                .map_err(|error| {
+                    let _ = fs::remove_file(&partial);
+                    format!("Não foi possível copiar '{}': {error}", media.name)
+                })?;
+            target
+        };
+        let asset_name = asset_path.file_name().unwrap_or_default().to_string_lossy();
         saved_media.push(SavedProjectMedia {
             id: media.id.clone(),
             name: media.name.clone(),
             media_type: media.media_type.clone(),
             size: media.size,
             duration: media.duration,
-            relative_path: PathBuf::from(&assets_name).join(asset_name).to_string_lossy().replace('\\', "/"),
+            relative_path: format!("{assets_name}/{asset_name}"),
             source_provider: media.source_provider.clone(),
             source_page_url: media.source_page_url.clone(),
             source_author: media.source_author.clone(),
             source_license: media.source_license.clone(),
             source_license_url: media.source_license_url.clone(),
         });
+        locations.push(SavedMediaLocation { id: media.id.clone(), path: asset_path.to_string_lossy().into_owned() });
     }
 
     let saved = SavedProject {
@@ -508,21 +530,32 @@ fn save_project_bundle(file_path: String, project: ProjectSaveInput) -> Result<s
     };
     let json = serde_json::to_vec_pretty(&saved)
         .map_err(|error| format!("Não foi possível montar o arquivo do projeto: {error}"))?;
-    fs::write(&destination, json)
+    write_atomically(&destination, &json)
         .map_err(|error| format!("Não foi possível gravar o arquivo .emproj: {error}"))?;
+    Ok(locations)
+}
 
+#[tauri::command(async)]
+fn save_project_bundle(app: tauri::AppHandle, file_path: String, project: ProjectSaveInput) -> Result<serde_json::Value, String> {
+    let destination = PathBuf::from(&file_path);
+    let locations = save_project_files(&destination, project)?;
+    // The interface switches to the copied files, so the preview must be allowed to read them.
+    let scope = app.asset_protocol_scope();
+    for location in &locations {
+        scope.allow_file(&location.path)
+            .map_err(|error| format!("O projeto foi salvo, mas a prévia não pôde ser atualizada: {error}"))?;
+    }
     Ok(serde_json::json!({
-        "mediaCount": saved.media.len(),
+        "mediaCount": locations.len(),
         "projectPath": destination.to_string_lossy(),
-        "mediaPaths": saved_locations,
+        "mediaPaths": locations,
     }))
 }
 
-#[tauri::command]
-fn load_project_bundle(app: tauri::AppHandle, file_path: String) -> Result<LoadedProject, String> {
-    let project_file = PathBuf::from(file_path).canonicalize()
+fn load_project_files(file_path: &Path) -> Result<LoadedProject, String> {
+    let project_file = real_path(file_path)
         .map_err(|error| format!("Não foi possível abrir o arquivo do projeto: {error}"))?;
-    if project_file.extension().and_then(|value| value.to_str()).map(|value| !value.eq_ignore_ascii_case("emproj")).unwrap_or(true) {
+    if !project_file.extension().is_some_and(|value| value.eq_ignore_ascii_case("emproj")) {
         return Err("Selecione um arquivo .emproj do Edit Master.".into());
     }
     let parent = project_file.parent().ok_or("Não foi possível localizar a pasta do projeto.")?.to_path_buf();
@@ -533,27 +566,27 @@ fn load_project_bundle(app: tauri::AppHandle, file_path: String) -> Result<Loade
         return Err("Este arquivo não foi criado pelo Edit Master.".into());
     }
 
-    let scope = app.asset_protocol_scope();
     let mut loaded_media = Vec::with_capacity(saved.media.len());
     for media in saved.media {
         let relative = PathBuf::from(&media.relative_path);
-        if relative.is_absolute() || relative.components().any(|component| matches!(component, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
+        if relative.components().any(|component| !matches!(component, std::path::Component::Normal(_) | std::path::Component::CurDir)) {
             return Err(format!("O caminho salvo para '{}' não é seguro.", media.name));
         }
-        let path = parent.join(relative).canonicalize()
-            .map_err(|error| format!("A mídia '{}' do projeto não foi encontrada. Verifique se a pasta _assets está ao lado do projeto: {error}", media.name))?;
-        if !path.starts_with(&parent) || !path.is_file() {
+        let expected = parent.join(relative);
+        // One lost file must not lock the user out of the whole project: it opens
+        // marked as missing and can be located from the library.
+        let found = real_path(&expected).ok().filter(|path| path.is_file());
+        if found.as_ref().is_some_and(|path| !path.starts_with(&parent)) {
             return Err(format!("A mídia '{}' aponta para um local inválido.", media.name));
         }
-        scope.allow_file(&path)
-            .map_err(|error| format!("Não foi possível preparar a prévia de '{}': {error}", media.name))?;
         loaded_media.push(LoadedProjectMedia {
             id: media.id,
             name: media.name,
             media_type: media.media_type,
             size: media.size,
             duration: media.duration,
-            source_path: path.to_string_lossy().into_owned(),
+            missing: found.is_none(),
+            source_path: found.unwrap_or(expected).to_string_lossy().into_owned(),
             source_provider: media.source_provider,
             source_page_url: media.source_page_url,
             source_author: media.source_author,
@@ -561,11 +594,40 @@ fn load_project_bundle(app: tauri::AppHandle, file_path: String) -> Result<Loade
             source_license_url: media.source_license_url,
         });
     }
-
     Ok(LoadedProject { name: saved.name, media: loaded_media, clips: saved.clips, subtitles: saved.subtitles })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
+fn load_project_bundle(app: tauri::AppHandle, file_path: String) -> Result<LoadedProject, String> {
+    let project = load_project_files(Path::new(&file_path))?;
+    let scope = app.asset_protocol_scope();
+    for media in project.media.iter().filter(|media| !media.missing) {
+        scope.allow_file(&media.source_path)
+            .map_err(|error| format!("Não foi possível preparar a prévia de '{}': {error}", media.name))?;
+    }
+    Ok(project)
+}
+
+/// Subtitles made on Windows are often saved as ANSI (Windows-1252) or UTF-16.
+fn decode_subtitle_text(bytes: &[u8]) -> String {
+    let utf16 = |bytes: &[u8], read: fn([u8; 2]) -> u16| {
+        let units = bytes.chunks_exact(2).map(|pair| read([pair[0], pair[1]])).collect::<Vec<_>>();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes {
+        [0xFF, 0xFE, rest @ ..] => return utf16(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => return utf16(rest, u16::from_be_bytes),
+        _ => {}
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) { return text.to_string(); }
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+        '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    ];
+    bytes.iter().map(|&byte| match byte { 0x80..=0x9F => HIGH[usize::from(byte - 0x80)], _ => char::from(byte) }).collect()
+}
+
+#[tauri::command(async)]
 fn read_srt_file(file_path: String) -> Result<String, String> {
     let path = PathBuf::from(file_path).canonicalize()
         .map_err(|error| format!("Não foi possível acessar o arquivo de legendas: {error}"))?;
@@ -576,10 +638,11 @@ fn read_srt_file(file_path: String) -> Result<String, String> {
     if !metadata.is_file() || metadata.len() > 8 * 1024 * 1024 {
         return Err("O arquivo SRT precisa ser um arquivo de até 8 MB.".into());
     }
-    fs::read_to_string(&path).map_err(|error| format!("Não foi possível ler o texto UTF-8 do SRT: {error}"))
+    let bytes = fs::read(&path).map_err(|error| format!("Não foi possível ler o SRT: {error}"))?;
+    Ok(decode_subtitle_text(&bytes))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_duplicate_videos(folder_path: String) -> Result<DuplicateScanResult, String> {
     let root = PathBuf::from(folder_path)
         .canonicalize()
@@ -722,7 +785,7 @@ fn scan_duplicate_videos(folder_path: String) -> Result<DuplicateScanResult, Str
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn move_duplicate_to_recycle_bin(
     folder_path: String,
     file_path: String,
@@ -757,7 +820,7 @@ fn move_duplicate_to_recycle_bin(
         .map_err(|error| format!("O Windows não conseguiu enviar o vídeo à Lixeira: {error}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn check_local_update(
     app: tauri::AppHandle,
     folder_path: String,
@@ -807,7 +870,7 @@ fn check_local_update(
                 current_version: current_version.clone(),
                 version: manifest.version,
                 installer_name: installer_name.to_string(),
-                installer_path: installer.to_string_lossy().into_owned(),
+                installer_path: plain_path(installer).to_string_lossy().into_owned(),
                 sha256: installer_hash,
             };
             Ok((available, info))
@@ -828,51 +891,39 @@ fn check_local_update(
     Ok(None)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn launch_uninstaller(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let current_exe = std::env::current_exe()
-            .map_err(|e| format!("Não foi possível localizar o Edit Master: {e}"))?;
-        let install_dir = current_exe.parent()
-            .ok_or("Não foi possível localizar a pasta do aplicativo.")?;
-        let internal = install_dir.join("uninstall.exe");
-
-        // Prefer the branded front-end. If an older/broken install is missing it,
-        // fall back to the NSIS engine so the user is never locked out of uninstalling.
-        let program_data = std::env::var_os("ProgramData").map(std::path::PathBuf::from);
-        let branded = program_data
-            .map(|root| root.join("Edit Master").join("EditMasterUninstaller.exe"));
-        let launcher = branded.as_ref()
-            .filter(|path| path.is_file())
-            .unwrap_or(&internal);
-
-        if !launcher.is_file() {
-            return Err(format!(
-                "Nenhum desinstalador foi encontrado. Arquivos verificados: {}{}",
-                branded.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "ProgramData indisponível".into()),
-                format!("; {}", internal.display())
-            ));
-        }
-
-        Command::new(launcher)
-            .spawn()
-            .map_err(|e| format!("Falha ao iniciar o desinstalador: {e}"))?;
-
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(700));
-            app.exit(0);
-        });
+            .map_err(|error| format!("Não foi possível localizar o Edit Master: {error}"))?;
+        let folder = current_exe.parent().ok_or("Não foi possível localizar a pasta do aplicativo.")?;
+        // The branded assistant comes first; the NSIS engine is the fallback for older setups.
+        let uninstaller = ["EditMasterUninstaller.exe", "uninstall.exe"].iter()
+            .map(|name| folder.join(name))
+            .find(|path| path.is_file())
+            .ok_or("O desinstalador não foi encontrado na pasta do aplicativo. Rode o setup novamente para restaurá-lo.")?;
+        system::shell_execute(&uninstaller)?;
+        close_shortly(app);
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = app;
-        Err("A desinstalação pelo aplicativo está configurada apenas para Windows nesta versão.".into())
+        Err("A desinstalação pelo aplicativo está disponível apenas no Windows.".into())
     }
 }
 
-#[tauri::command]
+/// Leave time for the reply to reach the interface before the window closes.
+#[cfg(target_os = "windows")]
+fn close_shortly(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        app.exit(0);
+    });
+}
+
+#[tauri::command(async)]
 fn launch_local_update(
     app: tauri::AppHandle,
     installer_path: String,
@@ -903,16 +954,8 @@ fn launch_local_update(
                 return Err("O instalador mudou desde a verificação. Faça uma nova busca na pasta de atualizações.".into());
             }
         }
-        let working_dir = installer.parent().ok_or("Não foi possível localizar a pasta do instalador.")?;
-        Command::new(&installer)
-            .current_dir(working_dir)
-            .spawn()
-            .map_err(|e| format!("Falha ao iniciar o instalador selecionado: {e}"))?;
-
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(900));
-            app.exit(0);
-        });
+        system::shell_execute(&installer)?;
+        close_shortly(app);
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
@@ -1026,7 +1069,7 @@ fn ffmpeg_extract_wav(input_path: &Path, ffmpeg_path: Option<&str>) -> Result<Pa
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let wav_path = std::env::temp_dir().join(format!("edit-master-audio-{}-{stamp}.wav", std::process::id()));
     let executable = ffmpeg_path.filter(|value| !value.trim().is_empty()).unwrap_or("ffmpeg");
-    let output = Command::new(executable)
+    let output = quiet_command(executable)
         .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
         .arg(input_path)
         .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
@@ -1307,13 +1350,15 @@ fn refine_subtitles_with_claude_blocking(srt_text: String, operation: String, ta
             "Revise ortografia, pontuação e segmentação das falas sem mudar o significado.".to_string()
         };
         let system = format!("Você é um revisor de legendas SRT. {instruction} Preserve exatamente os números, as linhas de timestamp e a ordem dos blocos. Retorne somente o SRT completo, sem Markdown, sem explicações e sem alterar tempos.");
+        // Room for a complete 120 KB file; thinking would only spend that room here.
         let body = json!({
             "model": "claude-sonnet-5",
-            "max_tokens": 8192,
+            "max_tokens": 64_000,
+            "thinking": { "type": "disabled" },
             "system": system,
             "messages": [{ "role": "user", "content": srt_text }]
         });
-        let client = Client::builder().timeout(std::time::Duration::from_secs(180)).build()
+        let client = Client::builder().timeout(std::time::Duration::from_secs(15 * 60)).build()
             .map_err(|error| format!("Não foi possível iniciar a conexão com Claude: {error}"))?;
         let response = client.post("https://api.anthropic.com/v1/messages")
             .header("x-api-key", &api_key)
@@ -1321,12 +1366,27 @@ fn refine_subtitles_with_claude_blocking(srt_text: String, operation: String, ta
             .json(&body).send()
             .map_err(|error| format!("Falha ao conectar à Anthropic: {error}"))?;
         let value = checked_response(response, "Claude")?;
-        let text = value.get("content").and_then(Value::as_array)
-            .and_then(|items| items.iter().find_map(|item| item.get("text").and_then(Value::as_str)))
-            .unwrap_or("").trim();
-        if !text.contains("-->") { return Err("Claude não retornou um SRT válido. As legendas originais foram mantidas.".into()); }
-        Ok(text.trim_matches('`').trim().to_string())
+        reviewed_subtitles(&srt_text, &value)
     }
+}
+
+/// Accept a revised SRT only when it is complete: a cut answer would silently drop captions.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn reviewed_subtitles(original: &str, response: &Value) -> Result<String, String> {
+    match response.get("stop_reason").and_then(Value::as_str) {
+        Some("max_tokens") => return Err("As legendas são longas demais para uma única revisão. As originais foram mantidas; divida o SRT e tente de novo.".into()),
+        Some("refusal") => return Err("Claude não pôde revisar este texto. As legendas originais foram mantidas.".into()),
+        _ => {}
+    }
+    let text = response.get("content").and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(|item| item.get("text").and_then(Value::as_str)).collect::<String>())
+        .unwrap_or_default();
+    let text = text.trim().trim_start_matches("```srt").trim_matches('`').trim();
+    let cues = |srt: &str| srt.matches("-->").count();
+    if cues(text) == 0 || cues(text) != cues(original) {
+        return Err("Claude não devolveu todas as legendas. As originais foram mantidas.".into());
+    }
+    Ok(text.to_string())
 }
 
 #[tauri::command]
@@ -1367,7 +1427,7 @@ fn transcribe_local_whisper_blocking(
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let output_base = std::env::temp_dir().join(format!("edit-master-caption-{}-{stamp}", std::process::id()));
     let language_code = if language.trim().is_empty() { "auto" } else { language.trim() };
-    let output = Command::new(&executable)
+    let output = quiet_command(&executable)
         .arg("-m").arg(&model)
         .arg("-f").arg(&audio_path)
         .arg("-osrt").arg("-of").arg(&output_base)
@@ -1422,115 +1482,6 @@ struct DownloadedStockMedia {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportMediaInput {
-    id: String,
-    source_path: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExportClipInput {
-    media_id: String,
-    #[serde(rename = "type")]
-    media_type: String,
-    duration: f64,
-    start: f64,
-    end: f64,
-    #[serde(default)] audio_gain: Option<f64>,
-    #[serde(default)] audio_fade_in: Option<f64>,
-    #[serde(default)] audio_fade_out: Option<f64>,
-    #[serde(default)] audio_muted: Option<bool>,
-    #[serde(default)] playback_speed: Option<f64>,
-    #[serde(default)] color_brightness: Option<f64>,
-    #[serde(default)] color_contrast: Option<f64>,
-    #[serde(default)] color_saturation: Option<f64>,
-    #[serde(default)] color_warmth: Option<f64>,
-    #[serde(default)] overlay_x: Option<f64>,
-    #[serde(default)] overlay_y: Option<f64>,
-    #[serde(default)] overlay_scale: Option<f64>,
-    #[serde(default)] overlay_opacity: Option<f64>,
-    #[serde(default)] overlay_rotation: Option<f64>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExportTimelineRequest {
-    ffmpeg_path: String,
-    output_path: String,
-    media: Vec<ExportMediaInput>,
-    clips: Vec<ExportClipInput>,
-    #[serde(default = "default_export_width")] width: u32,
-    #[serde(default = "default_export_height")] height: u32,
-    #[serde(default = "default_export_fps")] fps: u32,
-    #[serde(default = "default_export_crf")] crf: u32,
-    #[serde(default)] subtitles: Vec<ProjectSubtitle>,
-}
-
-fn default_export_width() -> u32 { 1920 }
-fn default_export_height() -> u32 { 1080 }
-fn default_export_fps() -> u32 { 60 }
-fn default_export_crf() -> u32 { 20 }
-
-fn build_export_subtitle_srt(
-    subtitles: &[ProjectSubtitle],
-    clips: &[&ExportClipInput],
-    render_durations: &[f64],
-) -> String {
-    let mut cues: Vec<(f64, f64, String)> = Vec::new();
-    let mut timeline_cursor = 0.0_f64;
-
-    for (index, clip) in clips.iter().enumerate() {
-        let source_start = clip.start.max(0.0);
-        let source_end = clip.end.min(clip.duration).max(source_start);
-        let speed = if clip.media_type == "image" { 1.0 } else { clip.playback_speed.unwrap_or(1.0).clamp(0.25, 2.0) };
-
-        for cue in subtitles.iter().filter(|cue| cue.media_id == clip.media_id) {
-            if !cue.start.is_finite() || !cue.end.is_finite() || cue.end <= cue.start {
-                continue;
-            }
-            let overlap_start = cue.start.max(source_start);
-            let overlap_end = cue.end.min(source_end);
-            let text = cue.text.replace("\r\n", "\n").replace('\r', "\n").replace('\0', "");
-            if overlap_end <= overlap_start || text.trim().is_empty() {
-                continue;
-            }
-            let output_start = timeline_cursor + (overlap_start - source_start) / speed;
-            let output_end = timeline_cursor + (overlap_end - source_start) / speed;
-            cues.push((output_start, output_end, text));
-        }
-
-        timeline_cursor += render_durations.get(index).copied().unwrap_or(0.0).max(0.0);
-    }
-
-    cues.sort_by(|left, right| left.0.total_cmp(&right.0));
-    let mut srt = String::new();
-    for (index, (start, end, text)) in cues.into_iter().enumerate() {
-        if end <= start {
-            continue;
-        }
-        srt.push_str(&format!(
-            "{}\n{} --> {}\n{}\n\n",
-            index + 1,
-            srt_timestamp(start),
-            srt_timestamp(end),
-            text
-        ));
-    }
-    srt
-}
-
-
-fn warmth_color_matrix(value: f64) -> [f64; 9] {
-    let warmth = value.clamp(0.0, 100.0) / 100.0 * 0.45;
-    [
-        1.0 - warmth + warmth * 0.393, warmth * 0.769, warmth * 0.189,
-        warmth * 0.349, 1.0 - warmth + warmth * 0.686, warmth * 0.168,
-        warmth * 0.272, warmth * 0.534, 1.0 - warmth + warmth * 0.131,
-    ]
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ExtractAudioRequest {
     ffmpeg_path: String,
     input_path: String,
@@ -1562,26 +1513,31 @@ fn extract_audio_blocking(request: ExtractAudioRequest) -> Result<String, String
     if let (Ok(source), Ok(destination)) = (input.canonicalize(), output.canonicalize()) {
         if source == destination { return Err("O arquivo de destino não pode substituir o arquivo original.".into()); }
     }
-    if output.exists() {
-        return Err("O arquivo de destino já existe. Escolha outro nome para evitar sobrescrever um áudio existente.".into());
-    }
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("Não foi possível criar a pasta de destino: {error}"))?;
     }
-    let mut command = Command::new(&ffmpeg);
-    command.args(["-hide_banner", "-nostdin", "-n", "-i"])
+    let mut command = quiet_command(&ffmpeg);
+    // An existing file was confirmed in the save dialog. It is replaced only when the new one is ready.
+    let partial = output.with_file_name(format!(".edit-master-{}.{format}", Uuid::new_v4()));
+    command.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"])
         .arg(&input)
         .args(["-map", "0:a:0", "-vn"])
         .args(codec_args)
-        .arg(&output);
+        .arg(&partial);
     let result = command.output().map_err(|error| format!("Não foi possível iniciar o FFmpeg: {error}"))?;
     if !result.status.success() {
+        let _ = fs::remove_file(&partial);
         let details = String::from_utf8_lossy(&result.stderr);
         return Err(format!("O FFmpeg não conseguiu extrair uma faixa de áudio: {}", details.chars().rev().take(900).collect::<String>().chars().rev().collect::<String>()));
     }
-    if !output.is_file() || output.metadata().map(|meta| meta.len() == 0).unwrap_or(true) {
+    if partial.metadata().map(|meta| meta.len() == 0).unwrap_or(true) {
+        let _ = fs::remove_file(&partial);
         return Err("O FFmpeg terminou sem produzir um arquivo de áudio válido.".into());
     }
+    fs::rename(&partial, &output).map_err(|error| {
+        let _ = fs::remove_file(&partial);
+        format!("Não foi possível salvar o áudio. Se o arquivo estiver aberto em outro programa, feche e tente de novo: {error}")
+    })?;
     Ok(output.to_string_lossy().into_owned())
 }
 
@@ -1591,15 +1547,6 @@ async fn extract_audio_file(request: ExtractAudioRequest) -> Result<serde_json::
         let output_path = extract_audio_blocking(request)?;
         Ok(serde_json::json!({ "outputPath": output_path }))
     }).await.map_err(|error| format!("A extração de áudio foi interrompida: {error}"))?
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ExportResult {
-    output_path: String,
-    duration_seconds: f64,
-    video_segments: usize,
-    audio_segments: usize,
 }
 
 fn validate_stock_provider(provider: &str) -> Result<(), String> {
@@ -2130,7 +2077,7 @@ fn ffprobe_has_audio(ffmpeg_path: &Path, media_path: &Path) -> Result<bool, Stri
     let probe_name = if cfg!(target_os = "windows") { "ffprobe.exe" } else { "ffprobe" };
     let probe_candidate = ffmpeg_path.parent().map(|parent| parent.join(probe_name)).filter(|candidate| candidate.is_file());
     let probe = probe_candidate.unwrap_or_else(|| PathBuf::from(if cfg!(target_os = "windows") { "ffprobe.exe" } else { "ffprobe" }));
-    let output = Command::new(probe)
+    let output = quiet_command(probe)
         .args(["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0"])
         .arg(media_path)
         .output()
@@ -2148,7 +2095,7 @@ fn ffprobe_media_duration(ffmpeg_path: &Path, media_path: &Path) -> Result<f64, 
         .map(|parent| parent.join(probe_name))
         .filter(|candidate| candidate.is_file())
         .unwrap_or_else(|| PathBuf::from(probe_name));
-    let output = Command::new(&probe)
+    let output = quiet_command(&probe)
         .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"])
         .arg(media_path)
         .output()
@@ -2165,229 +2112,18 @@ fn ffprobe_media_duration(ffmpeg_path: &Path, media_path: &Path) -> Result<f64, 
     Ok(duration)
 }
 
-fn atempo_chain(speed: f64) -> String {
-    let mut remaining = speed.clamp(0.25, 2.0);
-    let mut filters = Vec::new();
-    while remaining < 0.5 - f64::EPSILON {
-        filters.push("atempo=0.5".to_string());
-        remaining /= 0.5;
-    }
-    while remaining > 2.0 + f64::EPSILON {
-        filters.push("atempo=2.0".to_string());
-        remaining /= 2.0;
-    }
-    filters.push(format!("atempo={remaining:.4}"));
-    filters.join(",")
-}
-
-fn export_timeline_blocking(request: ExportTimelineRequest) -> Result<ExportResult, String> {
-    let ffmpeg = PathBuf::from(&request.ffmpeg_path);
-    if !ffmpeg.is_file() { return Err("Selecione um ffmpeg.exe válido nas configurações de exportação.".into()); }
-    let ffmpeg = if ffmpeg.is_absolute() {
-        ffmpeg
-    } else {
-        std::env::current_dir()
-            .map_err(|error| format!("Não foi possível identificar a pasta atual: {error}"))?
-            .join(ffmpeg)
-    };
-    let width = request.width.clamp(640, 3840) / 2 * 2;
-    let height = request.height.clamp(360, 2160) / 2 * 2;
-    let fps = request.fps.clamp(24, 60);
-    let crf = request.crf.clamp(16, 30);
-    let requested_output = PathBuf::from(&request.output_path);
-    if requested_output.extension().and_then(|v| v.to_str()).map(|v| !v.eq_ignore_ascii_case("mp4")).unwrap_or(true) { return Err("O arquivo de saída deve terminar em .mp4.".into()); }
-    let output = if requested_output.is_absolute() {
-        requested_output
-    } else {
-        std::env::current_dir()
-            .map_err(|error| format!("Não foi possível identificar a pasta atual: {error}"))?
-            .join(requested_output)
-    };
-    if let Some(parent) = output.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
-    let media_map = request.media.iter().map(|media| (media.id.as_str(), PathBuf::from(&media.source_path))).collect::<HashMap<_, _>>();
-    let main_clips = request.clips.iter().filter(|clip| clip.media_type == "video" || clip.media_type == "image").collect::<Vec<_>>();
-    let audio_clips = request.clips.iter().filter(|clip| clip.media_type == "audio").collect::<Vec<_>>();
-    if main_clips.is_empty() { return Err("Adicione pelo menos um vídeo ou imagem à timeline antes de exportar.".into()); }
-    let mut source_durations = Vec::new();
-    let mut render_durations = Vec::new();
-    let mut main_paths = Vec::new();
-    let mut source_audio = Vec::new();
-    for clip in &main_clips {
-        let path = media_map.get(clip.media_id.as_str()).ok_or_else(|| format!("A mídia '{}' não está no projeto.", clip.media_id))?.canonicalize().map_err(|error| format!("Mídia '{}' indisponível: {error}", clip.media_id))?;
-        if !path.is_file() { return Err(format!("Mídia '{}' não é um arquivo válido.", path.display())); }
-        let duration = (clip.end - clip.start).max(0.0).min(clip.duration.max(0.0));
-        if !duration.is_finite() || duration <= 0.05 { return Err(format!("O segmento '{}' tem duração inválida.", path.display())); }
-        let has_audio = if clip.media_type == "video" && !clip.audio_muted.unwrap_or(false) { ffprobe_has_audio(&ffmpeg, &path)? } else { false };
-        let speed = if clip.media_type == "image" { 1.0 } else { clip.playback_speed.unwrap_or(1.0).clamp(0.25, 2.0) };
-        source_durations.push(duration);
-        render_durations.push(duration / speed);
-        main_paths.push(path);
-        source_audio.push(has_audio);
-    }
-    let mut audio_paths = Vec::new();
-    let mut audio_source_durations = Vec::new();
-    let mut audio_durations = Vec::new();
-    let mut rendered_audio_clips = Vec::new();
-    for clip in &audio_clips {
-        if clip.audio_muted.unwrap_or(false) { continue; }
-        let path = media_map.get(clip.media_id.as_str()).ok_or_else(|| format!("A mídia de áudio '{}' não está no projeto.", clip.media_id))?.canonicalize().map_err(|error| format!("Áudio indisponível: {error}"))?;
-        let source_duration = (clip.end - clip.start).max(0.0).min(clip.duration.max(0.0));
-        if !path.is_file() || source_duration <= 0.05 { continue; }
-        let speed = clip.playback_speed.unwrap_or(1.0).clamp(0.25, 2.0);
-        audio_paths.push(path);
-        audio_source_durations.push(source_duration);
-        audio_durations.push(source_duration / speed);
-        rendered_audio_clips.push(*clip);
-    }
-
-    let mut command = Command::new(&ffmpeg);
-    // Run from the temp folder so the generated SRT can be referenced by its
-    // safe ASCII filename, independent of apostrophes or accents in the user path.
-    command.current_dir(std::env::temp_dir());
-    command.args(["-y", "-hide_banner", "-loglevel", "error"]);
-    for (index, clip) in main_clips.iter().enumerate() {
-        if clip.media_type == "image" {
-            command.args(["-loop", "1", "-framerate", &fps.to_string(), "-t", &format!("{:.4}", render_durations[index]), "-i"]);
-            command.arg(&main_paths[index]);
-        } else {
-            command.args(["-ss", &format!("{:.4}", clip.start.max(0.0)), "-t", &format!("{:.4}", source_durations[index]), "-i"]);
-            command.arg(&main_paths[index]);
-        }
-    }
-    let mut audio_input_indices = Vec::new();
-    let main_count = main_clips.len();
-    let mut next_input = main_count;
-    for (index, clip) in main_clips.iter().enumerate() {
-        if source_audio[index] { audio_input_indices.push(index); }
-        else {
-            command.args(["-f", "lavfi", "-t", &format!("{:.4}", render_durations[index]), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]);
-            audio_input_indices.push(next_input); next_input += 1;
-        }
-        let _ = clip;
-    }
-    let mut audio_track_indices = Vec::new();
-    for (audio_index, path) in audio_paths.iter().enumerate() {
-        let clip = rendered_audio_clips[audio_index];
-        command.args(["-ss", &format!("{:.4}", clip.start.max(0.0)), "-t", &format!("{:.4}", audio_source_durations[audio_index]), "-i"]);
-        command.arg(path);
-        audio_track_indices.push(next_input);
-        next_input += 1;
-    }
-
-    let mut filters = Vec::new();
-    let mut video_labels = Vec::new();
-    let mut base_audio_labels = Vec::new();
-    for (index, clip) in main_clips.iter().enumerate() {
-        let speed = if clip.media_type == "image" { 1.0 } else { clip.playback_speed.unwrap_or(1.0).clamp(0.25, 2.0) };
-        let brightness = ((clip.color_brightness.unwrap_or(100.0).clamp(50.0, 150.0) - 100.0) / 100.0).clamp(-0.5, 0.5);
-        let contrast = (clip.color_contrast.unwrap_or(100.0).clamp(50.0, 150.0) / 100.0).clamp(0.5, 1.5);
-        let saturation = (clip.color_saturation.unwrap_or(100.0).clamp(0.0, 200.0) / 100.0).clamp(0.0, 2.0);
-        let [sepia_rr, sepia_rg, sepia_rb, sepia_gr, sepia_gg, sepia_gb, sepia_br, sepia_bg, sepia_bb] =
-            warmth_color_matrix(clip.color_warmth.unwrap_or(0.0));
-        let overlay_x = clip.overlay_x.unwrap_or(50.0).clamp(0.0, 100.0);
-        let overlay_y = clip.overlay_y.unwrap_or(50.0).clamp(0.0, 100.0);
-        let overlay_scale = (clip.overlay_scale.unwrap_or(100.0).clamp(10.0, 300.0) / 100.0).clamp(0.1, 3.0);
-        let overlay_opacity = (clip.overlay_opacity.unwrap_or(100.0).clamp(0.0, 100.0) / 100.0).clamp(0.0, 1.0);
-        let overlay_rotation = clip.overlay_rotation.unwrap_or(0.0).clamp(-3600.0, 3600.0);
-        let offset_x = (overlay_x - 50.0) * 1.2;
-        let offset_y = (overlay_y - 50.0) * 1.2;
-        filters.push(format!(
-            "[{index}:v:0]setpts=PTS/{speed:.4},fps={fps},scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,eq=brightness={brightness:.4}:contrast={contrast:.4}:saturation={saturation:.4},colorchannelmixer=rr={sepia_rr:.5}:rg={sepia_rg:.5}:rb={sepia_rb:.5}:gr={sepia_gr:.5}:gg={sepia_gg:.5}:gb={sepia_gb:.5}:br={sepia_br:.5}:bg={sepia_bg:.5}:bb={sepia_bb:.5},format=rgba,scale=iw*{overlay_scale:.4}:ih*{overlay_scale:.4},rotate={:.6}:c=black@0:ow=rotw(iw):oh=roth(ih),colorchannelmixer=aa={overlay_opacity:.4}[fg{index}]",
-            overlay_rotation.to_radians()
-        ));
-        filters.push(format!("color=c=black:s={width}x{height}:r={fps}:d={:.4},format=rgba[bg{index}]", render_durations[index]));
-        filters.push(format!(
-            "[bg{index}][fg{index}]overlay=x=(W-w)/2+W*{offset_x:.4}/100:y=(H-h)/2+H*{offset_y:.4}/100:shortest=1:format=auto,format=yuv420p[v{index}]"
-        ));
-        video_labels.push(format!("[v{index}]"));
-        let audio_index = audio_input_indices[index];
-        let gain = if clip.audio_muted.unwrap_or(false) { 0.0 } else { clip.audio_gain.unwrap_or(1.0).clamp(0.0, 2.0) };
-        let mut chain = format!("[{audio_index}:a:0]atrim=duration={:.4},asetpts=PTS-STARTPTS,{},aresample=48000,aformat=channel_layouts=stereo,volume={gain:.4}", source_durations[index], atempo_chain(speed));
-        let fade_in = clip.audio_fade_in.unwrap_or(0.0).clamp(0.0, render_durations[index]);
-        let fade_out = clip.audio_fade_out.unwrap_or(0.0).clamp(0.0, render_durations[index]);
-        if fade_in > 0.0 { chain.push_str(&format!(",afade=t=in:st=0:d={fade_in:.4}")); }
-        if fade_out > 0.0 { chain.push_str(&format!(",afade=t=out:st={:.4}:d={fade_out:.4}", (render_durations[index] - fade_out).max(0.0))); }
-        chain.push_str(&format!("[a{index}]"));
-        filters.push(chain);
-        base_audio_labels.push(format!("[a{index}]"));
-    }
-    filters.push(format!("{}concat=n={}:v=1:a=1[vbase][abase]", video_labels.iter().zip(base_audio_labels.iter()).map(|(v,a)| format!("{v}{a}")).collect::<String>(), main_clips.len()));
-    let total_duration: f64 = render_durations.iter().sum();
-    let mut extra_audio_labels = Vec::new();
-    // Audio items are placed sequentially from the beginning of the soundtrack. This first
-    // renderer intentionally does not claim arbitrary drag positioning or layered transitions.
-    let mut audio_cursor: f64 = 0.0;
-    for (index, clip) in rendered_audio_clips.iter().enumerate() {
-        if index >= audio_track_indices.len() { break; }
-        let audio_index = audio_track_indices[index];
-        let duration = audio_durations[index];
-        let speed = clip.playback_speed.unwrap_or(1.0).clamp(0.25, 2.0);
-        let source_duration = (clip.end - clip.start).max(0.0).min(clip.duration.max(0.0));
-        let gain = clip.audio_gain.unwrap_or(1.0).clamp(0.0, 2.0);
-        let delay_ms = (audio_cursor * 1000.0).round() as u64;
-        let mut chain = format!("[{audio_index}:a:0]atrim=duration={source_duration:.4},asetpts=PTS-STARTPTS,{},aresample=48000,aformat=channel_layouts=stereo,volume={gain:.4}", atempo_chain(speed));
-        if clip.audio_fade_in.unwrap_or(0.0) > 0.0 { chain.push_str(&format!(",afade=t=in:st=0:d={:.4}", clip.audio_fade_in.unwrap().clamp(0.0, duration))); }
-        if clip.audio_fade_out.unwrap_or(0.0) > 0.0 { let fade = clip.audio_fade_out.unwrap().clamp(0.0, duration); chain.push_str(&format!(",afade=t=out:st={:.4}:d={fade:.4}", (duration-fade).max(0.0))); }
-        chain.push_str(&format!(",adelay={delay_ms}|{delay_ms}[extra{index}]"));
-        filters.push(chain);
-        extra_audio_labels.push(format!("[extra{index}]"));
-        audio_cursor += duration;
-    }
-    if extra_audio_labels.is_empty() {
-        filters.push("[abase]anull[aout]".into());
-    } else {
-        let labels = format!("[abase]{}", extra_audio_labels.join(""));
-        filters.push(format!("{labels}amix=inputs={}:duration=first:dropout_transition=0[aout]", extra_audio_labels.len()+1));
-    }
-    let subtitle_content = build_export_subtitle_srt(&request.subtitles, &main_clips, &render_durations);
-    let subtitle_path = if subtitle_content.is_empty() {
-        None
-    } else {
-        let path = std::env::temp_dir().join(format!("edit-master-subtitles-{}.srt", Uuid::new_v4()));
-        if let Err(error) = fs::write(&path, subtitle_content.as_bytes()) {
-            let _ = fs::remove_file(&path);
-            return Err(format!("Não foi possível preparar as legendas para exportação: {error}"));
-        }
-        let filename = path.file_name()
-            .and_then(|name| name.to_str())
-            .ok_or("Não foi possível preparar o nome temporário das legendas.")?;
-        filters.push(format!(
-            "[vbase]subtitles=filename='{}':force_style='FontName=Arial,FontSize=24,Outline=2,Shadow=1,Alignment=2,MarginV=32'[vout]",
-            filename
-        ));
-        Some(path)
-    };
-    if subtitle_path.is_none() {
-        filters.push("[vbase]null[vout]".into());
-    }
-    let filter_graph = filters.join(";");
-    command.args(["-filter_complex", &filter_graph, "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "fast", "-crf", &crf.to_string(), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]);
-    command.arg(&output);
-    let command_result = command.output();
-    if let Some(path) = subtitle_path.as_ref() {
-        let _ = fs::remove_file(path);
-    }
-    let result = command_result.map_err(|error| format!("Não foi possível iniciar FFmpeg: {error}"))?;
-    if !result.status.success() {
-        let details = String::from_utf8_lossy(&result.stderr);
-        return Err(format!("A exportação MP4 falhou: {}", details.chars().take(1200).collect::<String>()));
-    }
-    let output_metadata = fs::metadata(&output)
-        .map_err(|error| format!("O FFmpeg terminou, mas o arquivo MP4 não foi encontrado: {error}"))?;
-    if output_metadata.len() < 1024 {
-        return Err("O arquivo MP4 gerado está vazio ou incompleto.".into());
-    }
-    let verified_duration = ffprobe_media_duration(&ffmpeg, &output)?;
-    let duration_tolerance = (total_duration * 0.02).max(0.5);
-    if (verified_duration - total_duration).abs() > duration_tolerance {
-        return Err(format!("O MP4 foi gerado, mas a duração ({verified_duration:.2}s) diverge da timeline ({total_duration:.2}s). Verifique os clipes antes de considerar a exportação concluída."));
-    }
-    Ok(ExportResult { output_path: output.to_string_lossy().into_owned(), duration_seconds: verified_duration, video_segments: main_clips.len(), audio_segments: audio_paths.len() })
+/// Real duration of a media file, for formats the preview player cannot open.
+#[tauri::command(async)]
+fn probe_media_duration(app: tauri::AppHandle, ffmpeg_path: Option<String>, media_path: String) -> Result<f64, String> {
+    let ffmpeg = ffmpeg_path.map(PathBuf::from).filter(|path| path.is_file())
+        .or_else(|| find_media_tool(&media_tool_roots(app.path().resource_dir().ok()), "ffmpeg/ffmpeg.exe"))
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+    ffprobe_media_duration(&ffmpeg, Path::new(&media_path))
 }
 
 #[tauri::command]
 async fn export_timeline_mp4(request: ExportTimelineRequest) -> Result<ExportResult, String> {
-    tauri::async_runtime::spawn_blocking(move || export_timeline_blocking(request))
+    tauri::async_runtime::spawn_blocking(move || export_timeline(request))
         .await.map_err(|error| format!("A exportação foi interrompida: {error}"))?
 }
 
@@ -2444,35 +2180,16 @@ fn get_diagnostic_log_path(app: tauri::AppHandle) -> Result<String, String> {
 #[tauri::command]
 fn get_app_version(app: tauri::AppHandle) -> String { app.package_info().version.to_string() }
 
-#[tauri::command]
-fn get_bundled_media_tools(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    let resource_dir = app.path().resource_dir()
-        .map_err(|error| format!("Não foi possível localizar os recursos instalados: {error}"))?;
-
-    // The branded installer can keep large media tools on another drive.
-    // Its small ProgramData pointer lets the app discover them without
-    // requiring symlinks or changing the user's manual path preferences.
-    let program_data = std::env::var_os("PROGRAMDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-    let config_path = program_data.join("Edit Master").join("MediaTools.ini");
-    let external_root = fs::read_to_string(&config_path).ok().and_then(|contents| {
-        contents.lines()
-            .find_map(|line| line.trim().strip_prefix("Path="))
-            .map(PathBuf::from)
-            .filter(|path| path.is_dir())
-    });
-    let media_root = external_root.unwrap_or_else(|| resource_dir.join("resources"));
-    let ffmpeg = media_root.join("ffmpeg").join("ffmpeg.exe");
-    let ffprobe = media_root.join("ffmpeg").join("ffprobe.exe");
-    let whisper = media_root.join("whisper").join("whisper-cli.exe");
-    let whisper_model = media_root.join("whisper").join("ggml-tiny.bin");
-    Ok(json!({
-        "ffmpegPath": if ffmpeg.is_file() { Some(ffmpeg.to_string_lossy().to_string()) } else { None },
-        "ffprobePath": if ffprobe.is_file() { Some(ffprobe.to_string_lossy().to_string()) } else { None },
-        "whisperExecutable": if whisper.is_file() { Some(whisper.to_string_lossy().to_string()) } else { None },
-        "whisperModelPath": if whisper_model.is_file() { Some(whisper_model.to_string_lossy().to_string()) } else { None }
-    }))
+#[tauri::command(async)]
+fn get_bundled_media_tools(app: tauri::AppHandle) -> serde_json::Value {
+    let roots = media_tool_roots(app.path().resource_dir().ok());
+    let tool = |relative: &str| find_media_tool(&roots, relative).map(|path| path.to_string_lossy().into_owned());
+    json!({
+        "ffmpegPath": tool("ffmpeg/ffmpeg.exe"),
+        "ffprobePath": tool("ffmpeg/ffprobe.exe"),
+        "whisperExecutable": tool("whisper/whisper-cli.exe"),
+        "whisperModelPath": tool("whisper/ggml-tiny.bin"),
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -2489,21 +2206,17 @@ pub fn run() {
 
             if let Err(error) = append_diagnostic_log(
                 app_handle,
-                &format!("\\n=== INICIALIZAÇÃO DO EDIT MASTER ===\\nVersão: {version}\\nSistema: {os}\\nExecutável: {executable}\\nEtapa: processo Rust iniciado; preparando janela e recursos.")
+                &format!("\n=== INICIALIZAÇÃO DO EDIT MASTER ===\nVersão: {version}\nSistema: {os}\nExecutável: {executable}\nEtapa: processo Rust iniciado; preparando janela e recursos.")
             ) {
                 eprintln!("[Edit Master] Não foi possível iniciar o arquivo de diagnóstico: {error}");
             }
 
-            let resource_dir = app.path().resource_dir().ok();
-            let resource_status = if let Some(directory) = resource_dir {
-                let ffmpeg = directory.join("resources").join("ffmpeg").join("ffmpeg.exe").is_file();
-                let ffprobe = directory.join("resources").join("ffmpeg").join("ffprobe.exe").is_file();
-                let whisper = directory.join("resources").join("whisper").join("whisper-cli.exe").is_file();
-                let model = directory.join("resources").join("whisper").join("ggml-tiny.bin").is_file();
-                format!("Recursos: FFmpeg={ffmpeg}, FFprobe={ffprobe}, WhisperCLI={whisper}, ModeloWhisper={model}.")
-            } else {
-                "Recursos: diretório de recursos do aplicativo não localizado.".to_string()
-            };
+            let roots = media_tool_roots(app.path().resource_dir().ok());
+            let present = |relative: &str| find_media_tool(&roots, relative).is_some();
+            let resource_status = format!(
+                "Recursos: FFmpeg={}, FFprobe={}, WhisperCLI={}, ModeloWhisper={}.",
+                present("ffmpeg/ffmpeg.exe"), present("ffmpeg/ffprobe.exe"), present("whisper/whisper-cli.exe"), present("whisper/ggml-tiny.bin")
+            );
             let _ = append_diagnostic_log(app_handle, &resource_status);
 
             if let Some(window) = app.get_webview_window("main") {
@@ -2559,6 +2272,7 @@ pub fn run() {
             upload_video_to_youtube,
             extract_audio_file,
             export_timeline_mp4,
+            probe_media_duration,
             get_app_version,
             get_bundled_media_tools,
             write_runtime_diagnostic,
@@ -2568,25 +2282,6 @@ pub fn run() {
         .expect("erro ao iniciar o Edit Master");
 }
 
-
-#[cfg(test)]
-mod export_timing_tests {
-    use super::atempo_chain;
-
-    #[test]
-    fn builds_supported_atempo_chains_for_slow_motion() {
-        assert_eq!(atempo_chain(0.25), "atempo=0.5,atempo=0.5000");
-        assert_eq!(atempo_chain(0.5), "atempo=0.5000");
-        assert_eq!(atempo_chain(1.0), "atempo=1.0000");
-        assert_eq!(atempo_chain(2.0), "atempo=2.0000");
-    }
-
-    #[test]
-    fn clamps_speed_to_the_supported_editor_range() {
-        assert_eq!(atempo_chain(0.1), atempo_chain(0.25));
-        assert_eq!(atempo_chain(3.0), atempo_chain(2.0));
-    }
-}
 
 #[cfg(test)]
 mod audio_extraction_tests {
@@ -2666,98 +2361,58 @@ mod ffprobe_audio_detection_tests {
 }
 
 #[cfg(test)]
-mod warmth_color_tests {
-    use super::warmth_color_matrix;
+mod project_file_tests {
+    use super::*;
 
-    #[test]
-    fn zero_warmth_preserves_original_rgb_channels() {
-        assert_eq!(warmth_color_matrix(0.0), [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
-    }
-
-    #[test]
-    fn warmth_is_clamped_to_the_preview_range() {
-        assert_eq!(warmth_color_matrix(-10.0), warmth_color_matrix(0.0));
-        assert_eq!(warmth_color_matrix(150.0), warmth_color_matrix(100.0));
-    }
-
-    #[test]
-    fn positive_warmth_blends_in_the_sepia_matrix() {
-        let matrix = warmth_color_matrix(100.0);
-        assert!(matrix[1] > 0.0);
-        assert!(matrix[3] > 0.0);
-        assert!(matrix[7] > 0.0);
-        assert!(matrix[0] < 1.0);
-    }
-}
-
-#[cfg(test)]
-mod subtitle_export_tests {
-    use super::{build_export_subtitle_srt, srt_timestamp, ExportClipInput, ProjectSubtitle};
-
-    fn clip(media_id: &str, media_type: &str, start: f64, end: f64, duration: f64, speed: f64) -> ExportClipInput {
-        ExportClipInput {
-            media_id: media_id.to_string(),
-            media_type: media_type.to_string(),
-            duration,
-            start,
-            end,
-            audio_gain: None,
-            audio_fade_in: None,
-            audio_fade_out: None,
-            audio_muted: None,
-            playback_speed: Some(speed),
-            color_brightness: None,
-            color_contrast: None,
-            color_saturation: None,
-            color_warmth: None,
-            overlay_x: None,
-            overlay_y: None,
-            overlay_scale: None,
-            overlay_opacity: None,
-            overlay_rotation: None,
+    fn media(id: &str, path: &Path) -> ProjectMediaInput {
+        ProjectMediaInput {
+            id: id.into(), name: path.file_name().unwrap().to_string_lossy().into_owned(), media_type: "video".into(), size: 3, duration: 1.0,
+            source_path: path.to_string_lossy().into_owned(), source_provider: None, source_page_url: None, source_author: None, source_license: None, source_license_url: None,
         }
     }
 
-    fn cue(media_id: &str, start: f64, end: f64, text: &str) -> ProjectSubtitle {
-        ProjectSubtitle {
-            id: "cue-1".to_string(),
-            media_id: media_id.to_string(),
-            start,
-            end,
-            text: text.to_string(),
-            kind: "subtitle".to_string(),
-        }
+    fn project(media: Vec<ProjectMediaInput>) -> ProjectSaveInput {
+        ProjectSaveInput { name: "Viagem".into(), media, clips: Vec::new(), subtitles: Vec::new() }
     }
 
     #[test]
-    fn formats_srt_timestamps_to_milliseconds() {
-        assert_eq!(srt_timestamp(61.234), "00:01:01,234");
+    fn saving_again_keeps_files_in_place_and_a_missing_file_does_not_block_opening() {
+        let folder = real_path(std::env::temp_dir()).unwrap().join(format!("edit-master-projeto-{}", Uuid::new_v4()));
+        fs::create_dir_all(&folder).unwrap();
+        let (first, second) = (folder.join("um.mp4"), folder.join("dois.mp4"));
+        fs::write(&first, b"um!").unwrap();
+        fs::write(&second, b"dois").unwrap();
+        let file = folder.join("Férias.emproj");
+        let saved = save_project_files(&file, project(vec![media("a", &first), media("b", &second)])).unwrap();
+        // The first item is removed from the library and the project is saved again.
+        let kept = PathBuf::from(&saved[1].path);
+        let again = save_project_files(&file, project(vec![media("b", &kept)])).unwrap();
+        assert_eq!(again[0].path, saved[1].path);
+        assert_eq!(fs::read(&kept).unwrap(), b"dois");
+        assert!(first.is_file() && second.is_file(), "os originais nunca são movidos");
+
+        assert!(!load_project_files(&file).unwrap().media[0].missing);
+        fs::remove_file(&kept).unwrap();
+        let loaded = load_project_files(&file).unwrap();
+        assert!(loaded.media[0].missing);
+        assert_eq!(loaded.name, "Viagem");
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
-    fn maps_subtitles_through_trimmed_and_speed_adjusted_clips() {
-        let subtitles = vec![cue("m1", 3.0, 7.0, "Trecho sincronizado")];
-        let clips = vec![clip("m1", "video", 5.0, 15.0, 20.0, 2.0)];
-        let refs = clips.iter().collect::<Vec<_>>();
-        let srt = build_export_subtitle_srt(&subtitles, &refs, &[5.0]);
-        assert!(srt.contains("00:00:00,000 --> 00:00:01,000"));
-        assert!(srt.contains("Trecho sincronizado"));
+    fn reads_subtitles_saved_in_common_windows_encodings() {
+        assert_eq!(decode_subtitle_text("Ação — ok".as_bytes()), "Ação — ok");
+        assert_eq!(decode_subtitle_text(b"A\xe7\xe3o \x97 ok"), "Ação — ok");
+        let utf16 = [0xFF, 0xFE].into_iter().chain("Ação".encode_utf16().flat_map(u16::to_le_bytes)).collect::<Vec<_>>();
+        assert_eq!(decode_subtitle_text(&utf16), "Ação");
     }
 
     #[test]
-    fn ignores_subtitles_outside_the_clip_source_range() {
-        let subtitles = vec![cue("m1", 0.0, 2.0, "Fora do corte")];
-        let clips = vec![clip("m1", "video", 5.0, 10.0, 20.0, 1.0)];
-        let refs = clips.iter().collect::<Vec<_>>();
-        assert!(build_export_subtitle_srt(&subtitles, &refs, &[5.0]).is_empty());
-    }
-
-    #[test]
-    fn image_subtitle_timing_does_not_apply_video_playback_speed() {
-        let subtitles = vec![cue("image-1", 0.0, 4.0, "Título")];
-        let clips = vec![clip("image-1", "image", 0.0, 4.0, 4.0, 2.0)];
-        let refs = clips.iter().collect::<Vec<_>>();
-        let srt = build_export_subtitle_srt(&subtitles, &refs, &[4.0]);
-        assert!(srt.contains("00:00:00,000 --> 00:00:04,000"));
+    fn a_cut_review_never_replaces_the_captions() {
+        let original = "1\n00:00:00,000 --> 00:00:01,000\num\n\n2\n00:00:01,000 --> 00:00:02,000\ndois\n";
+        let answer = |text: &str, reason: &str| json!({ "stop_reason": reason, "content": [{ "type": "text", "text": text }] });
+        assert!(reviewed_subtitles(original, &answer(original, "max_tokens")).is_err());
+        assert!(reviewed_subtitles(original, &answer(&original[..34], "end_turn")).is_err());
+        assert_eq!(reviewed_subtitles(original, &answer(&format!("```srt\n{original}```"), "end_turn")).unwrap(), original.trim());
     }
 }

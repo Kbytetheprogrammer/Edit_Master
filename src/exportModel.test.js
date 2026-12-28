@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createExportRequest } from './exportModel.js';
+import { splitTimelineClip } from './timeline.js';
 
 const media = [
   { id: 'v1', name: 'clip.mp4', type: 'video', sourcePath: 'C:/media/clip.mp4' },
@@ -143,9 +144,42 @@ test('includes static position, scale, opacity and rotation transforms in the na
   assert.equal(result.request.clips[0].overlayRotation, 18);
 });
 
-test('continues to reject animated keyframes until interpolation is rendered', () => {
-  const animated = [{ ...clips[0], keyframes: [{ time: 0, x: 50 }, { time: 2, x: 80 }] }];
-  const result = createExportRequest(media, animated, 'ffmpeg.exe', 'video.mp4');
+test('sends animated keyframes to the renderer', () => {
+  const keyframes = [{ time: 0, x: 50 }, { time: 2, x: 80 }];
+  const result = createExportRequest(media, [{ ...clips[0], keyframes }], 'ffmpeg.exe', 'video.mp4');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.request.clips[0].keyframes, keyframes);
+});
+
+test('exports both halves of a clip that was split', () => {
+  let id = 0;
+  const { left, right } = splitTimelineClip({ ...clips[0], end: 12 }, 7, () => `s${++id}`);
+  const result = createExportRequest([{ ...media[0], duration: 12 }], [left, right], 'ffmpeg.exe', 'video.mp4');
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.request.clips.map(clip => [clip.start, clip.end]), [[0, 7], [7, 12]]);
+});
+
+test('rejects a segment that ends after the real media duration', () => {
+  const result = createExportRequest([{ ...media[0], duration: 12 }], [{ ...clips[0], start: 8, end: 14, duration: 6 }], 'ffmpeg.exe', 'video.mp4');
   assert.equal(result.ok, false);
-  assert.match(result.reason, /keyframes animados/i);
+  assert.match(result.reason, /duração inválida/i);
+});
+
+test('does not export five seconds of a video whose duration is still unknown', () => {
+  const result = createExportRequest(media, [{ ...clips[0], duration: 5, end: 5, durationPending: true }], 'ffmpeg.exe', 'video.mp4');
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /ainda não foi identificada/i);
+});
+
+test('leaves out captions that fall outside the exported segments', () => {
+  const cue = { id: 's1', mediaId: 'v1', start: 11, end: 12, text: 'fora do corte', kind: 'subtitle' };
+  const result = createExportRequest(media, clips, 'ffmpeg.exe', 'video.mp4', {}, [cue]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.request.subtitles, []);
+});
+
+test('refuses to export media that is offline', () => {
+  const result = createExportRequest([{ ...media[0], missing: true }], clips, 'ffmpeg.exe', 'video.mp4');
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /não foi encontrado/i);
 });

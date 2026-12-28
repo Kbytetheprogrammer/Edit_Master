@@ -74,7 +74,7 @@ export function evaluateKeyframes(keyframes, time, base = DEFAULT_TRANSFORM) {
 }
 
 function parseSrtTimestamp(value) {
-  const match = String(value).trim().match(/^(\d{2,}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
+  const match = String(value).trim().match(/^(\d{1,}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -94,7 +94,7 @@ export function parseSrt(content, mediaId, createId = (() => `subtitle-${Math.ra
     const lines = block.split('\n').map((line) => line.trimEnd());
     const timingIndex = lines.findIndex((line) => line.includes('-->'));
     if (timingIndex < 0) continue;
-    const timing = lines[timingIndex].match(/(\d{2,}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{2,}:\d{2}:\d{2}[,.]\d{1,3})/);
+    const timing = lines[timingIndex].match(/(\d+:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d+:\d{2}:\d{2}[,.]\d{1,3})/);
     if (!timing) continue;
     const start = parseSrtTimestamp(timing[1]);
     const end = parseSrtTimestamp(timing[2]);
