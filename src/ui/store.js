@@ -1,6 +1,6 @@
 // State of the open project and everything that can be done to it.
 import { useRef, useSyncExternalStore } from 'react';
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { lab, openDialog, saveDialog } from '../lab.js';
 import { command, desktop, engine, errorText, isCancelled, longJob } from '../api.js';
 import { safeStorageGet, safeStorageSet } from '../storage.js';
 import * as P from '../core/project.js';
@@ -13,7 +13,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {},
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -455,7 +455,7 @@ export async function leave() {
     if (!answer || (answer === 'save' && !(await saveProject()))) return false;
   }
   player?.pause();
-  discardRecovery();
+  if (!lab.on) discardRecovery();
   return true;
 }
 export const goHome = async () => { if (await leave()) setState({ ...fresh(), screen: 'home' }); };

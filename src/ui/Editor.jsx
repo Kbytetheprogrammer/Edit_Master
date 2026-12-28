@@ -1,7 +1,7 @@
 // The editor window. The two modes share the same project, monitor and timeline: only the
 // panels around them change, so switching keeps the selection, the cursor and the undo list.
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Film, LoaderCircle, Music, Redo2, Scissors, Settings, SlidersHorizontal, Sparkles, Trash2, Type, Undo2, Upload, X } from 'lucide-react';
+import { ArrowLeft, Film, LoaderCircle, Music, Scissors, Settings, SlidersHorizontal, Sparkles, Trash2, Type, Upload, X } from 'lucide-react';
 import * as P from '../core/project.js';
 import * as S from './store.js';
 import * as Tools from './tools.js';
@@ -30,11 +30,11 @@ function Clock() {
 }
 
 function TopBar({ simple }) {
-  const { name, dirty, past, future } = S.useStore(s => ({ name: s.project.name, dirty: s.savedAs !== s.project, past: s.past.length, future: s.future.length }));
+  const { name, dirty } = S.useStore(s => ({ name: s.project.name, dirty: s.savedAs !== s.project}));
   const settings = useSettings();
   return <header className="topbar">
     <Tool icon={ArrowLeft} label={t('Voltar ao início')} onClick={S.goHome}/>
-    {simple ? <><Button onClick={() => run('save')} title={showKeys('save')}>{t('Salvar')}</Button><Tool icon={Undo2} label={t('Desfazer')} keys={showKeys('undo')} disabled={!past} onClick={() => run('undo')}/><Tool icon={Redo2} label={t('Refazer')} keys={showKeys('redo')} disabled={!future} onClick={() => run('redo')}/></>
+    {simple ? <Button onClick={() => run('save')} title={showKeys('save')}>{t('Salvar')}</Button>
       : <nav className="menubar"><Menu name={t('Arquivo')} items={MENUS.file}/><Menu name={t('Editar')} items={MENUS.edit}/><Menu name={t('Ver')} items={() => MENUS.view(settings)}/><Menu name={t('Ferramentas')} items={MENUS.tools}/><button type="button" className="menu-button" onClick={() => run('help')}>{t('Ajuda')}</button></nav>}
     <input className="project-name" value={name} aria-label={t('Nome do projeto')} onChange={event => S.updateProject({ name: event.target.value }, 'nome')} onBlur={event => { if (!event.target.value.trim()) S.updateProject({ name: t('Projeto sem título') }, 'nome'); }}/>
     <i className={cx('dot', dirty && 'on')} title={dirty ? t('Há mudanças não salvas') : t('Tudo salvo')}/>

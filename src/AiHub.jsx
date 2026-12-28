@@ -1,7 +1,7 @@
 import { withLocalization, translateText } from './i18n.js';
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openDialog as open } from './lab.js';
 import { Bot, CheckCircle2, Cpu, FileAudio, FolderOpen, KeyRound, Languages, LoaderCircle, LockKeyhole, Mic2, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
 import { parseSrt } from './editing.js';
 import { safeStorageGet, safeStorageSet } from './storage.js';

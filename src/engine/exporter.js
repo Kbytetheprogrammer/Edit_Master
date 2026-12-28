@@ -1,7 +1,7 @@
 // Export: the same drawing of the monitor, frame by frame, with exact frames from FFmpeg.
 import { errorText, engine } from '../api.js';
-import { audioPlan, itemsOf, leaves, sceneAt } from '../core/scene.js';
-import { clamp, durationOf } from '../core/time.js';
+import { audioPlan, itemsOf, sceneAt } from '../core/scene.js';
+import { clamp } from '../core/time.js';
 import { frameSize, projectEnd } from '../core/project.js';
 import { Renderer } from './renderer.js';
 import { DrawingCache } from './drawing.js';
@@ -182,4 +182,3 @@ export async function exportStill(project, media, path, time, shorter, options) 
   finally { maker.close(); }
 }
 
-export { durationOf, leaves };

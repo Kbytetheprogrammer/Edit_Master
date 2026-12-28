@@ -64,7 +64,7 @@ function settleClip(project, clip, preferred, { avoidMain = true } = {}) {
   const usable = project.tracks.filter(item => item.kind === kind && !item.locked && !(avoidMain && item.main));
   const wanted = usable.find(item => item.id === preferred);
   const from = wanted ? usable.indexOf(wanted) : 0;
-  const target = [...usable.slice(from), ...usable.slice(0, from).reverse()].find(item => isFree(project, item.id, clip));
+  const target = preferred !== 'new' && [...usable.slice(from), ...usable.slice(0, from).reverse()].find(item => isFree(project, item.id, clip));
   const others = project.clips.filter(item => item.id !== clip.id);
   if (target) return { ...project, clips: [...others, { ...clip, track: target.id }] };
   const created = track(kind);
@@ -141,6 +141,7 @@ export function addClips(project, clips, { time = 0, trackId = null } = {}) {
       next = { ...next, clips: [...next.clips, { ...clip, track: main.id }] };
     } else {
       next = settleClip(next, clip, trackId);
+      if (trackId === 'new') trackId = clipById(next, clip.id).track;
     }
     cursor = endOf(clipById(next, clip.id));
   }
@@ -343,8 +344,16 @@ export function breakCompound(project, id) {
     map.set(item.id, created.id);
     if (item.kind === 'visual') { place += 1; tracks.splice(place, 0, created); } else tracks.push(created);
   }
-  const inside = compound.inner.clips.filter(clip => clip.start < compound.out && endOf(clip) > compound.in)
-    .map(clip => ({ ...clip, start: Math.max(0, compound.start + clip.start - compound.in), track: map.get(clip.track) }));
+  // What was trimmed off the compound clip stays off.
+  let inner = { ...compound.inner, magnet: false };
+  inner = { ...inner, clips: inner.clips.filter(clip => clip.start < compound.out - MIN_CLIP && endOf(clip) > compound.in + MIN_CLIP) };
+  for (const clip of inner.clips) {
+    if (clip.start < compound.in) inner = trimClip(inner, clip.id, 'start', compound.in);
+    if (endOf(clip) > compound.out) inner = trimClip(inner, clip.id, 'end', compound.out);
+  }
+  // A copy of the same compound clip may already have been opened: its clips need other names.
+  const taken = new Set(project.clips.map(clip => clip.id));
+  const inside = inner.clips.map(clip => ({ ...clip, id: taken.has(clip.id) ? uid() : clip.id, start: Math.max(0, compound.start + clip.start - compound.in), track: map.get(clip.track) }));
   return tidy(null, { ...project, tracks, clips: [...project.clips.filter(clip => clip.id !== id), ...inside] });
 }
 

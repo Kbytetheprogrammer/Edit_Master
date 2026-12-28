@@ -1728,7 +1728,7 @@ pub fn run() {
             let data = app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Edit Master"));
             let derived = data.join("processados");
             engine::configure(find_media_tool(&roots, if cfg!(windows) { "ffmpeg/ffmpeg.exe" } else { "ffmpeg/ffmpeg" }), derived.clone(), data.join("dados"));
-            app.asset_protocol_scope().allow_directory(&derived, false)?;
+            app.asset_protocol_scope().allow_directory(&derived, true)?;
             let present = |relative: &str| find_media_tool(&roots, relative).is_some();
             let resource_status = format!(
                 "Recursos: FFmpeg={}, FFprobe={}, WhisperCLI={}, ModeloWhisper={}.",

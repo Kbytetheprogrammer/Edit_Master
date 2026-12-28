@@ -60,12 +60,12 @@ export function MediaPanel({ only }) {
   const list = own.filter(item => (!filter || item.type === filter) && item.name.toLowerCase().includes(search.toLowerCase()));
   const missing = own.filter(item => item.missing).length;
   return <div className="panel-body">
-    <Button kind="primary wide" icon={Upload} title={showKeys('import')} onClick={() => run('import')}>{t('Importar mídia')}</Button>
+    <Button kind="primary wide" icon={Upload} title={showKeys('import')} onClick={() => run('import')}>{only === 'audio' ? t('Importar som') : t('Importar mídia')}</Button>
     {missing > 0 && <div className="warning"><FileWarning size="1.2em"/><span>{t('{n} arquivo(s) não foram encontrados.', { n: missing })}</span><Button onClick={S.findMissing}>{t('Procurar em uma pasta')}</Button></div>}
     {own.length > 4 && <label className="search"><Search size="1em"/><input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('Procurar')} aria-label={t('Procurar mídia')}/></label>}
     {own.length > 4 && !only && <Chips label={t('Tipo')} value={filter} onChange={setFilter} options={[['', t('Tudo')], ['video', t('Vídeos')], ['audio', t('Sons')], ['image', t('Imagens')]]}/>}
     {own.length ? <div className="media-grid">{list.map(item => <MediaCard key={item.id} media={item} used={used.has(item.id)}/>)}</div>
-      : <Empty icon={Folder} title={t('A biblioteca está vazia')}>{t('Importe vídeos, sons e imagens ou solte os arquivos nesta janela.')}</Empty>}
+      : only === 'audio' ? <p className="hint">{t('Os sons importados e baixados aparecem aqui.')}</p> : <Empty icon={Folder} title={t('A biblioteca está vazia')}>{t('Importe vídeos, sons e imagens ou solte os arquivos nesta janela.')}</Empty>}
   </div>;
 }
 

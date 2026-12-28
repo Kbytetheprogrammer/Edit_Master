@@ -1,5 +1,5 @@
 // Longer tools: transcription, silences, beats, scenes, tracking, reframing, voice.
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { lab, openDialog, saveDialog } from '../lab.js';
 import { command, engine, errorText, longJob } from '../api.js';
 import { safeStorageGet } from '../storage.js';
 import { parseSrt } from '../editing.js';
@@ -144,6 +144,7 @@ export async function duck(low) {
 
 /** Record the microphone and put the narration at the playhead. */
 export async function startRecording(onLevel) {
+  if (lab.on) throw new Error('CANCELADO');
   const { microphone } = getSettings().video;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: microphone ? { exact: microphone } : undefined, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
   const context = new AudioContext();

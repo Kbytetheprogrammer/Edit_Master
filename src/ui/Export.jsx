@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Film, Image as ImageIcon, Music, Upload } from 'lucide-react';
-import { save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { saveDialog } from '../lab.js';
 import { engine, errorText, isCancelled } from '../api.js';
 import * as P from '../core/project.js';
 import { formatTime } from '../core/time.js';

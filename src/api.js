@@ -1,5 +1,6 @@
 // Bridge between the interface and the desktop side (Rust).
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { heldCommand, heldOperation } from './lab.js';
 
 export const desktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 // Only for development: `npm run dev` together with `cargo run --example bridge`.
@@ -10,12 +11,14 @@ export const isCancelled = error => errorText(error).includes('CANCELADO');
 
 /** One operation of the media engine (see engine.rs). `body` carries a picture. */
 export async function engine(operation, input = {}, body = null) {
+  if (heldOperation(operation)) { if (operation.startsWith('store_')) return null; throw new Error('CANCELADO'); }
   if (development) return (await development).engine(operation, input, body);
   if (!body) return invoke('engine_call', { operation, input });
   return invoke('engine_call', body, { headers: { 'x-operation': operation, 'x-input': encodeURIComponent(JSON.stringify(input)) } });
 }
 
 export async function command(name, args = {}) {
+  if (heldCommand(name)) throw new Error('CANCELADO');
   if (development) return (await development).command(name, args);
   return invoke(name, args);
 }

@@ -1,7 +1,7 @@
 import { withLocalization, translateText } from './i18n.js';
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openDialog as open } from './lab.js';
 import { AudioLines, CheckCircle2, Download, ExternalLink, Film, Image as ImageIcon, KeyRound, LoaderCircle, Music2, Search, ShieldCheck, Trash2, Video } from 'lucide-react';
 
 const PROVIDERS = [

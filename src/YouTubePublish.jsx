@@ -1,7 +1,7 @@
 import { withLocalization, translateText } from './i18n.js';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { openDialog as open } from './lab.js';
 import { CheckCircle2, ExternalLink, KeyRound, LoaderCircle, LockKeyhole, Upload, Youtube } from 'lucide-react';
 
 function YouTubePublish({ initialVideoPath = '', onClose, setNotice, uiLanguage = 'pt-BR' }) {

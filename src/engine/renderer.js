@@ -342,7 +342,9 @@ export class Renderer {
       if (!picture) return;
       entry = this.upload(picture);
       if (picture.natural) natural = picture.natural;
-      else { const fit = Math.min(fw / picture.width, fh / picture.height); natural = [picture.width * fit, picture.height * fit]; }
+      else { const fit = Math.min(fw / picture.width, fh / picture.height); natural = [picture.width * fit, picture.height * fit];
+        // Sizes are rounded: a difference under 1% would show as a dark line at the border.
+        if (Math.abs(natural[0] / fw - 1) < 0.01 && Math.abs(natural[1] / fh - 1) < 0.01) natural = [fw, fh]; }
     }
     const place = { cx: fw / 2 + item.x / 100 * fw, cy: fh / 2 + item.y / 100 * fh, w: natural[0] * item.scale, h: natural[1] * item.scale };
     if (top) this.bounds.set(item.id, { cx: place.cx / fw, cy: place.cy / fh, w: place.w / fw, h: place.h / fh, rotation: item.rotation, crop: item.crop });

@@ -20,7 +20,7 @@ const ExportDialog = lazy(() => import('./ui/Export.jsx'));
 const AiHub = lazy(() => import('./AiHub.jsx'));
 const StockHub = lazy(() => import('./StockHub.jsx'));
 const YouTubePublish = lazy(() => import('./YouTubePublish.jsx'));
-const DiagnosticsPanel = lazy(() => import('./DiagnosticsPanel.jsx'));
+const Diagnostics = lazy(() => import('./diagnostics/Diagnostics.jsx'));
 const HelpCenter = lazy(() => import('./HelpCenter.jsx'));
 
 /** First opening: which mode to use. */
@@ -70,7 +70,6 @@ function Dialogs() {
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
   if (name === 'help') return <Dialog title={t('Ajuda')} size="large" onClose={() => onClose()}><HelpCenter language={language} onClose={() => onClose()}/></Dialog>;
-  if (name === 'diagnostics') return <Dialog title={t('Verificar a instalação')} size="large" onClose={() => onClose()}><DiagnosticsPanel language={language}/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
 }
 
@@ -79,12 +78,23 @@ function Toasts() {
   return <div className="toasts" aria-live="polite">{toasts.map(({ id, text, kind, action }) => { const Icon = { ok: CheckCircle2, error: CircleAlert }[kind] || Info; return <div key={id} className={cx('toast', kind)} role={kind === 'error' ? 'alert' : 'status'}><Icon size="1.3em" aria-hidden/><span>{text}</span>{action && <Button onClick={() => { S.dismiss(id); action.run(); }}>{action.label}</Button>}<button type="button" className="close" aria-label={t('Fechar')} onClick={() => S.dismiss(id)}><X size="1.1em"/></button></div>; })}</div>;
 }
 
-export default function App() {
+/** Everything that is seen. The complete diagnostic opens a second one, out of sight, to use it. */
+export function Shell() {
   const screen = S.useStore(s => s.screen);
   const settings = useSettings();
+  return <>
+    <div className="wallpaper" aria-hidden/>
+    {!settings.editor.mode ? <Welcome/> : screen === 'home' ? <Home/> : <Suspense fallback={<div className="loading">{t('Abrindo o editor…')}</div>}><Editor/></Suspense>}
+    <Suspense fallback={null}><Dialogs/></Suspense>
+    <MenuLayer/><DragGhost/><Toasts/>
+  </>;
+}
+
+export default function App() {
+  const testing = S.useStore(s => s.testing);
   useEffect(() => { startSettings(); S.loadTools(); return S.startKeeping(); }, []);
   useEffect(() => {
-    const keys = event => { if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.openPanel('diagnostics'); return; } onKey(event); };
+    const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.
     const context = event => { if (!event.target.closest('input, textarea')) event.preventDefault(); };
     window.addEventListener('keydown', keys); window.addEventListener('contextmenu', context);
@@ -94,7 +104,7 @@ export default function App() {
     if (!desktop) return undefined;
     const stops = [
       getCurrentWebview().onDragDropEvent(({ payload }) => {
-        const inside = S.getState().screen === 'editor' && !S.getState().dialog;
+        const inside = S.getState().screen === 'editor' && !S.getState().dialog && !S.getState().testing;
         if (payload.type === 'enter' || payload.type === 'over') document.documentElement.classList.toggle('dropping', inside);
         else document.documentElement.classList.remove('dropping');
         if (payload.type === 'drop' && inside) S.importPaths(payload.paths);
@@ -103,10 +113,5 @@ export default function App() {
     ];
     return () => stops.forEach(stop => stop.then(end => end()).catch(() => {}));
   }, []);
-  return <>
-    <div className="wallpaper" aria-hidden/>
-    {!settings.editor.mode ? <Welcome/> : screen === 'home' ? <Home/> : <Suspense fallback={<div className="loading">{t('Abrindo o editor…')}</div>}><Editor/></Suspense>}
-    <Suspense fallback={null}><Dialogs/></Suspense>
-    <MenuLayer/><DragGhost/><Toasts/>
-  </>;
+  return testing ? <Suspense fallback={null}><Diagnostics/><Toasts/></Suspense> : <Shell/>;
 }

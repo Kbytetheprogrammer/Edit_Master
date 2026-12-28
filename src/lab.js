@@ -1,0 +1,16 @@
+// While the complete diagnostic uses the interface by itself, nothing may leave the program:
+// no file windows, no changes to saved work, no installer. Everything goes through this switch.
+import { open, save } from '@tauri-apps/plugin-dialog';
+
+export const lab = { on: false, blocked: [] };
+
+const HARMLESS = new Set(['get_app_version', 'get_bundled_media_tools', 'register_media_paths', 'write_runtime_diagnostic']);
+const PROTECTED = new Set(['derived', 'set_ffmpeg', 'store_write', 'store_delete', 'write_text', 'save_still', 'save_recording', 'words', 'speak', 'bake', 'proxy']);
+
+const note = name => { lab.blocked.push(name); return true; };
+/** Should this call stay inside the diagnostic? */
+export const heldCommand = name => lab.on && !HARMLESS.has(name) && note(name);
+export const heldOperation = name => lab.on && PROTECTED.has(name) && note(name);
+
+export const openDialog = async options => (lab.on && note('janela de abrir') ? null : open(options));
+export const saveDialog = async options => (lab.on && note('janela de salvar') ? null : save(options));

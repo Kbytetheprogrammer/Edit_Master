@@ -15,6 +15,8 @@ import { t } from './text.js';
 const ICONS = { video: Video, image: ImageIcon, audio: AudioLines, text: Type, sticker: SmilePlus, shape: Shapes, adjust: SlidersHorizontal, compound: Boxes };
 const rowHeight = (track, small) => (small ? 0.8 : 1) * (track.main ? 62 : track.kind === 'audio' ? 46 : 38);
 const HEAD = 34;
+/** Empty strip above the tracks: what is dropped there gets a new layer. */
+const SPARE = 20;
 
 /** Pictures and sound of a clip, drawn only for the part that is visible. */
 const ClipArt = memo(function ClipArt({ clip, media, width, height, from, to, pictures, waves }) {
@@ -147,6 +149,7 @@ export function clipMenu(event, clip) {
 
 export default function Timeline({ simple = false }) {
   const { project, selection, zoom, transition, range, media, past, future } = S.useStore(s => ({ project: s.project, selection: s.selection, zoom: s.zoom, transition: s.transition, range: s.range, media: s.media, past: s.past.length, future: s.future.length }));
+  const receiving = S.useStore(s => Boolean(s.drag));
   const settings = useSettings();
   const { snap, followPlayhead } = settings.editor;
   const scroller = useRef(null); const head = useRef(null); const heads = useRef(null);
@@ -160,7 +163,7 @@ export default function Timeline({ simple = false }) {
   const rows = useMemo(() => {
     const visual = project.tracks.filter(track => track.kind === 'visual').reverse();
     const audio = project.tracks.filter(track => track.kind === 'audio');
-    let top = 0;
+    let top = SPARE;
     return [...visual.map((track, index) => ({ track, number: visual.length - index - 1 })), ...audio.map((track, index) => ({ track, number: index + 1 }))].map(row => { const height = rowHeight(row.track, simple); const result = { ...row, top, height }; top += height; return result; });
   }, [project.tracks, simple]);
   const tall = rows.length ? rows.at(-1).top + rows.at(-1).height : 0;
@@ -244,11 +247,11 @@ export default function Timeline({ simple = false }) {
       let target = clip.track;
       if (ids.length === 1 || moving.every(item => item.track === clip.track)) {
         if (over && over.track.kind === same[0].track.kind) target = over.track.id;
-        else if (same[0].track.kind === 'visual' ? point.y < 0 : point.y >= tall) target = 'new';
+        else if (same[0].track.kind === 'visual' ? point.y < SPARE : point.y >= tall) target = 'new';
       }
       const own = rows.find(row => row.track.id === clip.track);
       const row = rows.find(item => item.track.id === target);
-      const y = target === 'new' ? (same[0].track.kind === 'visual' ? -own.top - 26 : tall - own.top) : row.top - own.top;
+      const y = target === 'new' ? (same[0].track.kind === 'visual' ? -own.top : tall - own.top) : row.top - own.top;
       result = { ids, delta, target };
       setGuide(line); setDrag({ ids: new Set(ids), x: delta * zoom, y, target });
     }, () => {
@@ -309,7 +312,7 @@ export default function Timeline({ simple = false }) {
       const row = rows.find(item => y - area.top >= item.top && y - area.top < item.top + item.height);
       const time = Math.max(0, (x - area.left) / zoom);
       const near = snap ? P.snap(time, P.snapPoints(S.getState().project, [], S.now()), reach) : null;
-      insertPayload(payload, { time: near ?? time, trackId: row?.track.id || null });
+      insertPayload(payload, { time: near ?? time, trackId: row?.track.id || 'new' });
     };
     const target = lanes.current.closest('[data-drop]');
     target.addEventListener('soltar', drop);
@@ -319,7 +322,7 @@ export default function Timeline({ simple = false }) {
   const neighbours = useMemo(() => new Set(project.clips.filter(clip => P.PICTURE.has(clip.type) && P.previousNeighbour(project, clip) && P.PICTURE.has(P.previousNeighbour(project, clip).type)).map(clip => clip.id)), [project]);
   const [from, to] = [view[0] - 200, view[1] + 200];
 
-  return <section className={cx('timeline panel', simple && 'simple')} aria-label={t('Linha do tempo')} data-drop="timeline">
+  return <section className={cx('timeline panel', simple && 'simple', receiving && 'receiving')} aria-label={t('Linha do tempo')} data-drop="timeline">
     <div className="timeline-bar">
       <Tool icon={Undo2} label={t('Desfazer')} keys={showKeys('undo')} disabled={!past} onClick={() => run('undo')}/><Tool icon={Redo2} label={t('Refazer')} keys={showKeys('redo')} disabled={!future} onClick={() => run('redo')}/><i className="gap"/>
       <Tool icon={Scissors} label={t('Dividir')} keys={showKeys('split')} onClick={() => run('split')}/><Tool icon={Trash2} label={t('Excluir')} keys={showKeys('delete')} disabled={!selection.length && !transition} onClick={() => run('delete')}/>
@@ -331,11 +334,12 @@ export default function Timeline({ simple = false }) {
       <Tool icon={Plus} label={t('Aproximar a linha do tempo')} keys={showKeys('zoomIn')} onClick={() => run('zoomIn')}/><Tool icon={ZoomIn} label={t('Ver tudo na linha do tempo')} keys={showKeys('zoomFit')} onClick={() => run('zoomFit')}/>
     </div>
     <div className="timeline-body">
-      <div className="track-heads" ref={heads}><div style={{ height: HEAD }}/>{rows.map(row => <TrackHead key={row.track.id} {...row} simple={simple}/>)}<div style={{ height: 40 }}/></div>
+      <div className="track-heads" ref={heads}><div style={{ height: HEAD + SPARE }}/>{rows.map(row => <TrackHead key={row.track.id} {...row} simple={simple}/>)}<div style={{ height: 40 }}/></div>
       <div className="timeline-scroll" ref={scroller} onScroll={readView}>
-        <div className="timeline-area" style={{ width, minHeight: tall + HEAD + 40 }}>
+        <div className="timeline-area" style={{ width, minHeight: `max(100%, ${tall + HEAD + 40}px)` }}>
           <Ruler zoom={zoom} view={view} fps={project.canvas.fps} markers={project.markers} range={range}/>
           <div className="lanes" ref={lanes} onPointerDown={onEmpty}>
+            <div className={cx('lane spare', drag?.target === 'new' && 'target')} style={{ top: 0, height: SPARE }}>{(receiving || drag) && <span>{t('Nova camada')}</span>}</div>
             {rows.map(({ track, top, height }) => <div key={track.id} className={cx('lane', track.kind, track.main && 'main', track.hidden && 'off', drag?.target === track.id && 'target')} style={{ top, height }}/>)}
             {rows.map(({ track, top, height }) => <div key={track.id} className="lane-clips" style={{ top }}>
               {project.clips.filter(clip => clip.track === track.id && endOf(clip) * zoom > from && clip.start * zoom < to).map(clip => <Clip key={clip.id} clip={clip} media={byId.get(clip.mediaId)} zoom={zoom} height={height} selected={selection.includes(clip.id)} locked={track.locked}

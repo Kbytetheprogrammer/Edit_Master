@@ -628,7 +628,8 @@ fn bake(request: BakeRequest) -> Outcome<Value> {
     let mut sound = Vec::new();
     if steps.denoise { sound.push("highpass=f=70,afftdn=nr=20:nf=-40:tn=1".to_string()); }
     let voice = voice_filter(&steps.voice)?;
-    if !voice.is_empty() { sound.push(voice.into()); }
+    // An echo goes on after the end; the copy must keep the length of the clip.
+    if !voice.is_empty() { sound.push(voice.into()); sound.push(format!("atrim=duration={:.6}", request.duration)); }
     if steps.normalize { sound.push("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000".into()); }
     if steps.reverse { sound.push("areverse".into()); }
 
@@ -910,6 +911,34 @@ fn derived_files(keep: Option<Vec<String>>) -> Outcome<Value> {
     Ok(json!({ "bytes": bytes, "count": count }))
 }
 
+/// Small files made by FFmpeg itself for the complete diagnostic. Nothing of the user is read.
+fn samples(clear: bool) -> Outcome<Value> {
+    let folder = paths().derived.join("diagnostico");
+    if clear { let _ = fs::remove_dir_all(&folder); return Ok(Value::Null); }
+    fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta do diagnóstico: {error}"))?;
+    let voice = "aevalsrc='if(between(t,1.1,2),0,0.4*sin(2*PI*330*t)*(0.6+0.4*sin(2*PI*5*t)))':d=3:s=48000";
+    let beats = "aevalsrc='0.8*sin(2*PI*90*t)*exp(-18*mod(t,0.5))':d=6:s=44100";
+    let h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "15"];
+    let recipes: [(&str, Vec<&str>); 6] = [
+        ("video.mp4", [&["-f", "lavfi", "-i", "testsrc2=640x360:r=30:d=3", "-f", "lavfi", "-i", voice, "-c:a", "aac", "-shortest"], &h264[..]].concat()),
+        ("vertical.mp4", [&["-f", "lavfi", "-i", "testsrc=270x480:r=25:d=2"], &h264[..]].concat()),
+        ("cenas.mp4", [&["-f", "lavfi", "-i", "color=red:320x180:r=30:d=1", "-f", "lavfi", "-i", "testsrc=320x180:r=30:d=1", "-filter_complex", "[0][1]concat=n=2:v=1:a=0"], &h264[..]].concat()),
+        ("som.wav", vec!["-f", "lavfi", "-i", beats]),
+        ("foto.png", vec!["-f", "lavfi", "-i", "testsrc2=480x320", "-frames:v", "1"]),
+        ("vidro.png", vec!["-f", "lavfi", "-i", "color=orange:200x200", "-vf", "format=rgba,colorchannelmixer=aa=0.5", "-frames:v", "1"]),
+    ];
+    let mut made = serde_json::Map::new();
+    for (name, arguments) in recipes {
+        let target = folder.join(name);
+        let output = base_command(None)?.args(arguments).arg(&target).stdin(Stdio::null()).output()
+            .map_err(|error| format!("Não foi possível iniciar o FFmpeg: {error}"))?;
+        if !output.status.success() { return Err(format!("O FFmpeg não criou {name}: {}", String::from_utf8_lossy(&output.stderr).trim())); }
+        made.insert(name.split('.').next().unwrap_or(name).into(), json!(target.to_string_lossy()));
+    }
+    made.insert("folder".into(), json!(folder.to_string_lossy()));
+    Ok(Value::Object(made))
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -979,6 +1008,7 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "find_files" => find_files(&text("folder"), &args::<Vec<String>>(input["names"].clone())?)?,
         "save_still" => save_still(&text("path"), input["width"].as_u64().unwrap_or(0) as u32, input["height"].as_u64().unwrap_or(0) as u32, body)?,
         "save_recording" => save_recording(input["rate"].as_u64().unwrap_or(48_000) as u32, body)?,
+        "samples" => samples(input["clear"].as_bool().unwrap_or(false))?,
         "derived" => derived_files(args(input["keep"].clone())?)?,
         "set_ffmpeg" => {
             let path = if text("path").is_empty() { paths().bundled } else { PathBuf::from(text("path")) };
