@@ -331,7 +331,7 @@ namespace EditMaster
                 T("O editor é sempre instalado. O resto você escolhe.", "The editor is always installed. The rest is up to you.", "El editor siempre se instala. Lo demás lo eliges tú."),
                 T("Para mudar depois, abra este instalador de novo.", "To change this later, open this installer again.", "Para cambiarlo después, abre de nuevo este instalador."));
             AddOption("FFmpeg  (" + Tools.Size(plan.Payload.Ffmpeg) + ")",
-                T("Necessário para exportar em MP4 e ler as informações das mídias.", "Needed to export MP4 and to read media details.", "Necesario para exportar en MP4 y leer los datos de los medios."),
+                T("Abre, mostra e exporta os vídeos. Sem ele o editor não trabalha com mídia.", "Opens, shows and exports videos. Without it the editor cannot use media.", "Abre, muestra y exporta los videos. Sin él, el editor no trabaja con medios."),
                 plan.Ffmpeg, true, R(32, 134, ContentWidth, 62), delegate(bool on) { plan.Ffmpeg = on; });
             AddOption("Whisper  (" + Tools.Size(plan.Payload.Whisper) + ")",
                 T("Cria legendas automáticas sem internet. Usa também o FFmpeg.", "Creates automatic captions offline. It also uses FFmpeg.", "Crea subtítulos automáticos sin internet. También usa FFmpeg."),

@@ -80,6 +80,7 @@ Write-Host "`n== O programa instalado testa a si mesmo =="
 $report = Join-Path $env:RUNNER_TEMP "autoteste.txt"
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $app = Start-Process (Join-Path $Folder "edit-master.exe") -ArgumentList "--autoteste", "`"$report`"" -PassThru
+$null = $app.Handle # sem isto o PowerShell pode esquecer o código de saída
 $finished = $app.WaitForExit(15 * 60 * 1000)
 if (-not $finished) { Stop-Process -Id $app.Id -Force; $app.WaitForExit(); Get-Content $Log -Encoding UTF8 | Select-Object -Last 25 | Write-Host }
 if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Select-Object -First 220 | Write-Host }
