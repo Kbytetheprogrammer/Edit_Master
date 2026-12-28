@@ -5,7 +5,7 @@ on:
     branches:
       - main
       - v1.0-beta-integrated
-      - claude/edit-master-1.0-polido
+      - claude/verificacao-visual-temporaria
   workflow_dispatch:
 
 permissions:
@@ -71,6 +71,16 @@ jobs:
         shell: pwsh
         run: ./installer/test-setup.ps1 -Setup "installer/out/$env:SETUP_NAME"
 
+      - name: Visual
+        if: always()
+        shell: pwsh
+        run: ./installer/visual.ps1 -Setup "installer/out/$env:SETUP_NAME"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 1
       # archive: false entrega o próprio .exe; sem isso o GitHub embrulha tudo num .zip.
       - name: Publicar o setup
         uses: actions/upload-artifact@v7
