@@ -2,6 +2,7 @@
 //
 // Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NODESKTOP]
 // Saída: 0 instalado, 1 falhou, 2 o Edit Master está aberto.
+// O que aconteceu fica em %TEMP%\EditMaster-Setup.log.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -138,6 +139,13 @@ namespace EditMaster
         /// <summary>Instala. Devolve null quando deu certo ou o motivo da falha.</summary>
         public string Install(Action<double> progress)
         {
+            string failure = Execute(progress);
+            Tools.Log((Updating ? "Atualização" : "Instalação") + " em " + Folder + ", ferramentas em " + MediaRoot + ": " + (failure ?? "concluída"));
+            return failure;
+        }
+
+        private string Execute(Action<double> progress)
+        {
             string temporary = null;
             try
             {
@@ -161,11 +169,12 @@ namespace EditMaster
                     }
                 }
                 // O NSIS exige /D por último e sem aspas.
-                string arguments = String.Format("/S /EMFFMPEG={0} /EMWHISPER={1} /EMDESKTOP={2} \"/EMMEDIA={3}\" \"/EMRESULT={4}\" /D={5}",
+                string arguments = String.Format("/S /EMFFMPEG={0} /EMWHISPER={1} /EMDESKTOP={2} /EMMEDIA=\"{3}\" /EMRESULT=\"{4}\" /D={5}",
                     Ffmpeg ? 1 : 0, Whisper ? 1 : 0, Desktop ? 1 : 0, MediaRoot, result, Folder);
                 // O pacote abre tudo num arquivo temporário e depois copia só o que foi escolhido.
                 double expected = Math.Max(1, Payload.App + Payload.Ffmpeg + Payload.Whisper + SelectedBytes);
                 int code = Tools.Run(package, arguments, delegate(long bytes) { progress(10 + Math.Min(89, 89.0 * bytes / expected)); });
+                Tools.Log("Pacote: código " + code + ", argumentos " + arguments);
                 bool confirmed = File.Exists(result) && File.ReadAllText(result).IndexOf("Status=ok", StringComparison.Ordinal) >= 0;
                 if (code == 0 && confirmed && File.Exists(Path.Combine(Folder, Installation.AppExe)))
                 {

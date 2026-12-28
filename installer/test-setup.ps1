@@ -10,8 +10,13 @@ $StartMenu = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\E
 $Desktop = Join-Path $env:PUBLIC "Desktop\Edit Master.lnk"
 $Tools = "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "whisper\whisper-cli.exe", "whisper\ggml-tiny.bin"
 
+$SetupLog = Join-Path ([IO.Path]::GetTempPath()) "EditMaster-Setup.log"
+
 function Assert([bool]$Condition, [string]$Message) {
-  if (-not $Condition) { throw "FALHOU: $Message" }
+  if (-not $Condition) {
+    if (Test-Path $SetupLog) { Get-Content $SetupLog -Encoding UTF8 | Write-Host }
+    throw "FALHOU: $Message"
+  }
   Write-Host "ok  $Message"
 }
 

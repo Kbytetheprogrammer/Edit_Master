@@ -549,6 +549,12 @@ namespace EditMaster
             }
         }
 
+        /// <summary>Registro para entender uma falha depois que a janela já fechou.</summary>
+        public static void Log(string message)
+        {
+            try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "EditMaster-Setup.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine); } catch { }
+        }
+
         public static void DeleteQuietly(string file)
         {
             for (int attempt = 0; attempt < 10; attempt++)

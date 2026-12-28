@@ -2,8 +2,8 @@
 ; este pacote roda em silêncio com as opções abaixo:
 ;
 ;   /EMFFMPEG=1|0  /EMWHISPER=1|0  /EMDESKTOP=1|0   o que instalar (padrão: tudo)
-;   "/EMMEDIA=<pasta>"                              onde ficam FFmpeg e Whisper
-;   "/EMRESULT=<arquivo.ini>"                       recebe Status=ok quando tudo terminou
+;   /EMMEDIA="<pasta>"                              onde ficam FFmpeg e Whisper
+;   /EMRESULT="<arquivo.ini>"                       recebe Status=ok quando tudo terminou
 ;   /EMDELETEAPPDATA=1                              (desinstalador) apaga também as preferências
 ;
 ; build-installer.ps1 deixa os arquivos em src-tauri\resources antes de compilar.
