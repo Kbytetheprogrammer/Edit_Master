@@ -1,15 +1,17 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleAlert, Info, X } from 'lucide-react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { command, desktop } from './api.js';
+import { lab } from './lab.js';
+import { safeStorageGet, safeStorageSet } from './storage.js';
 import * as C from './core/captions.js';
 import * as P from './core/project.js';
 import * as S from './ui/store.js';
 import * as Tools from './ui/tools.js';
 import { onKey } from './ui/commands.js';
-import { setSettings, startSettings, useSettings } from './ui/settings.js';
-import { Button, Dialog, DragGhost, MenuLayer, cx } from './ui/kit.jsx';
+import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSettings } from './ui/settings.js';
+import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
 import { t } from './ui/text.js';
 
@@ -32,6 +34,23 @@ function Welcome() {
   ];
   return <div className="welcome"><h1>{t('Como você quer editar?')}</h1><p>{t('Dá para trocar a qualquer momento, sem perder nada.')}</p>
     <div>{modes.map(([id, name, about, art]) => <button type="button" key={id} onClick={() => pick(id)}><svg viewBox="0 0 160 90" aria-hidden>{art}</svg><b>{t(name)}</b><span>{t(about)}</span></button>)}</div></div>;
+}
+
+/** Once, on this computer: the profile that suits it, when it is not the one in use. */
+function AdviceDialog({ onClose }) {
+  const machine = S.useStore(s => s.machine);
+  const weak = machine.profile === 'light';
+  const use = () => { setSettings('power', { ...PROFILES[machine.profile], profile: machine.profile }); onClose(); };
+  return <Dialog title={weak ? t('Recomendamos o modo Ultra leve') : t('Seu computador aguenta o perfil Completo')} size="small" onClose={onClose} footer={<><Button onClick={onClose}>{t('Agora não')}</Button><Button kind="primary" autoFocus onClick={use}>{t('Usar {name}', { name: t(PROFILE_NAMES[machine.profile]) })}</Button></>}>
+    <p>{S.describeMachine(machine)}</p><p>{weak ? t('Neste computador a edição fica mais rápida com a prévia menor e sem os recursos que mais pesam. O vídeo exportado sai com a mesma qualidade.') : t('A prévia fica sempre inteira e a interface ganha todas as animações.')}</p><p className="hint">{t('Dá para trocar depois em Configurações, Otimização.')}</p></Dialog>;
+}
+async function advise() {
+  if (lab.on || S.getState().testing || safeStorageGet('edit-master-advised')) return;
+  const machine = await S.lookAtMachine();
+  if (!machine || S.getState().testing) return;
+  safeStorageSet('edit-master-advised', 'sim');
+  const { profile } = getSettings().power;
+  if (machine.profile !== profile && ((machine.profile === 'light' && profile !== 'custom') || (machine.profile === 'full' && profile === 'balanced')) && !S.getState().dialog) S.openPanel('advice');
 }
 
 function LeaveDialog({ onClose }) {
@@ -69,14 +88,20 @@ function Dialogs() {
   if (name === 'export') return <ExportDialog onClose={() => onClose()}/>;
   if (name === 'settings') return <Settings onClose={() => onClose()} {...props}/>;
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
+  if (name === 'advice') return <AdviceDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
   if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
 }
 
+function Toast({ id, text, kind, action }) {
+  const box = useRef(null); useGoodbye(box, 'toast');
+  const Icon = { ok: CheckCircle2, error: CircleAlert }[kind] || Info;
+  return <div ref={box} className={cx('toast', kind)} role={kind === 'error' ? 'alert' : 'status'}><Icon size="1.3em" aria-hidden/><span>{text}</span>{action && <Button onClick={() => { S.dismiss(id); action.run(); }}>{action.label}</Button>}<button type="button" className="close" aria-label={t('Fechar')} onClick={() => S.dismiss(id)}><X size="1.1em"/></button></div>;
+}
 function Toasts() {
   const toasts = S.useStore(s => s.toasts);
-  return <div className="toasts" aria-live="polite">{toasts.map(({ id, text, kind, action }) => { const Icon = { ok: CheckCircle2, error: CircleAlert }[kind] || Info; return <div key={id} className={cx('toast', kind)} role={kind === 'error' ? 'alert' : 'status'}><Icon size="1.3em" aria-hidden/><span>{text}</span>{action && <Button onClick={() => { S.dismiss(id); action.run(); }}>{action.label}</Button>}<button type="button" className="close" aria-label={t('Fechar')} onClick={() => S.dismiss(id)}><X size="1.1em"/></button></div>; })}</div>;
+  return <div className="toasts" aria-live="polite">{toasts.map(item => <Toast key={item.id} {...item}/>)}</div>;
 }
 
 /** Everything that is seen. The complete diagnostic opens a second one, out of sight, to use it. */
@@ -107,6 +132,8 @@ async function testAlone() {
 
 export default function App() {
   const testing = S.useStore(s => s.testing);
+  const ready = Boolean(useSettings().editor.mode) && !testing;
+  useEffect(() => { if (!ready) return undefined; const timer = setTimeout(advise, 700); return () => clearTimeout(timer); }, [ready]);
   useEffect(() => { startSettings(); S.loadTools(); testAlone(); return S.startKeeping(); }, []);
   useEffect(() => {
     const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };

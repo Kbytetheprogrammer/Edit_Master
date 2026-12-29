@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 
-use edit_master_lib::engine::{call, configure, Reply};
+use edit_master_lib::engine::{call, configure, set_library, Reply};
 
 fn answer(stream: &mut TcpStream, status: &str, kind: &str, extra: &str, body: &[u8]) {
     let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\n{extra}Connection: close\r\n\r\n", body.len());
@@ -55,7 +55,7 @@ fn serve(mut stream: TcpStream) {
     }
     if let Some(file) = path.strip_prefix("/file/") {
         let Ok(bytes) = std::fs::read(decode(file)) else { return answer(&mut stream, "404 Not Found", "text/plain", "", b"") };
-        let kind = match file.rsplit('.').next().unwrap_or("") { "mp4" => "video/mp4", "wav" => "audio/wav", "png" => "image/png", "gif" => "image/gif", _ => "application/octet-stream" };
+        let kind = match file.rsplit('.').next().unwrap_or("") { "mp4" => "video/mp4", "wav" => "audio/wav", "ogg" => "audio/ogg", "webm" => "video/webm", "png" => "image/png", "gif" => "image/gif", _ => "application/octet-stream" };
         if let Some((from, to)) = range {
             let to = to.unwrap_or(bytes.len() - 1).min(bytes.len() - 1);
             let extra = format!("Accept-Ranges: bytes\r\nContent-Range: bytes {from}-{to}/{}\r\n", bytes.len());
@@ -70,6 +70,7 @@ fn main() {
     let port = std::env::args().nth(1).unwrap_or("1430".into());
     let folder = PathBuf::from(std::env::args().nth(2).unwrap_or("/tmp/edit-master-ponte".into()));
     configure(None, folder.join("derivados"), folder.join("dados"));
+    set_library(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("porta ocupada");
     println!("Ponte em http://127.0.0.1:{port}");
     for stream in listener.incoming().flatten() { std::thread::spawn(move || serve(stream)); }

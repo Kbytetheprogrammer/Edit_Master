@@ -1,8 +1,10 @@
 // What the library puts in the montage, by click or by dragging.
 import * as P from '../core/project.js';
-import { CAPTION_STYLES, LAYOUTS, SHAPES, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
+import { CAPTION_STYLES, LAYOUTS, SHAPES, TEXT_STYLES } from '../core/catalog.js';
 import { clamp, durationOf, endOf } from '../core/time.js';
+import { carry, ownItem, transitionNameOf } from '../core/own.js';
 import * as S from './store.js';
+import { applyLook } from './own.js';
 import { getSettings } from './settings.js';
 import { t } from './text.js';
 
@@ -18,7 +20,8 @@ export function applyTransition(id, { all = false, seconds = null, at = null } =
   const time = at ?? S.now();
   const near = places.find(clip => clip.id === transition) || [...places].sort((a, b) => Math.abs(a.start - time) - Math.abs(b.start - time))[0];
   const targets = all ? places : [near];
-  S.edit(current => targets.reduce((next, clip) => P.updateClips(next, [clip.id], { transition: { id: id ?? clip.transition?.id ?? near.transition?.id ?? 'fade', d: clamp(seconds ?? clip.transition?.d ?? near.transition?.d ?? getSettings().editor.transitionSeconds, 0.1, longest(next, clip)) } }), current), { key: seconds === null ? null : `tr:${near.id}` });
+  const chosen = id ?? near.transition?.id ?? 'fade';
+  S.edit(current => targets.reduce((next, clip) => P.updateClips(next, [clip.id], { transition: { id: id ?? clip.transition?.id ?? near.transition?.id ?? 'fade', d: clamp(seconds ?? clip.transition?.d ?? near.transition?.d ?? getSettings().editor.transitionSeconds, 0.1, longest(next, clip)) } }), carry(current, chosen)), { key: seconds === null ? null : `tr:${near.id}` });
   S.setState({ transition: near.id, selection: [] });
   return near;
 }
@@ -47,8 +50,9 @@ export function applyFilter(id, place = null) {
 export function toggleEffect(id, place = null) {
   const targets = targetsOf(place);
   if (!targets.length) { S.notify(t('Selecione um clipe para aplicar.')); return; }
+  if (ownItem(id)?.kind === 'look') { applyLook(id, targets); return; }
   const on = !place && targets.every(clip => clip.fx?.some(effect => effect.id === id));
-  S.edit(project => P.updateClips(project, targets.map(clip => clip.id), clip => ({ fx: on ? clip.fx.filter(effect => effect.id !== id) : [...(clip.fx || []).filter(effect => effect.id !== id), { id, amount: 60 }] })));
+  S.edit(project => P.updateClips(carry(project, id), targets.map(clip => clip.id), clip => ({ fx: on ? clip.fx.filter(effect => effect.id !== id) : [...(clip.fx || []).filter(effect => effect.id !== id), { id, amount: 60 }] })));
   S.select(targets.map(clip => clip.id));
 }
 
@@ -83,7 +87,7 @@ export function applyLayout(id) {
   });
 }
 
-export const newText = style => { const preset = TEXT_STYLES.find(item => item[0] === style) || TEXT_STYLES[0]; return { ...P.textClip(t('Seu texto'), preset), out: 4 }; };
+export const newText = style => { const mine = ownItem(style); if (mine) return { ...P.textClip(t('Seu texto'), ['', '', { size: 9, color: '#ffffff', ...mine.text }]), animIn: mine.animIn, animOut: mine.animOut, loop: mine.loop, out: 4 }; const preset = TEXT_STYLES.find(item => item[0] === style) || TEXT_STYLES[0]; return { ...P.textClip(t('Seu texto'), preset), out: 4 }; };
 export const newShape = kind => P.newClip('shape', { name: t(SHAPES.find(item => item[0] === kind)[1]), shape: { kind, color: '#ffd60a', stroke: { color: '#111111', width: 0 }, w: kind === 'line' || kind.startsWith('arrow') ? 50 : 36, h: kind === 'line' ? 6 : kind.startsWith('arrow') ? 22 : 36 } });
 export const newSticker = symbol => P.newClip('sticker', { name: symbol, symbol, out: 4 });
 
@@ -91,14 +95,15 @@ export const newSticker = symbol => P.newClip('sticker', { name: symbol, symbol,
 export function insertPayload(payload, place) {
   const spot = place && { time: place.time, trackId: place.trackId };
   if (payload.kind === 'media') S.insertMedia(payload.ids.map(S.mediaOf).filter(Boolean), spot);
+  else if (payload.kind === 'sound') S.importSound(payload.sound).then(item => { if (item) S.insertMedia([item], spot); });
   else if (payload.kind === 'text') S.insert([newText(payload.style)], spot);
   else if (payload.kind === 'shape') S.insert([newShape(payload.id)], spot);
   else if (payload.kind === 'sticker') S.insert([newSticker(payload.symbol)], spot);
   else if (payload.kind === 'adjust') S.insert([adjustment()], spot);
   else if (payload.kind === 'transition') applyTransition(payload.id, { at: place?.time });
   else if (payload.kind === 'filter') { if (targetsOf(place).length) applyFilter(payload.id, place); else S.insert([adjustment({ filter: { id: payload.id, amount: 100 } })], spot); }
-  else if (payload.kind === 'effect') { if (targetsOf(place).length) toggleEffect(payload.id, place); else S.insert([adjustment({ fx: [{ id: payload.id, amount: 60 }] })], spot); }
+  else if (payload.kind === 'effect') { if (targetsOf(place).length) toggleEffect(payload.id, place); else if (ownItem(payload.id)?.kind === 'look') { const { p, filter, fx, hsl, wheels, curves } = ownItem(payload.id); S.insert([adjustment({ p, filter, fx, hsl, wheels, curves })], spot); } else { S.edit(project => carry(project, payload.id)); S.insert([adjustment({ fx: [{ id: payload.id, amount: 60 }] })], spot); } }
 }
 
 export const captionStyle = id => CAPTION_STYLES.find(style => style[0] === id)[2];
-export const transitionName = id => TRANSITIONS.find(item => item[0] === id)?.[1] || '';
+export const transitionName = transitionNameOf;

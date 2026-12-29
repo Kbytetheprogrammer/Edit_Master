@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, RotateCcw, X } from 'lucide-react';
 import { clamp } from '../core/time.js';
+import { lab } from '../lab.js';
 import { setState, useStore } from './store.js';
 import { t } from './text.js';
 
@@ -25,8 +26,8 @@ export function Select({ value, onChange, options, label, ...rest }) {
   return <span className="select"><select value={value ?? ''} aria-label={label} onChange={event => onChange(event.target.value)} {...rest}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select><ChevronDown size="1em" aria-hidden/></span>;
 }
 
-export function Chips({ value, onChange, options, label }) {
-  return <div className="chips" role="radiogroup" aria-label={label}>{options.map(([id, name]) => <button type="button" key={id} role="radio" aria-checked={value === id} className={cx(value === id && 'active')} onClick={() => onChange(id)}>{name}</button>)}</div>;
+export function Chips({ value, onChange, options, label, className }) {
+  return <div className={cx('chips', className)} role="radiogroup" aria-label={label}>{options.map(([id, name]) => <button type="button" key={id} role="radio" aria-checked={value === id} className={cx(value === id && 'active')} onClick={() => onChange(id)}>{name}</button>)}</div>;
 }
 
 /** Number typed by hand; accepts comma and small sums such as 10+5. */
@@ -68,6 +69,31 @@ export function Color({ value, onChange, label }) {
     <input className="hex" aria-label={label} value={text ?? plain} onChange={event => { setText(event.target.value); const typed = event.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(typed)) onChange(typed.startsWith('#') ? typed : `#${typed}`); }} onBlur={() => setText(null)}/></span>;
 }
 
+const LEAVING = {
+  dialog: [[{ opacity: 1 }, { opacity: 0, transform: 'scale(.96) translateY(8px)' }], 170],
+  menu: [[{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], 110], toast: [[{ opacity: 1 }, { opacity: 0, transform: 'translateX(40px)' }], 200],
+};
+/** What closes says goodbye: a still copy fades out while the real one is already gone. */
+export function useGoodbye(box, kind) {
+  useLayoutEffect(() => {
+    const node = box.current;
+    return () => {
+      const { motion } = document.documentElement.dataset;
+      if (!node || lab.on || !['normal', 'full'].includes(motion) || !node.isConnected) return;
+      const place = node.getBoundingClientRect(); const { scrollTop } = node.querySelector('.settings-page, .dialog-body') || node;
+      const copy = node.cloneNode(true); copy.removeAttribute('role'); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; copy.classList.add('leaving');
+      Object.assign(copy.style, { position: 'fixed', margin: 0, left: `${place.left}px`, top: `${place.top}px`, width: `${place.width}px`, height: `${place.height}px`, right: 'auto', bottom: 'auto', maxHeight: 'none', maxWidth: 'none', zIndex: 65 });
+      queueMicrotask(() => {
+        if (node.isConnected) return;
+        document.body.append(copy);
+        const inner = copy.querySelector('.settings-page, .dialog-body'); if (inner) inner.scrollTop = scrollTop;
+        const [frames, duration] = LEAVING[kind];
+        copy.animate(frames, { duration, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}).then(() => copy.remove());
+      });
+    };
+  }, [box, kind]);
+}
+
 export function Section({ title, children, open = true, action, enabled, onEnable }) {
   const [shown, setShown] = useState(open);
   return <section className={cx('section', !shown && 'closed')}>
@@ -79,7 +105,7 @@ export function Section({ title, children, open = true, action, enabled, onEnabl
 export const Empty = ({ icon: Icon, title, children }) => <div className="empty">{Icon && <Icon size="1.8em" aria-hidden/>}<b>{title}</b>{children && <p>{children}</p>}</div>;
 
 export function Dialog({ title, onClose, children, size = 'medium', footer }) {
-  const box = useRef(null);
+  const box = useRef(null); useGoodbye(box, 'dialog');
   useEffect(() => {
     const before = document.activeElement;
     (box.current.querySelector('[autofocus], input:not([type=range], [type=checkbox], [type=color])') || box.current).focus({ preventScroll: true });
@@ -112,7 +138,7 @@ export function MenuLayer() {
   return menu ? <Menu key={`${menu.x}:${menu.y}`} {...menu} onClose={() => setState({ menu: null })}/> : null;
 }
 function Menu({ x, y, items, onClose }) {
-  const box = useRef(null);
+  const box = useRef(null); useGoodbye(box, 'menu');
   const [place, setPlace] = useState({ left: x, top: y, visibility: 'hidden' });
   useLayoutEffect(() => {
     const { width, height } = box.current.getBoundingClientRect();

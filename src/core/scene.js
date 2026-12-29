@@ -1,6 +1,7 @@
 // What is on the screen and in the speakers at a given moment. The monitor and the export
 // use exactly these functions, so what is seen is what comes out.
 import { EFFECTS, FILTERS, HSL_BANDS, LOOK_PARAMS, effectNumber, neutral } from './catalog.js';
+import { isOwn } from './own.js';
 import { clamp, durationOf, ease, endOf, finite, hasCurve, keyValue, sourceAt, speedAt, speedOf } from './time.js';
 import { VISUAL, paramAt, previousNeighbour } from './project.js';
 
@@ -19,7 +20,7 @@ export function lookOf(clip, clock) {
   look.lut = clip.lut || null;
   look.chroma = clip.chroma?.on ? clip.chroma : null;
   look.cutout = Boolean(clip.cutout);
-  look.effects = (clip.fx || []).filter(item => effectNumber(item.id) >= 0 && item.amount > 0).map(item => ({ number: effectNumber(item.id), amount: item.amount / 100, heavy: Boolean(EFFECTS[effectNumber(item.id)][2]) }));
+  look.effects = (clip.fx || []).filter(item => (effectNumber(item.id) >= 0 || isOwn(item.id)) && item.amount > 0).map(item => ({ id: item.id, amount: item.amount / 100, heavy: Boolean(EFFECTS[effectNumber(item.id)]?.[2]) }));
   return look;
 }
 

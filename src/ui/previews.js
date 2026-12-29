@@ -2,6 +2,7 @@
 import { Renderer } from '../engine/renderer.js';
 import { DrawingCache, drawText } from '../engine/drawing.js';
 import * as P from '../core/project.js';
+import { ownItem } from '../core/own.js';
 import { sceneAt } from '../core/scene.js';
 import * as S from './store.js';
 
@@ -48,7 +49,8 @@ export function paint(target, kind, id, moment = 0.45) {
     project = { ...base, clips: [P.newClip('video', { id: 'pa', mediaId: 'a', track, out: 4 }), P.newClip('video', { id: 'pb', mediaId: 'b', track, start: 4, out: 4, transition: { id, d: 1 } })] };
     time = 3.5 + moment * 0.999;
   } else {
-    const change = kind === 'effect' ? { fx: [{ id, amount: 75 }] } : { filter: { id, amount: 100 } };
+    const mine = ownItem(id);
+    const change = mine?.kind === 'look' ? { p: mine.p, filter: mine.filter, fx: mine.fx, hsl: mine.hsl, wheels: mine.wheels, curves: mine.curves } : kind === 'effect' ? { fx: [{ id, amount: 75 }] } : { filter: { id, amount: 100 } };
     project = { ...base, clips: [P.newClip('video', { id: 'pa', mediaId: 'a', track, out: 60, ...change })] };
     time = moment * 2;
   }

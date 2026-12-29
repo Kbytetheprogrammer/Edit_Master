@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Blend, Captions, FileWarning, Film, Folder, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Volume2 } from 'lucide-react';
+import { Blend, BookmarkPlus, Captions, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Volume2 } from 'lucide-react';
 import { CAPTION_STYLES, EFFECTS, FILTERS, LAYOUTS, SHAPES, STICKERS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
+import { ownItems } from '../core/own.js';
 import { formatTime } from '../core/time.js';
 import { onThumbnail, thumbnail } from '../engine/thumbs.js';
 import { shapePath } from '../engine/drawing.js';
 import { engine } from '../api.js';
 import * as S from './store.js';
 import * as Tools from './tools.js';
+import { chooseOwn, dropOwn, keepClip, loadOwn, saveOwn } from './own.js';
 import { run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
 import { Button, Color, Empty, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
 import { applyFilter, applyLayout, applyTransition, insertPayload, longest, playAround, toggleEffect } from './payload.js';
 import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';
+import { SoundLibrary } from './Sounds.jsx';
 import { t } from './text.js';
 
 /** A panel with its own index on the left: the parts of the subject, one at a time. */
@@ -49,6 +52,7 @@ function MediaCard({ media, used }) {
     [t('Colocar na linha do tempo'), () => insertPayload({ kind: 'media', ids: [media.id] }), { disabled: media.missing }],
     [media.missing ? t('Localizar arquivo') : t('Trocar arquivo'), () => S.replaceMedia(media.id)],
     media.type === 'video' && !media.proxyPath ? [t('Criar prévia leve'), () => S.lighten(media, true), { disabled: media.missing }] : undefined,
+    media.type === 'audio' ? [t('Guardar em Meus sons'), () => S.keepSounds([media.path]), { disabled: media.missing }] : undefined,
     null, [t('Tirar da biblioteca'), () => S.removeMedia([media.id]), { danger: true }],
   ]);
   const details = [media.duration > 0 && formatTime(media.duration), media.width && media.type !== 'audio' && `${media.width}×${media.height}`].filter(Boolean).join(' · ');
@@ -78,14 +82,28 @@ export function MediaPanel({ only }) {
 
 // --- Text --------------------------------------------------------------------------------
 
-function TextTile({ style, name, onAdd, payload, active }) {
+function TextTile({ style, name, onAdd, payload, active, menu }) {
   const canvas = useRef(null);
   useEffect(() => { paintText(canvas.current, style, t('Seu texto')); }, [style]);
-  return <div role="button" tabIndex={0} className={cx('tile text-tile', active && 'active')} title={t(name)} onPointerDown={event => (payload ? dragOut(event, payload, t(name), onAdd) : event.button === 0 && onAdd())} onKeyDown={event => { if (event.key === 'Enter') onAdd(); }}><canvas ref={canvas}/><span>{t(name)}</span></div>;
+  return <div role="button" tabIndex={0} className={cx('tile text-tile', active && 'active')} title={t(name)} onContextMenu={menu} onPointerDown={event => (payload ? dragOut(event, payload, t(name), onAdd) : event.button === 0 && onAdd())} onKeyDown={event => { if (event.key === 'Enter') onAdd(); }}><canvas ref={canvas}/><span>{t(name)}</span></div>;
 }
+/** Bring from a file, and keep what the selected clip has. */
+function OwnActions({ kind, clip, hint }) {
+  return <><div className="buttons"><Button icon={FolderInput} onClick={() => chooseOwn(kind)}>{t('Importar')}</Button>{kind !== 'transition' && <Button icon={BookmarkPlus} disabled={!clip} title={clip ? undefined : t('Selecione um clipe para guardar o estilo dele.')} onClick={() => keepClip(clip, kind)}>{t('Guardar do clipe')}</Button>}</div>
+    <p className="hint">{t(hint)}</p></>;
+}
+const ownMenu = item => event => openMenu(event, [[t('Salvar em arquivo'), () => saveOwn(item.id)], null, [t('Excluir'), () => dropOwn(item.id), { danger: true }]]);
+const useOwn = (...kinds) => { S.useStore(s => s.own); useEffect(() => { loadOwn(); }, []); return kinds.flatMap(ownItems); };
+
+const firstText = s => P.clipById(s.project, s.selection.find(id => P.clipById(s.project, id)?.text));
 export function TextPanel() {
-  return <div className="panel-body"><Button className="wide" icon={Plus} onClick={() => insertPayload({ kind: 'text', style: 'simples' })}>{t('Adicionar texto')}</Button>
-    <div className="tiles">{TEXT_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} payload={{ kind: 'text', style: id }} onAdd={() => insertPayload({ kind: 'text', style: id })}/>)}</div></div>;
+  const clip = S.useStore(firstText); const mine = useOwn('text');
+  const [part, setPart] = useState('');
+  return <Split label={t('Texto')} value={part} onChange={setPart} options={[['', 'Modelos'], ['own', 'Meus textos']]}>
+    {part === 'own' ? <><OwnActions kind="text" clip={clip} hint="Aceita estilos do Edit Master e fontes TTF, OTF ou WOFF. As fontes aparecem na lista de fontes do texto."/>
+      <div className="tiles">{mine.map(item => <TextTile key={item.id} style={item.text} name={item.name} menu={ownMenu(item)} payload={{ kind: 'text', style: item.id }} onAdd={() => insertPayload({ kind: 'text', style: item.id })}/>)}</div></>
+      : <><Button className="wide" icon={Plus} onClick={() => insertPayload({ kind: 'text', style: 'simples' })}>{t('Adicionar texto')}</Button>
+    <div className="tiles">{TEXT_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} payload={{ kind: 'text', style: id }} onAdd={() => insertPayload({ kind: 'text', style: id })}/>)}</div></>}</Split>;
 }
 
 // --- Sound -------------------------------------------------------------------------------
@@ -117,9 +135,9 @@ function Speech() {
   </>;
 }
 export function AudioPanel() {
-  const [part, setPart] = useState('own');
-  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Sons gratuitos', () => S.openPanel('stock', { start: 'audio' })]]}>
-    {part === 'own' && <MediaPanel only="audio"/>}{part === 'voice' && <><p className="hint">{t('O monitor toca enquanto você fala, sem som, para não gravar a montagem junto.')}</p><Recorder/></>}{part === 'speech' && <Speech/>}</Split>;
+  const [part, setPart] = useState(() => (S.getState().media.some(item => item.type === 'audio' && !item.derived) ? 'own' : 'music'));
+  return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['music', 'Músicas'], ['effects', 'Efeitos'], ['mine', 'Meus sons'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Procurar na internet', () => S.openPanel('stock', { start: 'audio' })]]}>
+    {part === 'own' && <MediaPanel only="audio"/>}{part === 'music' && <SoundLibrary kind="music"/>}{part === 'effects' && <SoundLibrary kind="effects"/>}{part === 'mine' && <SoundLibrary kind="own"/>}{part === 'voice' && <><p className="hint">{t('O monitor toca enquanto você fala, sem som, para não gravar a montagem junto.')}</p><Recorder/></>}{part === 'speech' && <Speech/>}</Split>;
 }
 
 // --- Elements ----------------------------------------------------------------------------
@@ -143,7 +161,7 @@ export function ElementsPanel({ simple }) {
 
 let turn = Promise.resolve();
 /** Tile drawn with the real effect. It moves only while the pointer is over it. */
-function EffectTile({ kind, id, name, active, onPick, sample }) {
+function EffectTile({ kind, id, name, active, onPick, sample, menu }) {
   const canvas = useRef(null); const frame = useRef(0);
   const settings = useSettings();
   useEffect(() => {
@@ -154,7 +172,7 @@ function EffectTile({ kind, id, name, active, onPick, sample }) {
   }, [kind, id, sample]);
   const enter = () => { if (!settings.look.animations) return; const began = performance.now(); const next = now => { if (!canvas.current) return; paint(canvas.current, kind, id, ((now - began) / 1400) % 1); frame.current = requestAnimationFrame(next); }; frame.current = requestAnimationFrame(next); };
   const leave = () => { cancelAnimationFrame(frame.current); if (canvas.current) paint(canvas.current, kind, id); };
-  return <div role="button" tabIndex={0} className={cx('tile', active && 'active')} aria-pressed={active} title={t(name)} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={event => dragOut(event, { kind, id }, t(name), () => onPick(id))} onKeyDown={event => { if (event.key === 'Enter') onPick(id); }}><canvas ref={canvas}/><span>{t(name)}</span></div>;
+  return <div role="button" tabIndex={0} className={cx('tile', active && 'active')} aria-pressed={active} title={t(name)} onContextMenu={menu} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={event => dragOut(event, { kind, id }, t(name), () => onPick(id))} onKeyDown={event => { if (event.key === 'Enter') onPick(id); }}><canvas ref={canvas}/><span>{t(name)}</span></div>;
 }
 function useSample() { const [sample, setSample] = useState(0); useEffect(() => { refreshSample(); setSample(1); }, []); return sample; }
 
@@ -175,20 +193,23 @@ export function TransitionsPanel() {
   const clip = transition ? P.clipById(project, transition) : null;
   const { transitionSeconds } = useSettings().editor;
   const seconds = clip?.transition?.d ?? transitionSeconds;
-  const inside = groupOf(TRANSITION_GROUPS, group);
-  return <Split label={t('Transições')} value={group} onChange={setGroup} options={TRANSITION_GROUPS}>
+  const inside = groupOf(TRANSITION_GROUPS, group); const mine = useOwn('transition');
+  const pick = value => { const target = applyTransition(value); if (target) playAround(P.clipById(S.getState().project, target.id)); };
+  return <Split label={t('Transições')} value={group} onChange={setGroup} options={[...TRANSITION_GROUPS, ['own', 'Minhas']]}>
+    {group === 'own' && <OwnActions kind="transition" hint="Aceita transições .glsl do gl-transitions e estilos do Edit Master."/>}
     <Slider label={t('Duração')} value={seconds} base={transitionSeconds} min={0.1} max={clip ? Math.max(0.2, Math.min(4, longest(project, clip))) : 3} step={0.05} unit=" s" disabled={!clip?.transition} onChange={value => applyTransition(null, { seconds: value })}/>
     <div className="buttons"><Button disabled={!clip?.transition} onClick={() => applyTransition(clip.transition.id, { all: true, seconds })}>{t('Usar em todos os cortes')}</Button><Button disabled={!clip?.transition} onClick={() => S.remove()} icon={Trash2} aria-label={t('Remover')} title={t('Remover')}/></div>
     <p className="hint">{t('Passe o mouse para ver. O clique aplica no corte mais perto do cursor.')}</p>
-    <div className="tiles">{TRANSITIONS.filter(item => !inside || inside.includes(item[0])).map(([id, name]) => <EffectTile key={id} kind="transition" id={id} name={name} sample={sample} active={clip?.transition?.id === id} onPick={value => { const target = applyTransition(value); if (target) playAround(P.clipById(S.getState().project, target.id)); }}/>)}</div>
+    <div className="tiles">{(group === 'own' ? mine.map(item => [item.id, item.name, item]) : TRANSITIONS.filter(item => !inside || inside.includes(item[0]))).map(([id, name, item]) => <EffectTile key={id} kind="transition" id={id} name={name} sample={sample} active={clip?.transition?.id === id} menu={group === 'own' ? ownMenu(item) : undefined} onPick={pick}/>)}</div>
   </Split>;
 }
 const firstPicture = s => P.clipById(s.project, s.selection.find(id => { const clip = P.clipById(s.project, id); return clip && clip.type !== 'audio'; }));
 export function EffectsPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();
-  const [group, setGroup] = useState(''); const inside = groupOf(EFFECT_GROUPS, group);
-  return <Split label={t('Efeitos')} value={group} onChange={setGroup} options={EFFECT_GROUPS}><p className="hint">{clip ? t('O clique liga ou desliga no clipe selecionado.') : t('Sem seleção, o efeito vai para o clipe sob o cursor.')}</p>
-    <div className="tiles">{EFFECTS.filter(item => !inside || inside.includes(item[0])).map(([id, name]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></Split>;
+  const [group, setGroup] = useState(''); const inside = groupOf(EFFECT_GROUPS, group); const mine = useOwn('effect', 'look');
+  return <Split label={t('Efeitos')} value={group} onChange={setGroup} options={[...EFFECT_GROUPS, ['own', 'Meus']]}>
+    {group === 'own' && <OwnActions kind="effect" clip={clip} hint="Aceita efeitos .glsl do Shadertoy com uma imagem só e estilos do Edit Master."/>}<p className="hint">{clip ? t('O clique liga ou desliga no clipe selecionado.') : t('Sem seleção, o efeito vai para o clipe sob o cursor.')}</p>
+    <div className="tiles">{(group === 'own' ? mine.map(item => [item.id, item.name, item]) : EFFECTS.filter(item => !inside || inside.includes(item[0]))).map(([id, name, item]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} menu={group === 'own' ? ownMenu(item) : undefined} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></Split>;
 }
 export function FiltersPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();

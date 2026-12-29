@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
-import { ANIMATIONS, BLENDS, EASINGS, EFFECTS, FORMATS, HSL_BANDS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TEXT_ANIMATIONS, TRANSITIONS, VOICES, neutral } from '../core/catalog.js';
+import { effectName, transitionOptions } from '../core/own.js';
+import { ANIMATIONS, BLENDS, EASINGS, FORMATS, HSL_BANDS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { MAX_SPEED, MIN_SPEED, clamp, durationOf, endOf, formatTime, localAt, sourceAt } from '../core/time.js';
 import { curveAt } from '../engine/color.js';
@@ -101,7 +102,7 @@ export function TextContent({ clip }) {
 }
 const patchText = (values, key) => S.update(clip => (clip.text ? { text: { ...clip.text, ...values }, name: values.content ?? clip.name } : {}), { key: `text:${key || Object.keys(values).join()}` });
 export function TextStyle({ clip, simple }) {
-  const fonts = useFonts();
+  const fonts = [...S.useStore(s => s.ownFonts), ...useFonts()];
   const { text } = clip;
   const part = (field, values) => patchText({ [field]: { ...text[field], ...values } }, `${field}:${Object.keys(values).join()}`);
   return <>
@@ -263,7 +264,7 @@ function MotionTab({ clip }) {
   </>;
 }
 function EffectsTab({ clip }) {
-  return clip.fx?.length ? <Section title={t('Efeitos')}>{clip.fx.map((effect, index) => <Slider key={effect.id} label={t(EFFECTS.find(item => item[0] === effect.id)?.[1] || effect.id)} value={effect.amount} base={60} min={0} max={100} unit="%" onChange={amount => S.update(item => ({ fx: item.fx.map((old, position) => (position === index ? { ...old, amount } : old)) }), { key: `fx:${effect.id}` })}
+  return clip.fx?.length ? <Section title={t('Efeitos')}>{clip.fx.map((effect, index) => <Slider key={effect.id} label={t(effectName(effect.id))} value={effect.amount} base={60} min={0} max={100} unit="%" onChange={amount => S.update(item => ({ fx: item.fx.map((old, position) => (position === index ? { ...old, amount } : old)) }), { key: `fx:${effect.id}` })}
     extra={<button type="button" className="key" aria-label={t('Tirar')} title={t('Tirar')} onClick={() => toggleEffect(effect.id)}><Trash2 size="1em"/></button>}/>)}</Section>
     : <Empty title={t('Nenhum efeito')}><Button onClick={() => S.setState({ panel: 'effects' })}>{t('Escolher efeito')}</Button></Empty>;
 }
@@ -289,7 +290,7 @@ function ProjectTab() {
 export function TransitionSettings({ clip }) {
   const project = S.useStore(s => s.project);
   const max = Math.max(0.2, Math.min(4, longest(project, clip)));
-  return clip.transition ? <Section title={t('Transição')}><Row label={t('Tipo')}><Select label={t('Tipo')} value={clip.transition.id} onChange={id => applyTransition(id)} options={TRANSITIONS.map(([id, name]) => [id, t(name)])}/></Row><Slider label={t('Duração')} value={clip.transition.d} base={0.6} min={0.1} max={max} step={0.05} unit=" s" onChange={seconds => applyTransition(null, { seconds })}/>
+  return clip.transition ? <Section title={t('Transição')}><Row label={t('Tipo')}><Select label={t('Tipo')} value={clip.transition.id} onChange={id => applyTransition(id)} options={transitionOptions().map(([id, name]) => [id, t(name)])}/></Row><Slider label={t('Duração')} value={clip.transition.d} base={0.6} min={0.1} max={max} step={0.05} unit=" s" onChange={seconds => applyTransition(null, { seconds })}/>
     <div className="buttons"><Button icon={Play} onClick={() => playAround(clip)}>{t('Ver')}</Button><Button onClick={() => applyTransition(clip.transition.id, { all: true, seconds: clip.transition.d })}>{t('Usar em todos os cortes')}</Button><Button icon={Trash2} aria-label={t('Remover')} title={t('Remover')} onClick={() => S.remove()}/></div></Section>
     : <Empty title={t('Corte sem transição')}>{t('Escolha uma transição na biblioteca.')}</Empty>;
 }

@@ -1,7 +1,7 @@
 {
   "name": "edit-master",
   "private": true,
-  "version": "0.9.5",
+  "version": "0.9.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@browsermt/bergamot-translator": "^0.4.9",
+    "@fontsource/anton": "^6.0.1",
     "@fontsource/barlow": "^5.3.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "@tauri-apps/api": "^2.0.0",

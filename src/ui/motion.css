@@ -1,0 +1,108 @@
+/* Movement of the interface. `data-motion`: full, normal, light or off. Everything moves only
+   transform and opacity, which the graphics card does alone. */
+:root { --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --glide: cubic-bezier(.2, .8, .2, 1); --quick: .12s; }
+[data-motion=off] *:not(.spin) { animation: none !important; transition: none !important; }
+
+@keyframes appear { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
+@keyframes grow { from { opacity: 0; transform: scale(.94) translateY(10px); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-22px); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(22px); } }
+@keyframes from-below { from { opacity: 0; transform: translateY(34px); } }
+@keyframes toast { from { opacity: 0; transform: translateX(40px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.86); } }
+
+/* Every level: colours answer the pointer, windows appear softly. */
+[data-motion]:not([data-motion=off]) :is(.btn, .menu-button, .chips button, .toggle, .toggle i, .tile, .theme-card, .rail button, .steps button, .tabs button, .split-index button, .settings-nav button, .media-picture, .start-action, .gear, .new-formats i, .recent-art, .window-bar button, .sounds li, .sounds .btn, .templates button, .home li .tool) { transition: background-color var(--quick), border-color var(--quick), color var(--quick), box-shadow var(--quick), opacity var(--quick), transform var(--quick), left var(--quick); }
+[data-motion=light] :is(.dialog, .menu, .toast, .backdrop) { animation: appear .1s ease-out; }
+
+/* Normal and full. */
+:is([data-motion=normal], [data-motion=full]) .backdrop { animation: appear .18s ease-out; }
+:is([data-motion=normal], [data-motion=full]) .dialog { animation: grow .26s var(--glide); }
+:is([data-motion=normal], [data-motion=full]) .menu { animation: drop .15s var(--glide); transform-origin: top left; }
+:is([data-motion=normal], [data-motion=full]) .toast { animation: toast .28s var(--glide); }
+:is([data-motion=normal], [data-motion=full]) :is(.btn, .chips button, .start-action, .play, .window-bar button, .gear, .tile, .rail button, .steps button):active { transform: scale(.96); }
+:is([data-motion=normal], [data-motion=full]) .gear:hover svg { transform: rotate(60deg); } .gear svg { transition: transform .5s var(--glide); }
+:is([data-motion=normal], [data-motion=full]) :is(.split > .panel-body, .settings-page, .library > .panel-body, .step-panel, .inspector > .panel-body, .section-body) { animation: rise .2s var(--glide); }
+:is([data-motion=normal], [data-motion=full]) .section-title svg { transition: transform .2s var(--glide); }
+:is([data-motion=normal], [data-motion=full]) :is(.start, .choose) > * { animation: rise .36s var(--glide) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+:is(.start, .choose) > :nth-child(2) { --i: 1; } :is(.start, .choose) > :nth-child(3) { --i: 2; }
+
+/* Full: springs, things that enter one after another, and movement between screens. */
+[data-motion=full] { --quick: .2s; }
+[data-motion=full] .dialog { animation: grow .52s var(--spring); }
+[data-motion=full] .menu { animation: drop .4s var(--spring); }
+[data-motion=full] .menu button { animation: rise .24s var(--glide) backwards; animation-delay: calc(var(--n, 0) * 14ms); }
+[data-motion=full] .toast { animation: toast .55s var(--spring); }
+[data-motion=full] .toggle i { transition: left .42s var(--spring), background-color .2s; }
+[data-motion=full] :is(.btn, .chips button, .start-action, .play, .gear, .tile, .mode-tab, .rail button) { transition: background-color .18s, border-color .18s, color .18s, box-shadow .18s, opacity .18s, transform .4s var(--spring); }
+[data-motion=full] :is(.btn.primary, .start-action, .templates li > button:first-child):hover:not(:active, :disabled) { transform: translateY(-2px); }
+[data-motion=full] .start-action > svg { transition: transform .5s var(--spring); } [data-motion=full] .start-action:hover > svg { transform: scale(1.18); } [data-motion=full] .start-action.primary:hover > svg { transform: rotate(90deg) scale(1.18); }
+[data-motion=full] .rail button svg, [data-motion=full] .steps button svg { transition: transform .45s var(--spring); } [data-motion=full] :is(.rail, .steps) button:hover svg { transform: translateY(-2px) scale(1.1); } [data-motion=full] :is(.rail, .steps) button.active svg { transform: scale(1.12); }
+[data-motion=full] .wordmark span { animation: from-left .7s var(--spring) backwards; } [data-motion=full] .wordmark strong { animation: word-block .75s .08s var(--glide) backwards; }
+@keyframes word-block { from { clip-path: inset(0 100% 0 0 round 8px); transform: translateX(-26px); } to { clip-path: inset(0 0 0 0 round 8px); } }
+[data-motion=full] .start-action { animation: rise .6s var(--spring) backwards; animation-delay: .2s; } [data-motion=full] .start-action + .start-action { animation-delay: .28s; }
+[data-motion=full] :is(.quick li, .new-formats button, .templates li) { animation: rise .55s var(--spring) backwards; animation-delay: calc(.12s + var(--n, 0) * 45ms); }
+[data-motion=full] .quick li { animation-delay: calc(.36s + var(--n, 0) * 55ms); }
+[data-motion=full] .recent-art img { transition: transform .6s var(--glide); } [data-motion=full] .quick li:hover img { transform: scale(1.07); }
+[data-motion=full] .new-formats i { transition: transform .5s var(--spring), background-color .2s, border-color .2s, color .2s; } [data-motion=full] .new-formats button:is(:hover, :focus-visible) i { transform: translateY(-6px); }
+[data-motion=full] :is(.tiles > *, .media-grid > *, .theme-grid > *, .sounds > li, .settings-group > div > *, .cuts > li, .stickers > *) { animation: rise .34s var(--glide) backwards; animation-delay: calc(var(--n, 0) * 16ms); }
+[data-motion=full] :is(.tile canvas, .media-picture) { transition: transform .45s var(--spring), box-shadow .18s; } [data-motion=full] .tile:hover canvas, [data-motion=full] .media-card:hover .media-picture { transform: scale(1.045); }
+[data-motion=full] .stickers button { transition: transform .4s var(--spring); } [data-motion=full] .stickers button:hover { transform: scale(1.35); }
+[data-motion=full] .mode-tab[aria-expanded=true] svg { transform: rotate(180deg); }
+[data-motion=full] input[type=range]::-webkit-slider-thumb { transition: transform .3s var(--spring); } [data-motion=full] input[type=range]:active::-webkit-slider-thumb { transform: scale(1.5); }
+[data-motion=full] .bar > * { transition: width .4s linear; }
+/* The editor puts itself together: each panel comes from its side. */
+[data-motion=full] .editor .topbar { animation: drop .4s var(--glide); }
+[data-motion=full] .workspace > .slot { animation: from-below .5s .1s var(--glide) backwards; }
+[data-motion=full] .workspace > .slot[style*=left] { animation-name: from-left; } [data-motion=full] .workspace > .slot[style*=right] { animation-name: from-right; } [data-motion=full] .workspace > .slot[style*=monitor] { animation-name: pop; animation-delay: 0s; }
+/* Clips: the new ones pop in; when a hole closes or an order changes, the others slide to their place. */
+[data-motion=full] .clip.fresh { animation: pop .36s var(--spring); }
+:is([data-motion=normal], [data-motion=full]) .lanes.gliding .clip:not(.moving, .placed) { transition: left .28s var(--glide), width .28s var(--glide); }
+[data-motion=full] .joint { transition: opacity .15s, transform .4s var(--spring); } [data-motion=full] .joint:hover { transform: scale(1.25); }
+
+/* The line under the active tab slides from one to the other. */
+@supports (anchor-name: --a) {
+  [data-motion=full] :is(.steps, .tabs, .rail, .split-index, .chips) { position: relative; anchor-scope: --active; }
+  [data-motion=full] :is(.steps, .tabs, .rail, .split-index, .chips) > button.active { anchor-name: --active; }
+  [data-motion=full] :is(.steps, .tabs, .rail, .chips)::after { content: ''; position: absolute; pointer-events: none; position-anchor: --active; left: anchor(left); right: anchor(right); bottom: 0; height: 2px; background: var(--accent); transition: left .42s var(--glide), right .42s var(--glide), top .42s var(--glide), bottom .42s var(--glide); }
+  [data-motion=full] .split-index::after { content: ''; position: absolute; pointer-events: none; position-anchor: --active; left: 0; width: 2px; top: anchor(top); bottom: anchor(bottom); background: var(--accent); transition: top .36s var(--glide), bottom .36s var(--glide); }
+  [data-motion=full] .chips::after { top: anchor(top); bottom: anchor(bottom); height: auto; z-index: 0; background: var(--hover); border-radius: var(--radius); } [data-motion=full] .chips > button { position: relative; z-index: 1; } [data-motion=full] .chips > button.active { background: none; }
+  [data-motion=full] .steps > button.active, [data-motion=full] .split-index > button.active { box-shadow: none; } [data-motion=full] .tabs > button.active { border-color: transparent; }
+  [data-motion=full][data-shape=round] .chips::after { border-radius: 99px; } [data-motion=full][data-shape=round] .split-index::after { display: none; } [data-motion=full][data-shape=round] :is(.steps, .rail, .tabs)::after { display: none; }
+}
+
+/* A change of theme melts from one to the other. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .38s; }
+/* A copy of what has just closed, on its way out. */
+.leaving, .leaving * { pointer-events: none !important; animation: none !important; }
+
+/* Who enters first. */
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(2) { --n: 1; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(3) { --n: 2; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(4) { --n: 3; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(5) { --n: 4; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(6) { --n: 5; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(7) { --n: 6; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(8) { --n: 7; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(9) { --n: 8; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(10) { --n: 9; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(11) { --n: 10; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(12) { --n: 11; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(13) { --n: 12; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(14) { --n: 13; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(15) { --n: 14; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(16) { --n: 15; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(17) { --n: 16; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(18) { --n: 17; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(19) { --n: 18; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(20) { --n: 19; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(21) { --n: 20; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(22) { --n: 21; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(23) { --n: 22; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(24) { --n: 23; }
+:is(.menu, .quick ul, .new-formats, .templates ul, .tiles, .media-grid, .theme-grid, .sounds, .settings-group > div, .cuts, .stickers) > :nth-child(n+25) { --n: 24; }
+
+@media (prefers-reduced-motion: reduce) { :root *:not(.spin) { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }

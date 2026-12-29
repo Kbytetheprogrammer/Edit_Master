@@ -28,7 +28,7 @@ const has = s => s.selection.length > 0;
 
 /** id: [name, keys, action, when it is available] */
 export const COMMANDS = {
-  new: ['Novo projeto', 'Ctrl+N', async () => { if (await S.leave()) S.newProject(); }],
+  new: ['Novo projeto', 'Ctrl+N', async () => { if (await S.leave()) S.startNew(); }],
   open: ['Abrir projeto', 'Ctrl+O', async () => { if (await S.leave()) S.openProject(); }],
   save: ['Salvar', 'Ctrl+S', () => S.saveProject()],
   saveAs: ['Salvar como', 'Ctrl+Shift+S', () => S.saveProject({ as: true })],
@@ -67,7 +67,8 @@ export const COMMANDS = {
   forwardSecond: ['Avançar 1 segundo', 'Shift+ArrowRight', go(() => 1)],
   previousCut: ['Corte anterior', 'ArrowUp', cutPoint(-1)],
   nextCut: ['Próximo corte', 'ArrowDown', cutPoint(1)],
-  fullscreen: ['Tela cheia', 'F', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.querySelector('.stage')?.requestFullscreen(); }],
+  window: ['Alternar tela cheia e janela', 'F11', () => setSettings('look', { window: getSettings().look.window === 'full' ? 'window' : 'full' })],
+  fullscreen: ['Monitor em tela cheia', 'F', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.querySelector('.stage')?.requestFullscreen(); }],
   zoomIn: ['Aproximar a linha do tempo', 'Ctrl+=', zoom(1.35)],
   zoomOut: ['Afastar a linha do tempo', 'Ctrl+-', zoom(1 / 1.35)],
   zoomFit: ['Ver tudo na linha do tempo', 'Ctrl+0', () => window.dispatchEvent(new Event('ajustar-linha'))],
@@ -104,7 +105,7 @@ export function onKey(event) {
   // Space on a button would press it twice.
   if (combo === 'Space' && event.target.closest?.('button')) event.target.blur();
   const id = Object.keys(COMMANDS).find(name => keysOf(name) === combo);
-  if (!id || (screen !== 'editor' && !['new', 'open', 'settings', 'help'].includes(id))) return;
+  if (!id || (screen !== 'editor' && !['new', 'open', 'settings', 'help', 'window'].includes(id))) return;
   event.preventDefault();
   run(id);
 }

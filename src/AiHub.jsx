@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { openDialog } from './lab.js';
 import { parseSrt } from './editing.js';
 import { makeSrt } from './core/captions.js';
 import { safeStorageGet, safeStorageSet } from './storage.js';
 import { command, errorText } from './api.js';
-import { Button, Chips, Row, Section, Select } from './ui/kit.jsx';
+import { Button, Chips, Row, Select } from './ui/kit.jsx';
 import { Feedback, KeyField } from './ui/HubParts.jsx';
 import { Captioner, Models, Translator, Working } from './ui/Captioning.jsx';
-import { whisperPaths } from './ui/tools.js';
-import { getSettings } from './ui/settings.js';
 import { getState } from './ui/store.js';
 import { t } from './ui/text.js';
 
@@ -92,7 +89,7 @@ function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles =
           mediaType: targetMedia.type,
           duration: Number(targetMedia.duration) || 0,
           language: language || 'auto',
-          ffmpegPath: getSettings().video.ffmpeg || getState().tools.ffmpegPath || null,
+          ffmpegPath: getState().tools.ffmpegPath || null,
         });
       }
       const cues = parseSrt(srtText, targetMedia.id, () => crypto.randomUUID());
@@ -123,18 +120,6 @@ function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles =
   </>;
 }
 
-/** Whisper files chosen by hand, for who has another build or model. */
-function WhisperFiles() {
-  const [paths, setPaths] = useState(whisperPaths);
-  const pick = async (kind, title, extension) => {
-    const path = await openDialog({ multiple: false, title, filters: [{ name: title, extensions: [extension] }] });
-    if (path) { safeStorageSet(`edit-master-whisper-${kind}`, path); setPaths(whisperPaths()); }
-  };
-  return <Section title={t('Arquivos do Whisper')} open={!paths.whisper || !paths.model}>
-    <Row label={t('Programa')} hint={paths.whisper || t('Não encontrado')}><Button onClick={() => pick('executable', t('Escolher whisper-cli.exe'), 'exe')}>{t('Escolher')}</Button></Row>
-    <Row label={t('Modelo')} hint={paths.model || t('Não encontrado')}><Button onClick={() => pick('model', t('Escolher um modelo do Whisper'), 'bin')}>{t('Escolher')}</Button></Row></Section>;
-}
-
 const PARTS = [['caption', 'Legendar'], ['translate', 'Traduzir'], ['models', 'Modelos'], ['keys', 'Com chave própria']];
 export default function AiHub(props) {
   const [part, setPart] = useState('caption');
@@ -142,6 +127,6 @@ export default function AiHub(props) {
   return <div className="hub"><Chips label={t('AI Hub')} value={part} onChange={setPart} options={PARTS.map(([id, name]) => [id, t(name)])}/>
     {part === 'caption' && <Captioner language={language} onLanguage={setLanguage}/>}
     {part === 'translate' && <Translator/>}
-    {part === 'models' && <><Models/><WhisperFiles/></>}
+    {part === 'models' && <Models/>}
     {part === 'keys' && <Services {...props}/>}<Working/></div>;
 }

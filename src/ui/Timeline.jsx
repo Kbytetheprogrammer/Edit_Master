@@ -70,7 +70,7 @@ const ClipArt = memo(function ClipArt({ clip, media, width, height, top, from, t
   return <canvas ref={canvas} className="clip-art" style={{ left, top, width: right - left, height }}/>;
 });
 
-const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, shift, pictures, waves, view, joined, band, onDown, onTrim }) {
+const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, shift, pictures, waves, view, joined, band, enter, onDown, onTrim }) {
   const width = durationOf(clip) * zoom;
   const left = clip.start * zoom;
   const Icon = ICONS[clip.type] || Video;
@@ -78,7 +78,7 @@ const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, s
   const keys = selected && clip.kf ? [...new Set(Object.values(clip.kf).flat().filter(frame => frame.t >= clip.in - 0.01 && frame.t <= clip.out + 0.01).map(frame => Math.round(localAt(clip, frame.t) * 1000) / 1000))] : [];
   const speed = clip.curve ? t('curva') : clip.speed !== 1 ? `${(+clip.speed).toFixed(2).replace(/\.?0+$/, '')}×` : '';
   const steps = hasSteps(stepsOf(clip));
-  return <div className={cx('clip', kind, selected && 'selected', locked && 'locked', media?.missing && 'missing', shift && 'moving', clip.group && 'grouped')} style={{ left, width: Math.max(4, width), height: height - 4, transform: shift ? `translate(${shift.x}px, ${shift.y}px)` : undefined }}
+  return <div className={cx('clip', kind, selected && 'selected', locked && 'locked', media?.missing && 'missing', shift && 'moving', clip.group && 'grouped', enter)} style={{ left, width: Math.max(4, width), height: height - 4, transform: shift ? `translate(${shift.x}px, ${shift.y}px)` : undefined }}
     onPointerDown={event => onDown(event, clip)} onContextMenu={event => onDown(event, clip)} title={`${clip.name || t('Clipe')} · ${formatTime(durationOf(clip))}`} role="button" tabIndex={-1} aria-label={clip.name || t('Clipe')} aria-pressed={selected}>
     {(pictures || waves) && media && <ClipArt clip={clip} media={media} width={width} height={height - 6 - (kind === 'overlay' ? 0 : band)} top={kind === 'overlay' ? 0 : band} from={view[0] - left} to={view[1] - left} pictures={pictures} waves={waves && !clip.muted}/>}
     {width > 26 && <span className="clip-name"><Icon size="1em" aria-hidden/><b>{media?.missing ? `${t('Arquivo perdido')}: ` : ''}{clip.text ? clip.text.content : clip.symbol || clip.name}</b>{speed && <em>{speed}</em>}{clip.freeze !== undefined && <Snowflake size="0.9em"/>}{steps && <Star size="0.9em"/>}{clip.muted && <VolumeX size="0.9em"/>}</span>}
@@ -150,6 +150,15 @@ export function clipMenu(event, clip) {
 export default function Timeline({ simple = false }) {
   const { project, selection, zoom, transition, range, media, past, future } = S.useStore(s => ({ project: s.project, selection: s.selection, zoom: s.zoom, transition: s.transition, range: s.range, media: s.media, past: s.past.length, future: s.future.length }));
   const receiving = S.useStore(s => Boolean(s.drag));
+  // After an edit (never while zooming or dragging) clips slide to their new place.
+  const still = useRef(new Set()); const pressing = useRef(false);
+  const seen = useRef(null); const [settling, setSettling] = useState(false);
+  const fresh = useMemo(() => (seen.current ? new Set(project.clips.filter(clip => !seen.current.has(clip.id)).map(clip => clip.id)) : new Set()), [project.clips]);
+  useLayoutEffect(() => {
+    const first = !seen.current; seen.current = new Set(project.clips.map(clip => clip.id));
+    if (first) return undefined;
+    setSettling(true); const timer = setTimeout(() => { setSettling(false); if (!pressing.current) still.current = new Set(); }, 420); return () => clearTimeout(timer);
+  }, [project.clips]);
   const settings = useSettings();
   const { snap, followPlayhead } = settings.editor;
   const scroller = useRef(null); const head = useRef(null); const heads = useRef(null);
@@ -255,7 +264,7 @@ export default function Timeline({ simple = false }) {
       result = { ids, delta, target };
       setGuide(line); setDrag({ ids: new Set(ids), x: delta * zoom, y, target });
     }, () => {
-      setDrag(null); setGuide(null);
+      setDrag(null); setGuide(null); still.current = new Set(result?.ids);
       if (!result) { if (already && !add && S.getState().selection.length > 1) S.select([clip.id]); if (settings.editor.seekOnClick && !result) S.getPlayer()?.seek(clamp(origin.x / zoom, clip.start, endOf(clip) - 0.001)); return; }
       const { ids, delta, target } = result;
       S.edit(project_ => (target === 'new' ? (ids.length === 1 ? P.moveToNewTrack(project_, ids[0], clip.start + delta) : P.moveClips(project_, ids, delta)) : P.moveClips(project_, ids, delta, target === clip.track ? null : target)));
@@ -272,6 +281,7 @@ export default function Timeline({ simple = false }) {
     const key = `trim:${clip.id}:${Date.now()}`;
     let changed = false;
     S.getPlayer()?.pause();
+    pressing.current = true; still.current = new Set([clip.id]);
     follow(event, next => {
       let time = (edge === 'start' ? clip.start : endOf(clip)) + (next.clientX - origin) / zoom;
       const found = snap ? P.snap(time, P.snapPoints(base, [clip.id], S.now()), reach) : null;
@@ -280,7 +290,7 @@ export default function Timeline({ simple = false }) {
       S.edit(() => P.trimClip(base, clip.id, edge, time, limit), { key });
       const now_ = P.clipById(S.getState().project, clip.id);
       if (now_ && clip.type !== 'audio') S.getPlayer()?.seek(edge === 'start' ? now_.start : endOf(now_) - 0.02);
-    }, () => { setGuide(null); if (!changed) S.getPlayer()?.seek(edge === 'start' ? clip.start : endOf(clip) - 0.02); });
+    }, () => { pressing.current = false; setGuide(null); if (!changed) S.getPlayer()?.seek(edge === 'start' ? clip.start : endOf(clip) - 0.02); });
   }, [zoom, snap, reach]);
 
   const onEmpty = event => {
@@ -338,11 +348,11 @@ export default function Timeline({ simple = false }) {
       <div className="timeline-scroll" ref={scroller} onScroll={readView}>
         <div className="timeline-area" style={{ width, minHeight: `max(100%, ${tall + HEAD + 40}px)` }}>
           <Ruler zoom={zoom} view={view} fps={project.canvas.fps} markers={project.markers} range={range}/>
-          <div className="lanes" ref={lanes} onPointerDown={onEmpty}>
+          <div className={cx('lanes', settling && !drag && 'gliding')} ref={lanes} onPointerDown={onEmpty}>
             <div className={cx('lane spare', drag?.target === 'new' && 'target')} style={{ top: 0, height: SPARE }}>{(receiving || drag) && <span>{t('Nova camada')}</span>}</div>
             {rows.map(({ track, top, height }) => <div key={track.id} className={cx('lane', track.kind, track.main && 'main', track.hidden && 'off', drag?.target === track.id && 'target')} style={{ top, height }}/>)}
             {rows.map(({ track, top, height }) => <div key={track.id} className="lane-clips" style={{ top }}>
-              {project.clips.filter(clip => clip.track === track.id && endOf(clip) * zoom > from && clip.start * zoom < to).map(clip => <Clip key={clip.id} clip={clip} media={byId.get(clip.mediaId)} zoom={zoom} height={height} selected={selection.includes(clip.id)} locked={track.locked}
+              {project.clips.filter(clip => clip.track === track.id && endOf(clip) * zoom > from && clip.start * zoom < to).map(clip => <Clip key={clip.id} enter={fresh.has(clip.id) ? 'fresh' : still.current.has(clip.id) ? 'placed' : ''} clip={clip} media={byId.get(clip.mediaId)} zoom={zoom} height={height} selected={selection.includes(clip.id)} locked={track.locked}
                 shift={drag?.ids.has(clip.id) ? drag : null} pictures={settings.power.thumbnails} waves={settings.power.waveforms} view={view} joined={neighbours.has(clip.id)} band={Math.round(17 * settings.look.textSize / 100)} onDown={onDown} onTrim={onTrim}/>)}
             </div>)}
             {guide !== null && <i className="snap-line" style={{ left: guide * zoom }}/>}

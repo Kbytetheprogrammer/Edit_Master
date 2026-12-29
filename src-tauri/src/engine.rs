@@ -33,8 +33,6 @@ type Outcome<T> = Result<T, String>;
 #[derive(Default, Clone)]
 struct Paths {
     ffmpeg: PathBuf,
-    /// The FFmpeg that came with the setup, to go back to it.
-    bundled: PathBuf,
     /// Processed copies, proxies and voices. The interface may read this folder.
     derived: PathBuf,
     /// Recovery files, previous versions, templates and themes.
@@ -52,6 +50,7 @@ static PATHS: LazyLock<Mutex<Paths>> = LazyLock::new(Default::default);
 static JOBS: LazyLock<Mutex<HashMap<String, Job>>> = LazyLock::new(Default::default);
 static DECODERS: LazyLock<Mutex<HashMap<u32, Arc<Mutex<Decoder>>>>> = LazyLock::new(Default::default);
 static ENCODERS: LazyLock<Mutex<HashMap<u32, Arc<Mutex<Option<Encoder>>>>>> = LazyLock::new(Default::default);
+static LIBRARY: LazyLock<Mutex<PathBuf>> = LazyLock::new(Default::default);
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
 /// A panic in one operation must not make every later one fail.
@@ -62,11 +61,18 @@ pub(crate) fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn configure(ffmpeg: Option<PathBuf>, derived: PathBuf, data: PathBuf) {
     let _ = fs::create_dir_all(&derived);
     let _ = fs::create_dir_all(&data);
+    for folder in ["meus-sons", "fontes"] { let _ = fs::create_dir_all(data.join(folder)); }
     let ffmpeg = ffmpeg.unwrap_or_default();
-    *lock(&PATHS) = Paths { bundled: ffmpeg.clone(), ffmpeg, derived, data };
+    *lock(&PATHS) = Paths { ffmpeg, derived, data };
 }
 
 fn paths() -> Paths { lock(&PATHS).clone() }
+
+/// Where the music, the sounds and the lessons that come with the program are.
+pub fn set_library(folder: PathBuf) { *lock(&LIBRARY) = folder; }
+pub fn fonts_folder() -> PathBuf { paths().data.join("fontes") }
+/// Sounds the person keeps for every project.
+pub fn own_sounds() -> PathBuf { paths().data.join("meus-sons") }
 
 pub(crate) fn data_folder() -> PathBuf { paths().data }
 
@@ -84,7 +90,7 @@ fn ffmpeg() -> Outcome<PathBuf> {
     let path = paths().ffmpeg;
     if path.is_file() { return Ok(path); }
     if cfg!(not(target_os = "windows")) { return Ok("ffmpeg".into()); }
-    Err("O FFmpeg não está instalado. Abra o setup do Edit Master e marque o FFmpeg, ou escolha um ffmpeg.exe em Configurações › Vídeo e áudio.".into())
+    Err("O FFmpeg não está instalado. Abra o setup do Edit Master e marque o FFmpeg.".into())
 }
 
 fn ffprobe() -> Outcome<PathBuf> {
@@ -850,7 +856,7 @@ fn words(request: WordsRequest) -> Outcome<Value> {
 /// Text files the interface may read or write where the person chose.
 fn text_file(path: &str) -> Outcome<PathBuf> {
     let path = PathBuf::from(path);
-    let allowed = ["cube", "srt", "txt", "emtema"];
+    let allowed = ["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag"];
     let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
     if allowed.contains(&extension.as_str()) { Ok(path) } else { Err("Tipo de arquivo não permitido.".into()) }
 }
@@ -889,6 +895,75 @@ fn store_list(bucket: &str) -> Outcome<Value> {
         }).collect::<Vec<_>>();
     items.sort_by(|left, right| right.cmp(left));
     Ok(json!(items.into_iter().map(|(modified, name)| json!({ "name": name, "modified": modified })).collect::<Vec<_>>()))
+}
+
+/// The library that came with the program and the sounds the person keeps, newest first.
+fn sounds() -> Outcome<Value> {
+    let mut own = fs::read_dir(own_sounds()).into_iter().flatten().flatten()
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| (entry.metadata().and_then(|data| data.created().or_else(|_| data.modified())).ok(), entry.path())).collect::<Vec<_>>();
+    own.sort_by(|left, right| right.cmp(left));
+    Ok(json!({
+        "folder": lock(&LIBRARY).to_string_lossy(),
+        "own": own.into_iter().map(|(_, path)| json!({ "name": path.file_stem().unwrap_or_default().to_string_lossy(), "path": path.to_string_lossy() })).collect::<Vec<_>>(),
+    }))
+}
+
+/// What this computer has, to recommend a performance profile. Nothing leaves the program.
+fn machine() -> Value {
+    #[cfg(target_os = "windows")]
+    let bytes = {
+        #[repr(C)]
+        struct MemoryStatus { length: u32, load: u32, total: u64, rest: [u64; 6] }
+        #[link(name = "kernel32")]
+        extern "system" { fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32; }
+        let mut status = MemoryStatus { length: std::mem::size_of::<MemoryStatus>() as u32, load: 0, total: 0, rest: [0; 6] };
+        if unsafe { GlobalMemoryStatusEx(&mut status) } != 0 { status.total } else { 0 }
+    };
+    #[cfg(not(target_os = "windows"))]
+    let bytes = fs::read_to_string("/proc/meminfo").ok()
+        .and_then(|text| text.lines().next().and_then(|line| line.split_whitespace().nth(1)).and_then(|value| value.parse::<u64>().ok())).unwrap_or(0) * 1024;
+    json!({ "threads": std::thread::available_parallelism().map_or(0, |count| count.get()), "memory": (bytes as f64 / 1_073_741_824.0 * 10.0).round() / 10.0 })
+}
+
+/// Fonts the person brought for the texts.
+fn own_fonts() -> Outcome<Value> {
+    let mut files = fs::read_dir(fonts_folder()).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.is_file()).collect::<Vec<_>>();
+    files.sort();
+    Ok(json!(files.iter().map(|path| json!({ "name": path.file_stem().unwrap_or_default().to_string_lossy(), "path": path.to_string_lossy() })).collect::<Vec<_>>()))
+}
+
+fn own_font_add(file: &str) -> Outcome<Value> {
+    let source = PathBuf::from(file);
+    let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !["ttf", "otf", "woff", "woff2"].contains(&extension.as_str()) { return Err("Escolha uma fonte TTF, OTF ou WOFF.".into()); }
+    let name = clean_name(&source.file_stem().unwrap_or_default().to_string_lossy())?;
+    let target = fonts_folder().join(format!("{name}.{extension}"));
+    if source != target { fs::copy(&source, &target).map_err(|error| format!("Não foi possível guardar a fonte: {error}"))?; }
+    Ok(json!({ "name": name, "path": target.to_string_lossy() }))
+}
+
+/// Copy sounds into the personal library, so that they stay even if the original goes away.
+fn sounds_add(files: &[String]) -> Outcome<Value> {
+    let folder = own_sounds();
+    fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta de dados: {error}"))?;
+    for file in files {
+        let source = PathBuf::from(file);
+        let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !["mp3", "wav", "ogg", "opus", "m4a", "aac", "flac", "wma", "aiff", "aif"].contains(&extension.as_str()) { return Err("Escolha arquivos de som, como MP3, WAV ou M4A.".into()); }
+        let name = clean_name(&source.file_stem().unwrap_or_default().to_string_lossy()).unwrap_or_else(|_| "Som".into());
+        let target = (1..1000).map(|number| folder.join(if number == 1 { format!("{name}.{extension}") } else { format!("{name} {number}.{extension}") }))
+            .find(|path| !path.exists()).ok_or("Já existem muitos sons com este nome.")?;
+        fs::copy(&source, target).map_err(|error| format!("Não foi possível guardar o som: {error}"))?;
+    }
+    sounds()
+}
+
+fn sounds_remove(path: &str) -> Outcome<Value> {
+    let path = PathBuf::from(path);
+    if path.parent() != Some(own_sounds().as_path()) { return Err("Este som não está em Meus sons.".into()); }
+    fs::remove_file(&path).map_err(|error| format!("Não foi possível remover o som: {error}"))?;
+    sounds()
 }
 
 /// Look for lost files by name inside a folder.
@@ -1050,12 +1125,12 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "save_recording" => save_recording(input["rate"].as_u64().unwrap_or(48_000) as u32, body)?,
         "samples" => samples(input["clear"].as_bool().unwrap_or(false))?,
         "derived" => derived_files(args(input["keep"].clone())?)?,
-        "set_ffmpeg" => {
-            let path = if text("path").is_empty() { paths().bundled } else { PathBuf::from(text("path")) };
-            if !path.is_file() { return Err("Selecione um ffmpeg.exe válido.".into()); }
-            lock(&PATHS).ffmpeg = path;
-            Value::Null
-        }
+        "machine" => machine(),
+        "own_fonts" => own_fonts()?,
+        "own_font_add" => own_font_add(&text("path"))?,
+        "sounds" => sounds()?,
+        "sounds_add" => sounds_add(&args::<Vec<String>>(input["paths"].clone())?)?,
+        "sounds_remove" => sounds_remove(&text("path"))?,
         _ => return Err(format!("Operação desconhecida: {operation}")),
     };
     Ok(Reply::Json(result))
@@ -1212,6 +1287,23 @@ mod tests {
         assert!((cuts[0].as_f64().unwrap() - 1.0).abs() < 0.05, "{cuts}");
         let light = ask("proxy", json!({ "path": path, "start": 0.0, "duration": 2.0 })).unwrap();
         assert_eq!(light["height"], 180, "a cópia leve nunca aumenta o vídeo");
+    }
+
+    #[test]
+    fn keeps_the_sounds_of_the_person() {
+        let Some(bench) = Bench::new() else { return };
+        let original = bench.0.join("Risada d'água.wav");
+        fs::write(&original, b"som").unwrap();
+        for _ in 0..2 { ask("sounds_add", json!({ "paths": [original] })).unwrap(); }
+        fs::remove_file(&original).unwrap();
+        let list = ask("sounds", json!({})).unwrap();
+        let own = list["own"].as_array().unwrap();
+        assert_eq!(own.len(), 2, "{list}");
+        assert!(own.iter().all(|item| Path::new(item["path"].as_str().unwrap()).is_file()), "{list}");
+        assert!(ask("sounds_add", json!({ "paths": ["/x/programa.exe"] })).is_err());
+        assert!(ask("sounds_remove", json!({ "path": "/x/outro.wav" })).is_err(), "só apaga o que está em Meus sons");
+        for item in own { ask("sounds_remove", json!({ "path": item["path"] })).unwrap(); }
+        assert!(ask("sounds", json!({})).unwrap()["own"].as_array().unwrap().is_empty());
     }
 
     #[test]

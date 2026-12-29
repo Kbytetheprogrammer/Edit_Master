@@ -1,8 +1,10 @@
 // Draws the montage with the graphics card. The monitor and the export share this class.
 import { BLENDS, EFFECTS, MASKS, TRANSITIONS } from '../core/catalog.js';
+import { isOwn } from '../core/own.js';
 import { ease } from '../core/time.js';
 import { BLUR, COPY, FROM_YUV, LOOK, NEEDS_BLUR, TO_YUV, VERTEX, VERTEX_PLACE, effectShader, placeShader, transitionShader } from './shaders.js';
 import { curveTable } from './color.js';
+import { ownShader } from './ownShaders.js';
 
 const BLEND_NUMBER = new Map(BLENDS.map(([id], index) => [id, index]));
 const MASK_NUMBER = new Map(MASKS.map(([id], index) => [id, index + 1]));
@@ -64,6 +66,13 @@ export class Renderer {
     entry = { program, at: new Map() };
     this.programs.set(name, entry);
     return entry;
+  }
+
+  /** Code brought by the person: a mistake in it leaves the picture as it was, never the monitor broken. */
+  ownProgram(id) {
+    const name = `own:${id}`;
+    if (this.programs.has(name)) return this.programs.get(name);
+    try { return this.program(name, () => ownShader(id)); } catch (error) { console.warn(error.message); if (!this.gl.isContextLost()) this.programs.set(name, null); return null; }
   }
 
   use(entry, uniforms = {}) {
@@ -255,7 +264,7 @@ export class Renderer {
     let current = input;
     const step = (name, fragment, uniforms) => {
       const target = this.take(width, height);
-      this.use(this.program(name, fragment), uniforms);
+      this.use(typeof fragment === 'function' ? this.program(name, fragment) : fragment, uniforms);
       this.draw(target);
       if (current.borrowed) this.release(current.borrowed);
       current = { texture: target.texture, width, height, borrowed: target };
@@ -279,7 +288,17 @@ export class Renderer {
     const soften = radius => { const target = this.blur(current.texture, width, height, radius); if (current.borrowed) this.release(current.borrowed); current = { texture: target.texture, width: target.width, height: target.height, borrowed: target }; };
     if (look.blur > 0) soften((look.blur / 100) ** 1.5 * height * 0.09);
     if (!resources.noEffects) for (const effect of look.effects) {
-      const id = EFFECTS[effect.number][0];
+      const { id } = effect;
+      if (isOwn(id)) {
+        const program = this.ownProgram(id);
+        if (!program) continue;
+        // Those shaders count the rows from below.
+        const upright = this.take(width, height);
+        this.use(this.program('copy', () => COPY), { t: current.texture, up: 1 }); this.draw(upright);
+        step('', program, { t: current.texture, iChannel0: upright.texture, size: [width, height], a: effect.amount, time: item.local });
+        this.release(upright);
+        continue;
+      }
       const soft = NEEDS_BLUR.has(id) ? this.blur(current.texture, width, height, height * 0.022) : null;
       step(`fx:${id}`, () => effectShader(id), { t: current.texture, b: soft?.texture || this.empty, size: [width, height], a: effect.amount, time: item.local });
       this.release(soft);
@@ -384,8 +403,9 @@ export class Renderer {
 
   mixSides(target, from, to, id, share) {
     const { gl } = this;
+    const mine = isOwn(id) && this.ownProgram(id);
     const known = TRANSITIONS.some(item => item[0] === id) ? id : 'fade';
-    this.use(this.program(`tr:${known}`, () => transitionShader(known)), { ta: from, tb: to, size: [target.width, target.height], p: share, e: ease('inout', share) });
+    this.use(mine || this.program(`tr:${known}`, () => transitionShader(known)), { ta: from, tb: to, size: [target.width, target.height], p: share, e: ease('inout', share) });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.draw(target);
     gl.disable(gl.BLEND);
@@ -441,8 +461,9 @@ export class Renderer {
   /** Compile ahead of time, so playback does not stop when an effect appears. */
   warm(project) {
     const visit = clip => {
-      clip.fx?.forEach(({ id }) => EFFECTS.some(effect => effect[0] === id) && this.program(`fx:${id}`, () => effectShader(id)));
-      if (clip.transition) this.program(`tr:${clip.transition.id}`, () => transitionShader(clip.transition.id));
+      clip.fx?.forEach(({ id }) => (isOwn(id) ? this.ownProgram(id) : EFFECTS.some(effect => effect[0] === id) && this.program(`fx:${id}`, () => effectShader(id))));
+      if (clip.transition && isOwn(clip.transition.id)) this.ownProgram(clip.transition.id);
+      else if (TRANSITIONS.some(item => item[0] === clip.transition?.id)) this.program(`tr:${clip.transition.id}`, () => transitionShader(clip.transition.id));
       clip.inner?.clips.forEach(visit);
     };
     project.clips.forEach(visit);

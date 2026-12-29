@@ -8,7 +8,7 @@ import { command, engine, fileUrl } from '../api.js';
 import { clearRuntimeDiagnostics } from '../runtimeDiagnostics.js';
 import * as S from './store.js';
 import { COMMANDS, comboOf, keysOf, showKeys } from './commands.js';
-import { PROFILES, SHAPES, allThemes, currentTheme, getSettings, loadFontFile, resetSettings, setSettings, useSettings } from './settings.js';
+import { PROFILES, PROFILE_NAMES, SHAPES, allThemes, currentTheme, getSettings, loadFontFile, resetSettings, setSettings, useSettings } from './settings.js';
 import { contrast } from './themes.js';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
@@ -110,6 +110,19 @@ function Copies() {
   };
   return <><span className="value">{space ? size(space.bytes) : '…'}</span><Button icon={Trash2} disabled={!space?.count} onClick={clear}>{t('Apagar')}</Button></>;
 }
+/** FFmpeg and Whisper come with the setup and are used by themselves. */
+function Included({ tool }) {
+  const tools = S.useStore(state => state.tools);
+  return <span className="value">{tools[tool] ? t('Incluído, já em uso') : t('Não instalado. Abra o setup e marque esta parte.')}</span>;
+}
+function Computer() {
+  const machine = S.useStore(state => state.machine); const { profile } = useSettings().power;
+  useEffect(() => { S.lookAtMachine(); }, []);
+  if (!machine) return null;
+  const name = t(PROFILE_NAMES[machine.profile]);
+  return <><span className="value">{t('Recomendado: {name}', { name })}</span>{profile !== machine.profile && <Button onClick={() => setSettings('power', { ...PROFILES[machine.profile], profile: machine.profile })}>{t('Usar')}</Button>}</>;
+}
+const machineText = () => { const machine = S.getState().machine; return machine ? S.describeMachine(machine) : ''; };
 function Version() { const [version, setVersion] = useState(''); useEffect(() => { command('get_app_version').then(setVersion).catch(() => {}); }, []); return <span className="value">{version}</span>; }
 const update = async () => {
   const path = await pickFile(t('Escolher o setup da nova versão'), t('Setup do Edit Master'), ['exe']);
@@ -152,9 +165,10 @@ function pages(settings, search) {
         choose('Onde aparece', '', look.wallpaperPlace, [['home', 'Só na tela inicial'], ['all', 'Em todo o programa']], wallpaperPlace => L({ wallpaperPlace })), choose('Ajuste', '', look.wallpaperMode, [['cover', 'Preencher'], ['contain', 'Caber inteira'], ['tile', 'Lado a lado']], wallpaperMode => L({ wallpaperMode })),
         slide('Escurecer', { value: look.wallpaperDim, base: 45, min: 0, max: 90, unit: '%', onChange: wallpaperDim => L({ wallpaperDim }) }), slide('Desfoque', { value: look.wallpaperBlur, min: 0, max: 40, unit: ' px', onChange: wallpaperBlur => L({ wallpaperBlur }) })]],
     ]],
-    ['panels', 'Painéis e janelas', PanelsTopLeft, ['look', ['density', 'swapPanels', 'monitorTop', 'buttonLabels', 'clock', 'scrollbars', 'cursor']], [
+    ['panels', 'Painéis e janelas', PanelsTopLeft, ['look', ['window', 'gear', 'density', 'swapPanels', 'monitorTop', 'buttonLabels', 'clock', 'scrollbars', 'cursor']], [
       ['Disposição', [choose('Espaçamento', '', look.density, [['compact', 'Compacto'], ['normal', 'Normal'], ['wide', 'Espaçoso']], density => L({ density })), toggle('Ajustes à esquerda', 'Troca de lado a biblioteca e os ajustes.', look.swapPanels, swapPanels => L({ swapPanels })), toggle('Linha do tempo embaixo', 'Desligado, ela fica em cima do monitor.', look.monitorTop, monitorTop => L({ monitorTop })),
         row('Tamanho dos painéis', 'Arraste as divisórias no editor para mudar.', <Button icon={RotateCcw} onClick={() => resetSettings('layout')}>{t('Restaurar')}</Button>)]],
+      ['Janela do programa', [choose('Modo de exibição', 'F11 alterna entre tela cheia e janela.', look.window, [['full', 'Tela cheia'], ['window', 'Janela'], ['borderless', 'Janela sem borda']], window => L({ window })), choose('Engrenagem das configurações', '', look.gear, [['left', 'À esquerda'], ['right', 'À direita']], gear => L({ gear }))]],
       ['Elementos', [toggle('Nomes embaixo dos ícones', '', look.buttonLabels, buttonLabels => L({ buttonLabels })), toggle('Relógio na barra de cima', '', look.clock, clock => L({ clock })), choose('Barras de rolagem', '', look.scrollbars, [['thin', 'Finas'], ['normal', 'Normais'], ['wide', 'Largas']], scrollbars => L({ scrollbars })), choose('Cursor do mouse', '', look.cursor, [['normal', 'Normal'], ['large', 'Grande']], cursor => L({ cursor }))]],
     ]],
     ['editor', 'Editor', SlidersHorizontal, ['editor'], [
@@ -166,7 +180,8 @@ function pages(settings, search) {
     ]],
     ['shortcuts', 'Atalhos', Keyboard, ['shortcuts'], [['Atalhos do teclado', [{ label: t('Atalhos do teclado'), full: <Shortcuts search={search}/>, always: true }]]]],
     ['power', 'Otimização', Gauge, ['power'], [
-      ['Perfil', [{ label: t('Perfil'), full: <div className="profiles">{[['light', 'Leve', 'Computador fraco. Desliga o que pesa.'], ['balanced', 'Equilibrado', 'Diminui a qualidade só quando precisa.'], ['full', 'Completo', 'Computador forte. Prévia sempre inteira.']].map(([id, name, about]) => <button type="button" key={id} aria-pressed={power.profile === id} className={cx(power.profile === id && 'active')} onClick={() => setSettings('power', { ...PROFILES[id], profile: id })}><b>{t(name)}</b><small>{t(about)}</small></button>)}</div> }]],
+      ['Perfil', [{ label: t('Perfil'), full: <div className="profiles">{[['light', PROFILE_NAMES.light, 'Computador fraco. Desliga o que pesa.'], ['balanced', PROFILE_NAMES.balanced, 'Diminui a qualidade só quando precisa.'], ['full', PROFILE_NAMES.full, 'Computador forte. Prévia inteira e todas as animações.']].map(([id, name, about]) => <button type="button" key={id} aria-pressed={power.profile === id} className={cx(power.profile === id && 'active')} onClick={() => setSettings('power', { ...PROFILES[id], profile: id })}><b>{t(name)}</b><small>{t(about)}</small></button>)}</div> }, { label: t('Este computador'), hint: machineText(), control: <Computer/> }]],
+      ['Interface', [choose('Animações', 'As completas são as mais fluidas e usam mais a placa de vídeo.', look.animations ? power.motion : 'off', [['full', 'Completas'], ['normal', 'Normais'], ['light', 'Só o essencial'], ['off', 'Desligadas']], motion => { if (motion === 'off') L({ animations: false }); else { L({ animations: true }); W({ motion }); } })]],
       ['Prévia', [choose('Qualidade da prévia', 'Só muda o monitor. A exportação sai sempre inteira.', power.quality, [['auto', 'Automática'], ['full', 'Total'], ['half', 'Metade'], ['quarter', 'Um quarto']], quality => W({ quality })), choose('Limite de quadros da prévia', '', power.fps, [[0, 'Igual ao projeto'], [30, '30'], [24, '24'], [15, '15']], fps => W({ fps: Number(fps) })), choose('Cópias leves de vídeos pesados', 'Usadas só na prévia, para 4K e formatos pesados.', power.proxies, [['auto', 'Quando precisar'], ['always', 'Sempre'], ['off', 'Nunca']], proxies => W({ proxies })), toggle('Efeitos na prévia', 'Desligados, eles aparecem só no arquivo exportado.', power.effects, effects => W({ effects }))]],
       ['Recursos pesados', [toggle('Remover fundo sem tela verde', 'Usa inteligência artificial neste computador.', power.cutout, cutout => W({ cutout })), toggle('Seguir objetos e reenquadrar', '', power.tracking, tracking => W({ tracking })), toggle('Estabilizar imagem', '', power.stabilize, stabilize => W({ stabilize })), toggle('Câmera lenta suave', '', power.smooth, smooth => W({ smooth }))]],
       ['Linha do tempo', [toggle('Imagens dentro dos clipes', '', power.thumbnails, thumbnails => W({ thumbnails })), toggle('Ondas sonoras', '', power.waveforms, waveforms => W({ waveforms })), choose('Passos do desfazer', 'Menos passos usam menos memória.', power.undo, [30, 80, 200].map(value => [value, String(value)]), undo => W({ undo: Number(undo) }))]],
@@ -174,7 +189,7 @@ function pages(settings, search) {
     ['video', 'Vídeo e som', Monitor, ['video'], [
       ['Exportação', [choose('Compressão', '', video.codec, [['h264', 'H.264'], ['h265', 'H.265']], codec => V({ codec })), choose('Qualidade', '', video.quality, [[17, 'Máxima'], [20, 'Alta'], [24, 'Equilibrada'], [29, 'Arquivo pequeno']], quality => V({ quality: Number(quality) }))]],
       ['Som', [row('Microfone', '', <Microphones value={video.microphone} onChange={microphone => V({ microphone })}/>), slide('Volume do monitor', { value: Math.round(video.volume * 100), base: 100, min: 0, max: 100, unit: '%', onChange: value => { V({ volume: value / 100 }); S.getPlayer()?.setVolume(value / 100); } })]],
-      ['Conversor de vídeo', [row('FFmpeg', video.ffmpeg || 'O que veio com o Edit Master.', <><Button icon={FolderOpen} onClick={async () => { const path = await pickFile(t('Escolher ffmpeg.exe'), 'FFmpeg', ['exe']); if (!path) return; try { await engine('set_ffmpeg', { path }); V({ ffmpeg: path }); } catch (error) { S.fail(t('Não foi possível usar este arquivo.'), error); } }}>{t('Escolher')}</Button>{video.ffmpeg && <Button onClick={() => { V({ ffmpeg: '' }); engine('set_ffmpeg', { path: '' }).catch(() => {}); }}>{t('Usar o padrão')}</Button>}</>)]],
+      ['Conversão e legendas', [row('FFmpeg', 'Converte os vídeos.', <Included tool="ffmpegPath"/>), row('Whisper', 'Ouve a fala e cria as legendas.', <Included tool="whisperExecutable"/>)]],
     ]],
     ['storage', 'Armazenamento', HardDrive, ['storage'], [
       ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Cópias leves e tratadas', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],

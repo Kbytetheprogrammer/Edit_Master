@@ -103,7 +103,7 @@ struct SavedProject {
     media: Vec<SavedProjectMedia>,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     timeline: Value,
-    // Only in projects saved before 0.9.5. The interface converts them.
+    // Only in projects saved before 0.9.7. The interface converts them.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     clips: Value,
     #[serde(default, skip_serializing_if = "Value::is_null")]
@@ -180,7 +180,7 @@ fn supported_media_type(path: &Path) -> Option<&'static str> {
     if is_supported_video(path) {
         return Some("video");
     }
-    if matches!(extension.as_str(), "mp3" | "wav" | "ogg" | "m4a" | "aac" | "flac" | "wma" | "aiff" | "aif") {
+    if matches!(extension.as_str(), "mp3" | "wav" | "ogg" | "opus" | "m4a" | "aac" | "flac" | "wma" | "aiff" | "aif") {
         return Some("audio");
     }
     if matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff") {
@@ -1645,6 +1645,50 @@ fn get_bundled_media_tools(app: tauri::AppHandle) -> serde_json::Value {
     })
 }
 
+/// How the program sits on the screen, kept in a small file so that it already opens that way.
+fn window_mode_file(app: &tauri::AppHandle) -> Option<PathBuf> { app.path().app_local_data_dir().ok().map(|folder| folder.join("janela.txt")) }
+
+fn apply_window_mode(window: &tauri::WebviewWindow, mode: &str) -> tauri::Result<()> {
+    let full = mode == "full";
+    if window.is_fullscreen()? != full { window.set_fullscreen(full)?; }
+    if full { return Ok(()); }
+    let framed = mode != "borderless";
+    if window.is_decorated()? != framed {
+        window.set_decorations(framed)?;
+        if !framed { window.maximize()?; }
+    }
+    Ok(())
+}
+
+/// `full` (default), `window` or `borderless`.
+#[tauri::command]
+fn set_window_mode(window: tauri::WebviewWindow, mode: String) -> Result<(), String> {
+    let mode = if ["window", "borderless"].contains(&mode.as_str()) { mode } else { "full".into() };
+    if let Some(file) = window_mode_file(window.app_handle()) {
+        let _ = file.parent().map(fs::create_dir_all);
+        let _ = fs::write(file, &mode);
+    }
+    apply_window_mode(&window, &mode).map_err(|error| format!("Não foi possível mudar o modo de exibição: {error}"))
+}
+
+/// The buttons of the title bar, for the modes that have none.
+#[tauri::command]
+fn window_action(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
+    match action.as_str() {
+        "minimize" => window.minimize(),
+        "maximize" => window.is_maximized().and_then(|yes| if yes { window.unmaximize() } else { window.maximize() }),
+        "drag" => window.start_dragging(),
+        "close" => window.close(),
+        _ => Ok(()),
+    }.map_err(|error| format!("Não foi possível mexer na janela: {error}"))
+}
+
+/// The folder with the music, the sounds and the lessons of the setup.
+fn library_folder(app: &tauri::AppHandle) -> PathBuf {
+    let installed = app.path().resource_dir().map(system::plain_path).unwrap_or_default();
+    if cfg!(debug_assertions) && !installed.join("sons").is_dir() { PathBuf::from(env!("CARGO_MANIFEST_DIR")) } else { installed }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1668,7 +1712,9 @@ pub fn run() {
             let data = app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Edit Master"));
             let derived = data.join("processados");
             engine::configure(find_media_tool(&roots, if cfg!(windows) { "ffmpeg/ffmpeg.exe" } else { "ffmpeg/ffmpeg" }), derived.clone(), data.join("dados"));
-            app.asset_protocol_scope().allow_directory(&derived, true)?;
+            let library = library_folder(app_handle);
+            for folder in [&derived, &library.join("sons"), &library.join("aulas"), &engine::own_sounds(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            engine::set_library(library);
             let present = |relative: &str| find_media_tool(&roots, relative).is_some();
             let resource_status = format!(
                 "Recursos: FFmpeg={}, FFprobe={}, WhisperCLI={}, ModeloWhisper={}.",
@@ -1697,6 +1743,8 @@ pub fn run() {
                 if let Ok(handle) = window.hwnd() {
                     if !system::set_window_icons(handle.0 as isize) { let _ = append_diagnostic_log(app_handle, "Aviso: ícones por tamanho indisponíveis; usando o ícone único."); }
                 }
+                let mode = window_mode_file(app_handle).and_then(|file| fs::read_to_string(file).ok()).unwrap_or_else(|| "full".into());
+                if let Err(error) = apply_window_mode(&window, mode.trim()) { let _ = append_diagnostic_log(app_handle, &format!("Aviso: modo de exibição {mode}: {error}")); }
                 let _ = append_diagnostic_log(app_handle, "Etapa: janela e ícone inicializados; aguardando a interface WebView.");
             } else {
                 let _ = append_diagnostic_log(app_handle, "ERRO: janela principal 'main' não foi encontrada.");
@@ -1709,6 +1757,8 @@ pub fn run() {
             launch_local_update,
             engine_call,
             allow_font,
+            set_window_mode,
+            window_action,
             register_media_paths,
             copy_media_to_folder,
             save_project_bundle,

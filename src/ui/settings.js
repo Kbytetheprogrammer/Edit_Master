@@ -1,9 +1,10 @@
 // Preferences of this computer and how they reach the screen.
 import { useSyncExternalStore } from 'react';
 import { safeStorageGet, safeStorageSet, restoreStorage } from '../storage.js';
-import { command, engine, fileUrl } from '../api.js';
+import { command, fileUrl } from '../api.js';
 import { setLanguage } from './text.js';
 import { THEMES, themeCss } from './themes.js';
+import { lab } from '../lab.js';
 
 const KEY = 'edit-master-settings';
 
@@ -14,16 +15,16 @@ export const DEFAULTS = {
     accent: '', shape: 'square', radius: 4, paneGap: 3, density: 'normal', translucency: false, animations: true,
     font: '', fontFile: '', textSize: 100, bold: false,
     wallpaper: '', wallpaperMode: 'cover', wallpaperPlace: 'home', wallpaperDim: 45, wallpaperBlur: 0,
-    swapPanels: false, monitorTop: true, buttonLabels: true, clock: false, scrollbars: 'normal', cursor: 'normal',
+    swapPanels: false, monitorTop: true, buttonLabels: true, clock: false, gear: 'left', window: 'full', scrollbars: 'normal', cursor: 'normal',
   },
   editor: {
     mode: '', stillSeconds: 5, transitionSeconds: 0.6, snap: true, guides: false, followPlayhead: true, autosaveMinutes: 3, versions: 15,
     ratio: '16:9', height: 1080, fps: 30, confirmClose: true, seekOnClick: true,
   },
   power: {
-    profile: 'balanced', quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, undo: 80,
+    profile: 'balanced', quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, motion: 'normal', undo: 80,
   },
-  video: { format: 'mp4', codec: 'h264', device: 'cpu', quality: 20, height: 1080, fps: 30, ffmpeg: '', volume: 1, microphone: '' },
+  video: { format: 'mp4', codec: 'h264', device: 'cpu', quality: 20, height: 1080, fps: 30, volume: 1, microphone: '' },
   captions: { quality: 'tiny', from: 'pt', to: 'en', second: true },
   storage: { mediaFolder: '', freeFolder: '' },
   layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
@@ -34,10 +35,11 @@ export const DEFAULTS = {
 export const SHAPES = { square: { radius: 4, paneGap: 3 }, round: { radius: 14, paneGap: 8 } };
 
 /** One tap for the whole "Otimização" tab. */
+export const PROFILE_NAMES = { light: 'Ultra leve', balanced: 'Equilibrado', full: 'Completo' };
 export const PROFILES = {
-  light: { quality: 'half', fps: 30, proxies: 'auto', effects: false, cutout: false, stabilize: false, smooth: false, tracking: false, waveforms: false, thumbnails: false, undo: 30 },
-  balanced: { quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, undo: 80 },
-  full: { quality: 'full', fps: 0, proxies: 'off', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, undo: 200 },
+  light: { quality: 'half', fps: 30, proxies: 'auto', effects: false, cutout: false, stabilize: false, smooth: false, tracking: false, waveforms: false, thumbnails: false, motion: 'light', undo: 30 },
+  balanced: { quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, motion: 'normal', undo: 80 },
+  full: { quality: 'full', fps: 0, proxies: 'off', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, motion: 'full', undo: 200 },
 };
 
 const merge = (base, saved) => Object.fromEntries(Object.entries(base).map(([name, value]) => {
@@ -58,8 +60,6 @@ function load() {
     const language = safeStorageGet('edit-master-language');
     if (['pt-BR', 'en', 'es'].includes(language)) settings.language = language;
     settings.storage.mediaFolder = safeStorageGet('edit-master-media-storage-folder') || '';
-    const ffmpeg = safeStorageGet('edit-master-ffmpeg-path') || '';
-    if (ffmpeg && !/[\\/]resources[\\/]ffmpeg[\\/]/i.test(ffmpeg)) settings.video.ffmpeg = ffmpeg;
   }
   return settings;
 }
@@ -70,12 +70,17 @@ const listeners = new Set();
 export const getSettings = () => settings;
 export const useSettings = () => useSyncExternalStore(callback => { listeners.add(callback); return () => listeners.delete(callback); }, getSettings);
 
+/** Full screen, window or window without border: the desktop side does it. */
+const showWindow = () => command('set_window_mode', { mode: settings.look.window }).catch(() => {});
+
 export function setSettings(group, values) {
+  const before = settings.look.window;
   settings = group === null ? values : typeof settings[group] === 'object' ? { ...settings, [group]: { ...settings[group], ...values } } : { ...settings, [group]: values };
   safeStorageSet(KEY, JSON.stringify(settings));
   setLanguage(settings.language);
   safeStorageSet('edit-master-language', settings.language);
   applyLook();
+  if (settings.look.window !== before) showWindow();
   listeners.forEach(listener => listener());
 }
 /** Back to the defaults: a whole group, or only some of its settings. */
@@ -99,9 +104,13 @@ export function applyLook() {
   const root = document.documentElement;
   if (!sheet) { sheet = document.createElement('style'); document.head.append(sheet); }
   const css = themeCss(currentTheme());
-  if (sheet.textContent !== css) sheet.textContent = css;
+  if (sheet.textContent !== css) {
+    const melt = sheet.textContent && look.animations && settings.power.motion === 'full' && !lab.on && !document.hidden && document.startViewTransition;
+    if (melt) document.startViewTransition(() => { sheet.textContent = css; }).finished.catch(() => {}); else sheet.textContent = css;
+  }
   root.lang = settings.language;
-  root.dataset.density = look.density; root.dataset.animations = look.animations ? 'on' : 'off'; root.dataset.translucency = look.translucency ? 'on' : 'off';
+  root.dataset.density = look.density; root.dataset.motion = look.animations ? settings.power.motion : 'off'; root.dataset.window = look.window; root.dataset.gear = look.gear;
+  root.dataset.translucency = look.translucency ? 'on' : 'off';
   root.dataset.shape = look.shape; root.dataset.scrollbars = look.scrollbars; root.dataset.cursor = look.cursor; root.dataset.wallpaper = look.wallpaper ? look.wallpaperPlace : 'off';
   root.style.setProperty('--fz', look.textSize / 100);
   root.style.setProperty('--radius', `${look.radius}px`);
@@ -130,8 +139,8 @@ export async function startSettings() {
   applyLook();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
   setInterval(applyLook, 60_000);
-  const { look, video } = settings;
+  const { look } = settings;
+  showWindow();
   if (look.fontFile) loadFontFile(look.fontFile).then(applyLook).catch(() => {});
   if (look.wallpaper) command('register_media_paths', { paths: [look.wallpaper] }).then(applyLook).catch(() => {});
-  if (video.ffmpeg) engine('set_ffmpeg', { path: video.ffmpeg }).catch(() => {});
 }

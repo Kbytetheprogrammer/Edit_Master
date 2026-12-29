@@ -2,12 +2,15 @@ import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import AppErrorBoundary from "./AppErrorBoundary.jsx";
+import WindowBar from "./ui/WindowBar.jsx";
 import { installRuntimeDiagnosticHandlers, captureRuntimeDiagnostic, reportInterfaceReady } from "./runtimeDiagnostics.js";
 import "@fontsource/barlow/latin-400.css";
 import "@fontsource/barlow/latin-500.css";
 import "@fontsource/barlow/latin-600.css";
+import "@fontsource/anton/latin-400.css";
 import "./ui/ui.css";
 import "./ui/hubs.css";
+import "./ui/motion.css";
 
 installRuntimeDiagnosticHandlers();
 
@@ -33,6 +36,7 @@ if (!mountNode) {
   createRoot(mountNode).render(
     <React.StrictMode>
       <AppErrorBoundary><App /><ReadySignal /></AppErrorBoundary>
+      <WindowBar />
     </React.StrictMode>
   );
 }

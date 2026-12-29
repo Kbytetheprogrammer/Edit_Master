@@ -4,16 +4,18 @@ import { lab, openDialog, saveDialog } from '../lab.js';
 import { command, desktop, engine, errorText, isCancelled, longJob } from '../api.js';
 import { safeStorageGet, safeStorageSet } from '../storage.js';
 import * as P from '../core/project.js';
+import { graphicsName, recommend } from '../core/machine.js';
+import { receive } from '../core/own.js';
 import { durationOf, endOf, finite, localAt, sourceAt, clamp } from '../core/time.js';
 import { process as runSteps, stepsOf } from '../engine/processing.js';
 import { getSettings, setSettings } from './settings.js';
 import { t } from './text.js';
 
-const fresh = () => ({ project: P.createProject(), media: [], filePath: '', selection: [], transition: null, range: null, past: [], future: [], savedAs: null });
+const fresh = () => ({ project: P.createProject(), media: [], filePath: '', selection: [], transition: null, range: null, past: [], future: [], savedAs: null, homeStep: 'start' });
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, machine: null, own: 0, ownFonts: [], testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -214,7 +216,7 @@ export async function applySteps(clip, change) {
 
 // --- Media -------------------------------------------------------------------------------
 
-export const MEDIA_EXTENSIONS = ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'wmv', 'mpeg', 'mpg', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'wma', 'aiff', 'aif', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'];
+export const MEDIA_EXTENSIONS = ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'wmv', 'mpeg', 'mpg', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'mp3', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'flac', 'wma', 'aiff', 'aif', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'];
 
 async function describe(item) {
   try {
@@ -252,6 +254,19 @@ export async function importPaths(paths) {
 export async function addDownloaded(item) {
   const [media] = await importPaths([item.path]);
   if (media) patchMedia(media.id, { sourceProvider: item.provider, sourcePageUrl: item.pageUrl, sourceAuthor: item.author, sourceLicense: item.license, sourceLicenseUrl: item.licenseUrl });
+}
+/** A sound of the library enters the project with its own name and, if it came with the program, its author. */
+export async function importSound({ path, name, author, free }) {
+  const [media] = await importPaths([path]);
+  if (!media) return null;
+  const more = { name, ...(free ? { sourceProvider: 'Edit Master', sourceAuthor: author, sourceLicense: 'CC0 1.0', sourceLicenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } : {}) };
+  patchMedia(media.id, more);
+  return { ...media, ...more };
+}
+export async function loadSounds() { try { setState({ sounds: await engine('sounds') }); } catch (error) { fail(t('Não foi possível abrir os sons.'), error); } }
+/** Keep sounds for every project. */
+export async function keepSounds(paths) {
+  try { setState({ sounds: await engine('sounds_add', { paths }) }); notify(t('Guardado em Meus sons.'), 'ok'); } catch (error) { fail(t('Não foi possível guardar o som.'), error); }
 }
 export async function importFiles() {
   const chosen = await openDialog({ multiple: true, title: t('Importar mídia'), filters: [{ name: t('Vídeos, sons e imagens'), extensions: MEDIA_EXTENSIONS }] });
@@ -333,6 +348,8 @@ async function admit(media) {
   }));
 }
 
+/** The main menu on the question of the format. */
+export const startNew = () => setState({ ...fresh(), screen: 'home', homeStep: 'format' });
 export function newProject(canvas = {}, build = null) {
   const { editor } = getSettings();
   const project = P.createProject(t('Projeto sem título'), { ratio: editor.ratio, height: editor.height, fps: editor.fps, ...canvas });
@@ -343,8 +360,20 @@ export function newProject(canvas = {}, build = null) {
 
 const recentsKey = 'edit-master-recents';
 export const loadRecents = () => { try { setState({ recents: JSON.parse(safeStorageGet(recentsKey, '[]')) }); } catch { setState({ recents: [] }); } };
-function remember(path, name) {
-  const recents = [{ path, name, at: Date.now() }, ...state.recents.filter(item => item.path !== path)].slice(0, 12);
+/** A small picture of the monitor, to know the project by sight. */
+function portrait() {
+  try {
+    const source = player?.renderer.canvas;
+    if (!source?.width || !state.project.clips.length) return undefined;
+    const canvas = document.createElement('canvas'); canvas.width = 288; canvas.height = 162;
+    const fit = Math.min(canvas.width / source.width, canvas.height / source.height);
+    const context = canvas.getContext('2d'); context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, (canvas.width - source.width * fit) / 2, (canvas.height - source.height * fit) / 2, source.width * fit, source.height * fit);
+    return canvas.toDataURL('image/jpeg', 0.72);
+  } catch { return undefined; }
+}
+function remember(path, name, art) {
+  const recents = [{ path, name, at: Date.now(), art: art || state.recents.find(item => item.path === path)?.art }, ...state.recents.filter(item => item.path !== path)].slice(0, 12);
   safeStorageSet(recentsKey, JSON.stringify(recents));
   setState({ recents });
 }
@@ -360,6 +389,7 @@ export async function openProject(path = null) {
       sourceProvider: item.sourceProvider, sourcePageUrl: item.sourcePageUrl, sourceAuthor: item.sourceAuthor, sourceLicense: item.sourceLicense, sourceLicenseUrl: item.sourceLicenseUrl }));
     const project = P.migrateProject(saved);
     delete project.mediaInfo;
+    receive(project);
     setState({ ...fresh(), project, media, filePath: chosen, screen: 'editor' });
     state.savedAs = project;
     player?.seek(0);
@@ -401,7 +431,7 @@ export async function saveProject({ as = false, quiet = false } = {}) {
       const places = new Map((result.mediaPaths || []).map(item => [item.id, item.path]));
       setState(s => ({ project: s.project === state.project && s.project.name !== project.name ? { ...s.project, name: project.name } : s.project, filePath: path, media: s.media.map(item => (places.has(item.id) ? { ...item, path: places.get(item.id) } : item)) }));
       setState({ savedAs: state.project });
-      remember(path, project.name);
+      remember(path, project.name, portrait());
       await keepVersion(project.name);
       engine('store_delete', { bucket: 'recuperacao', name: 'sessao' }).catch(() => {});
       if (!quiet) notify(t('Projeto salvo.'), 'ok');
@@ -423,6 +453,7 @@ export async function openStored(bucket, name, { keepPath = true } = {}) {
   const text = await engine('store_read', { bucket, name });
   if (!text) { notify(t('Esta cópia não existe mais.'), 'error'); return; }
   const saved = JSON.parse(text);
+  receive(saved.project);
   setState({ ...fresh(), project: P.migrateProject({ timeline: saved.project, name: saved.project.name }), media: saved.media, filePath: keepPath ? saved.filePath : '', screen: 'editor' });
   player?.seek(0);
   setState({ media: await admit(saved.media) });
@@ -464,6 +495,21 @@ export const goHome = async () => { if (await leave()) setState({ ...fresh(), sc
 export async function loadModels() { try { setState({ models: await engine('models') }); } catch { /* the list stays unknown */ } return state.models; }
 
 /** Paths of Whisper and FFmpeg that came with the setup. */
+/** Processor, memory and graphics card, to recommend a profile. Asked once, answered on this computer. */
+let looking = null;
+export const lookAtMachine = () => (looking ||= (async () => {
+  try {
+    const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const graphics = graphicsName(gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'software');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    const machine = { ...await engine('machine'), graphics };
+    setState({ machine: { ...machine, profile: recommend(machine) } });
+  } catch { looking = null; }
+  return state.machine;
+})());
+export const describeMachine = ({ threads, memory, graphics }) => [graphics, memory > 0 && t('{n} GB de memória', { n: Math.round(memory) }), threads > 0 && t('{n} núcleos', { n: threads })].filter(Boolean).join(' · ');
+
 export async function loadTools() { try { setState({ tools: await command('get_bundled_media_tools') || {} }); } catch { /* not installed */ } }
 
 export { clamp, desktop, durationOf, endOf, localAt, sourceAt, setSettings };

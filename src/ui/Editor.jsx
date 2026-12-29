@@ -19,7 +19,7 @@ import mark from '../assets/brand/edit-master-symbol.png';
 const MENUS = {
   file: () => [menuItem('new'), menuItem('open'), menuItem('import'), null, menuItem('save'), menuItem('saveAs'), [t('Versões anteriores'), () => S.openPanel('versions'), { disabled: !S.getState().filePath }], [t('Salvar como modelo'), () => S.openPanel('template')], null, menuItem('export'), [t('Voltar ao início'), S.goHome]],
   edit: () => [menuItem('undo'), menuItem('redo'), null, menuItem('cut'), menuItem('copy'), menuItem('paste'), menuItem('pasteStyle'), menuItem('duplicate'), menuItem('delete'), menuItem('rippleDelete'), null, menuItem('selectAll'), menuItem('group'), menuItem('ungroup'), menuItem('compound'), null, menuItem('marker'), menuItem('rangeFrom'), menuItem('rangeTo'), menuItem('rangeClear')],
-  view: settings => [menuItem('snap', { checked: settings.editor.snap }), menuItem('magnet', { checked: S.getState().project.magnet }), menuItem('guides', { checked: settings.editor.guides }), null, menuItem('zoomIn'), menuItem('zoomOut'), menuItem('zoomFit'), menuItem('fullscreen'), null, menuItem('mode'), menuItem('settings')],
+  view: settings => [menuItem('snap', { checked: settings.editor.snap }), menuItem('magnet', { checked: S.getState().project.magnet }), menuItem('guides', { checked: settings.editor.guides }), null, menuItem('zoomIn'), menuItem('zoomOut'), menuItem('zoomFit'), menuItem('fullscreen'), null, menuItem('mode'), menuItem('window', { checked: settings.look.window === 'full' }), menuItem('settings')],
   tools: () => [['AI Hub', () => S.openPanel('ai')], ['Media Hub', () => S.openPanel('stock')], ['YouTube', () => S.openPanel('youtube')]],
 };
 const Menu = ({ name, items }) => <button type="button" className="menu-button" aria-haspopup="menu" onClick={event => openMenu(event, items())}>{name}</button>;
@@ -45,13 +45,14 @@ function ModeTab({ simple }) {
 /** The same bar in both modes. In the middle goes what guides the work: the name or the steps. */
 function TopBar({ simple }) {
   const settings = useSettings();
+  const gear = <Tool icon={Settings} label={t('Configurações')} keys={showKeys('settings')} onClick={() => run('settings')}/>;
   return <header className="topbar">
-    <div><button type="button" className="mark" aria-label={t('Voltar ao início')} title={t('Voltar ao início')} onClick={S.goHome}><img src={mark} alt=""/></button>
+    <div><button type="button" className="mark" aria-label={t('Voltar ao início')} title={t('Voltar ao início')} onClick={S.goHome}><img src={mark} alt=""/></button>{settings.look.gear === 'left' && gear}
       {simple ? <ProjectName/> : <nav className="menubar"><Menu name={t('Arquivo')} items={MENUS.file}/><Menu name={t('Editar')} items={MENUS.edit}/><Menu name={t('Ver')} items={() => MENUS.view(settings)}/><Menu name={t('Ferramentas')} items={MENUS.tools}/><button type="button" className="menu-button" onClick={() => run('help')}>{t('Ajuda')}</button></nav>}</div>
     {simple ? <Steps/> : <ProjectName/>}
     <div>{settings.look.clock && <Clock/>}
       <ModeTab simple={simple}/>
-      <Tool icon={Settings} label={t('Configurações')} keys={showKeys('settings')} onClick={() => run('settings')}/>
+      {settings.look.gear === 'right' && gear}
       {!simple && <Button kind="primary" onClick={() => run('export')}>{t('Exportar')}</Button>}</div>
   </header>;
 }

@@ -9,12 +9,15 @@ export async function engine(operation, input, body) {
   return answer.headers.get('content-type').startsWith('application/json') ? answer.json() : answer.arrayBuffer();
 }
 
-const kinds = { mp4: 'video', mov: 'video', mkv: 'video', webm: 'video', avi: 'video', png: 'image', jpg: 'image', gif: 'image', webp: 'image', mp3: 'audio', wav: 'audio' };
+const kinds = { mp4: 'video', mov: 'video', mkv: 'video', webm: 'video', avi: 'video', png: 'image', jpg: 'image', gif: 'image', webp: 'image', mp3: 'audio', wav: 'audio', ogg: 'audio' };
 const known = {
   register_media_paths: ({ paths }) => paths.map(path => ({ path, name: path.split('/').pop(), mediaType: kinds[path.split('.').pop()], type: kinds[path.split('.').pop()], sizeBytes: 1 })),
   copy_media_to_folder: ({ paths }) => known.register_media_paths({ paths }).map(item => ({ ...item, sourcePath: item.path })),
-  get_app_version: () => '0.9.5',
+  get_app_version: () => '0.9.7',
   get_bundled_media_tools: () => ({}),
+  allow_font: ({ path }) => path,
+  set_window_mode: () => null,
+  window_action: ({ action }) => { console.info(`janela: ${action}`); },
   save_project_bundle: ({ filePath, project }) => { localStorage.setItem(`arquivo:${filePath}`, JSON.stringify(project)); return { mediaPaths: project.media.map(item => ({ id: item.id, path: item.sourcePath })), projectPath: filePath }; },
   load_project_bundle: ({ filePath }) => JSON.parse(localStorage.getItem(`arquivo:${filePath}`)),
 };

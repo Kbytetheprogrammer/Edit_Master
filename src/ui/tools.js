@@ -1,7 +1,6 @@
 // Longer tools: transcription, silences, beats, scenes, tracking, reframing, voice.
 import { lab, openDialog, saveDialog } from '../lab.js';
 import { command, engine, errorText, longJob } from '../api.js';
-import { safeStorageGet } from '../storage.js';
 import { parseSrt } from '../editing.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
@@ -33,11 +32,10 @@ export function setCaptionLook(values, place = null) {
 
 /** Sizes of Whisper, from the fastest to the most careful. The first one comes with the setup. */
 export const WHISPER = [['tiny', 'Rápida'], ['base', 'Boa'], ['small', 'Muito boa'], ['medium', 'Máxima']];
-const ownFile = key => { const path = safeStorageGet(key) || ''; return /[\\/]resources[\\/]whisper[\\/]/i.test(path) ? '' : path; };
 export const whisperPaths = () => {
   const { tools, models } = S.getState(); const { quality } = getSettings().captions;
   const chosen = models?.whisper.find(model => model.id === quality)?.path;
-  return { whisper: ownFile('edit-master-whisper-executable') || tools.whisperExecutable || '', model: ownFile('edit-master-whisper-model') || chosen || tools.whisperModelPath || '' };
+  return { whisper: tools.whisperExecutable || '', model: chosen || tools.whisperModelPath || '' };
 };
 const megabytes = bytes => Math.round(bytes / 1e6);
 
@@ -52,9 +50,9 @@ export async function removeModel(kind, name) { try { await engine('model_remove
 
 /** Transcribe on this computer, with the time of each word. Returns the words by file. */
 async function transcribe(targets, language) {
-  if (!ownFile('edit-master-whisper-model')) await fetchWhisper(getSettings().captions.quality);
+  await fetchWhisper(getSettings().captions.quality);
   const { whisper, model } = whisperPaths();
-  if (!whisper || !model) throw new Error('O Whisper não está instalado. Abra o setup do Edit Master e marque o Whisper, ou escolha os arquivos no AI Hub.');
+  if (!whisper || !model) throw new Error('O Whisper não está instalado. Abra o setup do Edit Master e marque o Whisper.');
   const found = {};
   for (const { media, from, to } of targets) {
     const srt = await S.runTask(t('Transcrevendo “{name}”', { name: media.name }), (report, watch) => longJob('words', { path: media.path, start: from, duration: to - from, whisper, model, language }, report, watch));
