@@ -68,6 +68,19 @@ A primeira 0.9.7 não foi publicada. Esta é a primeira pública. O que mudou po
 - **Bipe em palavrão: cancelado pelo responsável.** Não criar.
 - **Atualização automática pelo GitHub: só na 1.0.**
 
+### Terceira rodada da 0.9.7
+
+Pedida em 29/12/2026, antes de publicar. A compilação 204 não foi publicada.
+
+- **Setup e desinstalador** redesenhados: cena animada em `installer/Scene.cs`, telas em `Setup.cs` e `Uninstaller.cs`. `/CONFERIR=arquivo` monta todas as telas, nas três línguas e em quatro escalas, e falha se uma opção ficar por cima de outra ou se um texto for cortado. O workflow "Telas do setup" faz só isso, em poucos minutos.
+- **Giro 3D** (`src/core/plane.js`): `pitch` e `yaw` são ajustes como os outros, com perspectiva igual no monitor, nas alças e na exportação. Nomes: Pitch/Yaw em português e inglês, Cabeceo/Guiñada em espanhol.
+- **Quadros-chave em ajustes de dentro** do texto, da forma, da máscara, do fundo verde, do filtro, do LUT e dos efeitos: o nome tem ponto, como `text.size` ou `fx.blur`. Quem traduz o nome em limites é `settingOf`, em `catalog.js`. Um ajuste novo entra em `PARAMS` e ganha quadro-chave sozinho.
+- **Integração com o Claude**, opcional e desligada por padrão:
+  - `src/core/claudeTools.json` é a lista de comandos, usada pelos dois lados. `src/core/claude.js` confere o pedido e faz a mudança no projeto; `src/ui/claude.js` liga cada comando ao editor.
+  - `src-tauri/src/claude.rs`: com a opção ligada, o programa escuta só em 127.0.0.1, em porta sorteada, com uma chave nova a cada vez, guardada em `dados/claude.json`. `edit-master.exe --claude` é o servidor MCP (stdio) que o Claude abre; ele repassa os pedidos e abre o programa se estiver fechado.
+  - "Instalar no Claude" cria `Edit Master.mcpb` e abre no Claude para Windows. No Claude Code é um comando.
+  - Regras: só arquivos do próprio computador (caminho de rede é recusado), nada é apagado do disco, exportação nunca grava por cima, projeto novo é recusado se houver mudança sem salvar, e cada edição é um passo do desfazer. Um comando novo segue as mesmas regras.
+
 ## Aulas em vídeo
 
 `node tools/aulas/gravar.cjs <pasta com as cenas> [aula]` abre o editor de verdade num navegador, faz a aula e grava `src-tauri/aulas/*.mp4` e `src/core/lessons.js`. Ao mudar a tela que uma aula mostra, grave de novo só essa aula. Na aula de legendas a resposta do Whisper é um texto de exemplo, porque as cenas não têm fala.

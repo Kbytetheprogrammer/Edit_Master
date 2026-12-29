@@ -36,7 +36,8 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 - Controles de volume e áudio, narração, equalizador e redução de ruído.
 - 46 músicas e 148 efeitos sonoros prontos, de domínio público.
 - Transições, filtros e efeitos visuais, com opção de importar os seus.
-- Quadros-chave, curvas de velocidade, câmera lenta, reverso e estabilização.
+- Giro em 3D de vídeos, imagens e textos.
+- Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
 - Projetos salvos e reutilizáveis.
 
 ### Gravação de tela
@@ -51,6 +52,9 @@ Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
 - Recorte de pessoas sem fundo verde e reenquadramento para vertical.
 - Desfoque que acompanha rostos e placas.
 - Separação de voz e música.
+
+O Claude edita por você:
+- Integração opcional, desligada por padrão, com o Claude instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
 
 Integrações opcionais, para quem tem a própria chave:
 - OpenAI GPT.
