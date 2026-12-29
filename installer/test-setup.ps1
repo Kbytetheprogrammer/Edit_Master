@@ -48,7 +48,8 @@ foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.e
   Assert (Test-Path (Join-Path $Folder $file)) "$file instalado"
 }
 Assert (@(Get-ChildItem "$Folder\sons" -Filter *.ogg -Recurse).Count -eq 194) "músicas e efeitos instalados"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.webm).Count -eq 10) "aulas em vídeo instaladas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 10) "aulas em vídeo instaladas"
+Assert (Test-Path "$Folder\componentes\whisper-cli.exe") "o Whisper pode ser instalado depois, dentro do programa"
 Assert ((Test-Path $StartMenu) -and (Test-Path $Desktop)) "atalhos do menu Iniciar e da área de trabalho"
 $entry = Get-ItemProperty $Key
 Assert ($entry.UninstallString -eq "`"$Folder\EditMasterUninstaller.exe`"") "o Windows abre o desinstalador próprio"
@@ -78,6 +79,35 @@ Assert (-not $app.HasExited) "o aplicativo não foi encerrado"
 [void]$app.CloseMainWindow()
 if (-not $app.WaitForExit(15000)) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
 
+Write-Host "`n== Em segundo plano =="
+Add-Type -Namespace Teste -Name Janela -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int how);'
+$main = Join-Path $Folder "edit-master.exe"
+Remove-Item $Log -Force -ErrorAction SilentlyContinue
+$app = Start-Process $main -PassThru
+Assert (Wait-Until { (Test-Path $Log) -and (Select-String -LiteralPath $Log -SimpleMatch "INTERFACE PRONTA" -Quiet) } 90) "o aplicativo abriu de novo"
+$app.Refresh()
+[void][Teste.Janela]::ShowWindow($app.MainWindowHandle, 0)
+Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -eq [IntPtr]::Zero } 10) "a janela está escondida"
+$clock = [Diagnostics.Stopwatch]::StartNew()
+Start-Process $main | Out-Null
+Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -ne [IntPtr]::Zero } 15) ("abrir de novo mostra a mesma janela em {0:N1}s" -f $clock.Elapsed.TotalSeconds)
+Assert (@(Get-Process edit-master).Count -eq 1) "continua um processo só"
+[void][Teste.Janela]::ShowWindow($app.MainWindowHandle, 0)
+Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -eq [IntPtr]::Zero } 10) "a janela foi escondida outra vez"
+Install @()
+Assert ($app.HasExited) "o setup encerra o aplicativo que só espera em segundo plano"
+
+Write-Host "`n== Modelo da separação de voz =="
+# No computador da pessoa o próprio programa baixa este arquivo, no primeiro uso.
+try {
+  $model = Join-Path $env:RUNNER_TEMP "separacao"; New-Item $model -ItemType Directory -Force | Out-Null
+  Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2" -OutFile "$model\modelo.tar.bz2"
+  & "$env:SystemRoot\System32\tar.exe" -xf "$model\modelo.tar.bz2" -C $model
+  $place = Join-Path $env:LOCALAPPDATA "com.editmaster.desktop\modelos\separacao"; New-Item $place -ItemType Directory -Force | Out-Null
+  Copy-Item "$model\*\vocals.fp16.onnx" "$place\voz.onnx"; Copy-Item "$model\*\accompaniment.fp16.onnx" "$place\musica.onnx"
+  Write-Host "ok  modelo no lugar"
+} catch { Write-Host "aviso  o modelo não foi baixado: $_" }
+
 Write-Host "`n== O programa instalado testa a si mesmo =="
 $report = Join-Path $env:RUNNER_TEMP "autoteste.txt"
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -85,15 +115,23 @@ $app = Start-Process (Join-Path $Folder "edit-master.exe") -ArgumentList "--auto
 $null = $app.Handle # sem isto o PowerShell pode esquecer o código de saída
 $finished = $app.WaitForExit(15 * 60 * 1000)
 if (-not $finished) { Stop-Process -Id $app.Id -Force; $app.WaitForExit(); Get-Content $Log -Encoding UTF8 | Select-Object -Last 25 | Write-Host }
-if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Select-Object -First 220 | Write-Host }
+if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Select-Object -First 240 | Write-Host }
 Assert $finished ("o diagnóstico terminou sozinho em {0:N0}s" -f $clock.Elapsed.TotalSeconds)
 Assert (Test-Path $report) "o relatório foi gravado"
 Assert ($app.ExitCode -eq 0) "nenhum defeito encontrado no programa instalado (código $($app.ExitCode))"
 
 Write-Host "`n== Atualização sem as ferramentas e sem atalho =="
-Install @("/NOFFMPEG", "/NOWHISPER", "/NODESKTOP")
+Install @("/NOFFMPEG", "/NOWHISPER", "/NOLESSONS", "/NODESKTOP")
 Assert (-not (Test-Path (Join-Path $Folder "resources"))) "FFmpeg e Whisper removidos ao desmarcar"
+Assert (-not (Test-Path "$Folder\aulas")) "aulas removidas ao desmarcar"
 Assert ((Test-Path $StartMenu) -and -not (Test-Path $Desktop)) "só o atalho do menu Iniciar"
+
+Write-Host "`n== Atualização respeita o que foi recusado =="
+Install @()
+Assert (-not (Test-Path (Join-Path $Folder "resources")) -and -not (Test-Path "$Folder\aulas")) "o que foi recusado não voltou sozinho"
+Install @("/FFMPEG", "/LESSONS")
+Assert ((Test-Path "$Folder\resources\ffmpeg\ffmpeg.exe") -and -not (Test-Path "$Folder\resources\whisper")) "só o FFmpeg voltou quando foi pedido"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 10) "as aulas voltaram quando foram pedidas"
 
 Write-Host "`n== Desinstalação mantendo as preferências =="
 Uninstall @()
