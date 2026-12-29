@@ -391,6 +391,11 @@ const checks = {
     }];
     yield ['GIF', async () => { const project = montage(); const path = file('saida.gif'); await exportVideo(project, media, { path, format: 'gif', shorter: 240, fps: 10 }); return verify(path, { length: 2, ...P.frameSize(project.canvas, 240) }); }];
     for (const format of ['mp3', 'wav', 'flac', 'm4a', 'ogg']) yield [`Som ${format.toUpperCase()}`, async () => { const path = file(`saida.${format}`); await exportSound(montage(), media, { path }); return verify(path, { length: 2, sound: true }); }];
+    yield ['Volume que muda o tempo todo', async () => {
+      const kf = { volume: Array.from({ length: 31 }, (_, index) => ({ t: index * 0.2, v: index % 2 ? 100 : 0, e: 'linear' })) }; const path = file('volume.wav');
+      const long = projectOf([0, 6, 12].map(start => clipOf('som', { start, out: 6, fadeOut: 0.5, kf }))); const points = audioPlan(long, media).reduce((sum, part) => sum + part.volume.length, 0);
+      await exportSound(long, media, { path }); await verify(path, { length: 18, sound: true }); return `${points} pontos de volume.`;
+    }];
     yield ['Foto do quadro', async () => { const project = montage(); const path = file('saida.png'); await exportStill(project, media, path, 0.5, 360, {}); const info = await engine('probe', { path }); const frame = P.frameSize(project.canvas, 360); expect(info.width === frame.width && info.height === frame.height, `Tamanho ${info.width}×${info.height}.`); }];
     yield ['Exportar só um trecho', async () => { const path = file('trecho.mp4'); await exportVideo(montage(), media, { path, format: 'mp4', shorter: 240, fps: 30, from: 0.5, to: 1.5 }); return verify(path, { length: 1, sound: true }); }];
     yield ['Exportar sem som', async () => { const path = file('mudo.mp4'); await exportVideo(projectOf([clipOf('foto', { out: 1 })]), media, { path, format: 'mp4', shorter: 240, fps: 24 }); return verify(path, { length: 1, fps: 24, sound: false }); }];
@@ -423,6 +428,11 @@ const checks = {
       let project = projectOf([clipOf('video', { speed: 2 })]);
       project = C.replaceCaptions(project, C.placeCues(project, 'teste-video', read, CAPTION_STYLES[0][2])); const made = C.captionsOf(project);
       expect(made.length === 2, `${made.length} legendas na linha do tempo.`); near(made[1].start, 0.6, 0.02, 'Legenda em clipe acelerado'); near(endOf(made[1]) - made[1].start, durationOf(made[1]), 0.001, 'Duração');
+    }];
+    yield ['Legendas de narração com música', async () => {
+      const found = { 'teste-som': ['Olá', 'pessoal,', 'tudo', 'bem?'].map((w, index) => ({ w, s: index * 0.4, e: index * 0.4 + 0.3 })), 'teste-video': [] };
+      const both = projectOf([clipOf('som', { out: 3 }), clipOf('video')]);
+      for (const order of [['teste-som', 'teste-video'], ['teste-video', 'teste-som']]) { const made = C.captionFiles(both, Object.fromEntries(order.map(id => [id, found[id]])), CAPTION_STYLES[0][2]); expect(made.count === 1 && C.captionsOf(made.project).length === 1, `${C.captionsOf(made.project).length} legendas na linha do tempo.`); }
     }];
     yield ['Seguir objeto', async () => { const { trackBox } = await import('../engine/vision.js'); const result = await trackBox(item('video'), { x: 0.3, y: 0.3, w: 0.2, h: 0.2 }, 0.5, 0, 1, null, null); expect(result.points.length > 0 && result.points.every(point => Number.isFinite(point.x) && point.x >= 0 && point.x <= 1), 'O rastreamento devolveu posições inválidas.'); return `${result.points.length} posições${result.lost ? ', perdeu o objeto' : ''}.`; }];
     yield ['Achar rostos', async () => { const { followFaces } = await import('../engine/vision.js'); const found = await followFaces(item('video'), 0, 1, null, null); expect(Array.isArray(found) && !found.length, `Achou ${found.length} rosto(s) em barras coloridas.`); return 'O detector abriu e não viu rosto onde não há.'; }];
@@ -483,6 +493,15 @@ const checks = {
       if (!spoken) throw new Skip('Precisa de uma voz do Windows para criar a fala de teste.');
       const srt = await engine('words', { path: spoken.path, start: 0, duration: spoken.duration, whisper: tools.whisperExecutable, model: tools.whisperModelPath, language: spoken.language, job: 'diagnostico-fala' });
       const words = C.wordsFromSrt(parseSrt(srt, 'x')); expect(words.length >= 3, `O Whisper devolveu ${words.length} palavras: ${srt.slice(0, 200)}`); return words.map(word => word.w).join(' ');
+    }];
+    yield ['Legendar narração junto de música do programa (Whisper)', async () => {
+      if (!tools?.whisperExecutable || !tools?.whisperModelPath || !spoken) throw new Skip('Precisa do Whisper e de uma voz do Windows.');
+      const { folder } = await engine('sounds'); const list = [{ id: 'fala', path: spoken.path, duration: spoken.duration }, { id: 'musica', path: join(folder, 'sons', 'musicas', 'inspiration.ogg'), duration: 20 }];
+      const project = projectOf(list.map(entry => ({ ...P.clipFromMedia({ ...entry, name: entry.id, type: 'audio', hasAudio: true }), start: 0, layer: true }))); const found = {};
+      for (const { id, path, duration } of list) found[id] = C.onlySpeech(C.wordsFromSrt(parseSrt(await engine('words', { path, start: 0, duration, whisper: tools.whisperExecutable, model: tools.whisperModelPath, language: spoken.language, job: 'diagnostico-musica' }), id)));
+      const made = C.captionsOf(C.captionFiles(project, found, CAPTION_STYLES[0][2]).project).map(clip => clip.text.content); const said = found.fala.map(word => word.w);
+      expect(said.length >= 3 && said.every(word => made.join(' ').includes(word)), `Foi dito “${said.join(' ')}”, e as legendas ficaram “${made.join(' / ')}”.`);
+      return `Legendas: ${made.join(' / ')}. Palavras achadas na música: ${found.musica.length}.`;
     }];
   },
 

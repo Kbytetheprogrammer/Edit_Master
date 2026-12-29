@@ -31,7 +31,7 @@ async function loudness(words, media) {
 function shortOf(item, { ratio, fit, captions }) {
   const { project, media } = S.getState();
   let next = project;
-  if (captions && !C.captionsOf(project).length) for (const [id, words] of Object.entries(project.words)) if (words.length) next = C.replaceCaptions(next, C.placeCues(next, id, C.groupWords(words), Tools.captionLook(), { y: ratio === '9:16' ? 22 : 36 }), id);
+  if (captions && !C.captionsOf(project).length) next = C.captionFiles(next, project.words, Tools.captionLook(), { y: ratio === '9:16' ? 22 : 36 }).project;
   next = P.excerpt(next, item.from, item.to);
   return ratio === project.canvas.ratio ? next : shaped(next, media, ratio, fit);
 }

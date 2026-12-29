@@ -81,6 +81,11 @@ Pedida em 29/12/2026, antes de publicar. A compilação 204 não foi publicada.
   - "Instalar no Claude" cria `Edit Master.mcpb` e abre no Claude para Windows. No Claude Code é um comando.
   - Regras: só arquivos do próprio computador (caminho de rede é recusado), nada é apagado do disco, exportação nunca grava por cima, projeto novo é recusado se houver mudança sem salvar, e cada edição é um passo do desfazer. Um comando novo segue as mesmas regras.
 
+### Correções depois da compilação 209
+
+- **Volume animado na exportação:** `envelope()`, em `engine.rs`, escreve a curva como uma árvore equilibrada de `if`. O FFmpeg recusa mais de 96 parcelas somadas ("Cannot allocate memory") e também `if` dentro de `if` em fila. Não voltar para nenhum dos dois.
+- **Legendas de vários arquivos** passam por `captionFiles()`, em `captions.js`, de uma vez só. Arquivo por arquivo, uma música sem fala apagava as legendas da narração. "Transcrição pronta" só aparece se alguma legenda entrou.
+
 ## Aulas em vídeo
 
 `node tools/aulas/gravar.cjs <pasta com as cenas> [aula]` abre o editor de verdade num navegador, faz a aula e grava `src-tauri/aulas/*.mp4` e `src/core/lessons.js`. Ao mudar a tela que uma aula mostra, grave de novo só essa aula. Na aula de legendas a resposta do Whisper é um texto de exemplo, porque as cenas não têm fala.

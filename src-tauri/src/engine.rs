@@ -521,15 +521,39 @@ fn atempo_chain(speed: f64) -> String {
     filters.join(",")
 }
 
-/// FFmpeg expression of a piecewise line. A flat sum, because nested `if`s hit the parser depth limit.
+/// FFmpeg expression of a piecewise line, as a balanced tree of choices. FFmpeg refuses both a flat sum
+/// of more than 96 parts and `if`s nested one inside the other; the tree of one hour is 17 levels deep.
 fn envelope(points: &[(f64, f64)]) -> String {
-    let Some(first) = points.first() else { return "1".into() };
-    let mut text = format!("{:.4}", first.1);
-    for pair in points.windows(2) {
-        let (length, change) = (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1);
-        if change.abs() < 1e-5 { continue; }
-        let _ = write!(text, "+({change:.4})*clip((t-({:.4}))/{:.4},0,1)", pair[0].0, length.max(0.0001));
+    fn tree(points: &[(f64, f64)], text: &mut String) {
+        match points {
+            [] => text.push('1'),
+            [only] => { let _ = write!(text, "{:.4}", only.1); }
+            [from, to] => {
+                let _ = write!(text, "{:.4}", from.1);
+                let change = to.1 - from.1;
+                if change.abs() >= 5e-5 { let _ = write!(text, "+({change:.4})*clip((t-({:.4}))/{:.4},0,1)", from.0, (to.0 - from.0).max(0.0001)); }
+            }
+            _ => {
+                let middle = points.len() / 2;
+                let _ = write!(text, "if(lt(t,{:.4}),", points[middle].0);
+                tree(&points[..=middle], text);
+                text.push(',');
+                tree(&points[middle..], text);
+                text.push(')');
+            }
+        }
     }
+    // The points in the middle of a straight stretch say nothing.
+    let mut kept: Vec<(f64, f64)> = Vec::with_capacity(points.len());
+    for (index, point) in points.iter().enumerate() {
+        if let (Some(last), Some(next)) = (kept.last(), points.get(index + 1)) {
+            let share = (point.0 - last.0) / (next.0 - last.0).max(1e-9);
+            if (last.1 + (next.1 - last.1) * share - point.1).abs() < 1e-7 { continue; }
+        }
+        kept.push(*point);
+    }
+    let mut text = String::new();
+    tree(&kept, &mut text);
     text
 }
 
@@ -1407,6 +1431,22 @@ mod tests {
     }
 
     #[test]
+    fn mixes_a_volume_that_changes_all_the_time() {
+        let Some(bench) = Bench::new() else { return };
+        let path = bench.make("música.wav", &["-f", "lavfi", "-i", "sine=440:d=60"]);
+        // Up and down every four seconds, one point each 0.05 s, as the interface sends it.
+        let gain = |at: f64| 0.5 - 0.5 * (at * std::f64::consts::TAU / 4.0).cos();
+        let volume = (0..=1200).map(|index| f64::from(index) * 0.05).map(|at| json!([at, gain(at)])).collect::<Vec<_>>();
+        let sound = ask("mix", json!({ "segments": [{ "path": path, "start": 0.0, "duration": 60.0, "speed": 1.0, "at": 0.0, "volume": volume }], "duration": 60.0 })).unwrap()["path"].as_str().unwrap().to_string();
+        let levels = bytes("peaks", json!({ "path": sound }));
+        let peak = |at: f64| levels[(at / 60.0 * (levels.len() / 2) as f64) as usize * 2];
+        for cycle in [0.0, 28.0, 52.0] {
+            assert!(peak(cycle + 2.0) > peak(cycle + 0.05).saturating_mul(3), "o volume não sobe em {cycle}: {} e {}", peak(cycle + 2.0), peak(cycle + 0.05));
+        }
+        ask("drop_temporary", json!({ "path": sound })).unwrap();
+    }
+
+    #[test]
     fn exports_h265_and_gif() {
         let Some(bench) = Bench::new() else { return };
         for (name, format, codec) in [("a.mp4", "mp4", "h265"), ("b.gif", "gif", "")] {
@@ -1514,8 +1554,10 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_volume_curve_as_a_flat_sum() {
+    fn writes_the_volume_curve_as_a_balanced_tree() {
         assert_eq!(envelope(&[]), "1");
+        assert_eq!(envelope(&[(0.0, 0.5), (1.0, 0.5), (2.0, 0.5)]), "0.5000");
+        assert_eq!(envelope(&[(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]), "if(lt(t,1.0000),0.0000+(1.0000)*clip((t-(0.0000))/1.0000,0,1),1.0000+(-1.0000)*clip((t-(1.0000))/1.0000,0,1))");
         assert_eq!(envelope(&[(0.0, 1.0), (2.0, 0.0)]), "1.0000+(-1.0000)*clip((t-(0.0000))/2.0000,0,1)");
         assert_eq!(atempo_chain(0.25), "atempo=0.5,atempo=0.500000");
     }

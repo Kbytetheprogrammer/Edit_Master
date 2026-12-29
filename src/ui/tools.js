@@ -57,7 +57,7 @@ async function transcribe(targets, language, prompt = '') {
   const found = {};
   for (const { media, from, to } of targets) {
     const srt = await S.runTask(t('Transcrevendo “{name}”', { name: media.name }), (report, watch) => longJob('words', { path: media.path, start: from, duration: to - from, whisper, model, language, prompt }, report, watch));
-    const words = C.wordsFromSrt(parseSrt(srt, media.id)).map(word => ({ w: word.w, s: +(word.s + from).toFixed(3), e: +(word.e + from).toFixed(3) })).filter(word => !/^\[.*\]?$|^\(.*\)$|^♪/.test(word.w));
+    const words = C.onlySpeech(C.wordsFromSrt(parseSrt(srt, media.id))).map(word => ({ w: word.w, s: +(word.s + from).toFixed(3), e: +(word.e + from).toFixed(3) }));
     found[media.id] = [...(S.getState().project.words[media.id] || []).filter(word => word.e <= from || word.s >= to), ...words].sort((a, b) => a.s - b.s);
   }
   return found;
@@ -80,12 +80,15 @@ export async function autoCaptions(language = 'auto', { onlyWords = false, promp
   try {
     const found = await transcribe([...ranges.values()], language, prompt);
     if (!Object.values(found).some(words => words.length)) { S.notify(t('Nenhuma fala foi encontrada.')); return false; }
+    let count = 0;
     S.edit(current => {
-      let next = { ...current, words: { ...current.words, ...found } };
+      const next = { ...current, words: { ...current.words, ...found } };
       if (onlyWords) return next;
-      for (const [mediaId, words] of Object.entries(found)) next = C.replaceCaptions(next, C.placeCues(next, mediaId, C.groupWords(words), captionLook(), captionPlace()), mediaId);
-      return next;
+      const made = C.captionFiles(next, found, captionLook(), captionPlace());
+      count = made.count;
+      return made.project;
     });
+    if (!onlyWords && !count) { S.notify(t('Nenhuma fala foi encontrada.')); return false; }
     if (!prompt) S.notify(t('Transcrição pronta. Confira os nomes próprios.'), 'ok');
     return true;
   } catch (error) { S.fail(t('A transcrição não terminou.'), error); return false; }
