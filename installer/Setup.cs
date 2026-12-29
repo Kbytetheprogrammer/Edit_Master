@@ -3,7 +3,10 @@
 // Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NOLESSONS] [/NORECORDER] [/NODESKTOP]
 // Sem dizer nada, uma atualização mantém o que já estava instalado e o que tinha sido recusado.
 // /FFMPEG, /WHISPER e /LESSONS trazem de volta uma parte recusada.
+// /ATUALIZAR: usado pelo próprio Edit Master. Espera o editor fechar, atualiza sem perguntar nada e
+// abre o editor de novo. Com /S também funciona sem janela.
 // /CONFERIR=arquivo.txt [/FOTOS=pasta] só confere as telas, para o teste automático.
+// /MEDIR=arquivo.txt mede a fluidez da animação neste computador.
 // Saída: 0 instalado, 1 falhou, 2 o Edit Master está aberto.
 // O que aconteceu fica em %TEMP%\EditMaster-Setup.log.
 using System;
@@ -83,6 +86,28 @@ namespace EditMaster
 
         public bool Updating { get { return Existing != null; } }
 
+        /// <summary>O editor pediu a atualização e está fechando: espera por ele. Falso se continuou aberto.</summary>
+        public bool WaitClosed(int seconds)
+        {
+            DateTime limit = DateTime.UtcNow.AddSeconds(seconds);
+            while (Installation.IsRunning(Folder))
+            {
+                if (DateTime.UtcNow > limit) return false;
+                Thread.Sleep(400);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// O instalador roda como administrador. Pelo Explorer o editor abre com a permissão normal da
+        /// pessoa; elevado, o Windows bloquearia arrastar arquivos para ele.
+        /// </summary>
+        public void Open()
+        {
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            Process.Start(new ProcessStartInfo(explorer, "\"" + Path.Combine(Folder, Installation.AppExe) + "\"") { UseShellExecute = false });
+        }
+
         private static bool HasDesktopShortcut()
         {
             foreach (Environment.SpecialFolder desktop in new Environment.SpecialFolder[] { Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.DesktopDirectory })
@@ -127,7 +152,7 @@ namespace EditMaster
             const long margin = 100L * 1024 * 1024;
             Dictionary<string, long> needs = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             // A pasta temporária recebe o pacote e o conteúdo aberto durante a instalação.
-            Add(needs, Path.GetTempPath(), Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + new FileInfo(Application.ExecutablePath).Length);
+            Add(needs, Path.GetTempPath(), Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + PackageBytes());
             if (!Updating)
             {
                 Add(needs, Folder, Payload.App + Payload.Lessons);
@@ -139,6 +164,12 @@ namespace EditMaster
                 catch { }
             }
             return null;
+        }
+
+        /// <summary>O tamanho vem de dentro do programa: o arquivo pode ter sido renomeado com o setup aberto.</summary>
+        private static long PackageBytes()
+        {
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("EditMasterPayload.exe")) return source == null ? 0 : source.Length;
         }
 
         private static void Add(Dictionary<string, long> needs, string path, long bytes)
@@ -228,6 +259,8 @@ namespace EditMaster
     {
         private const int Welcome = 0, Location_ = 1, Components = 2, Installing = 3, Finished = 4;
         private readonly InstallPlan plan;
+        /// <summary>Veio de "Atualizar" dentro do editor: a pessoa já escolheu, só falta fazer.</summary>
+        private readonly bool direct;
         private readonly SceneClip editor, ffmpeg, whisper, lessons, recorder;
         private TextBox folderBox;
         private Words spaceLabel, percentLabel, tipLabel;
@@ -239,9 +272,10 @@ namespace EditMaster
         private bool openAfter = true;
         private string failure;
 
-        public SetupForm(InstallPlan plan) : base("Edit Master Setup", false)
+        public SetupForm(InstallPlan plan, bool direct) : base("Edit Master Setup", false)
         {
             this.plan = plan;
+            this.direct = direct && plan.Updating;
             editor = Clip(Color.FromArgb(255, 140, 40), 0, 0f, 0.56f);
             ffmpeg = Clip(Color.FromArgb(255, 204, 102), 0, 0.56f, 1f);
             whisper = Clip(Color.FromArgb(72, 196, 180), 1, 0.08f, 0.5f);
@@ -249,6 +283,12 @@ namespace EditMaster
             recorder = Clip(Color.FromArgb(240, 124, 140), 2, 0.2f, 0.78f);
             Steps.Count = 3;
             ShowPage(Welcome);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (direct) StartInstallation();
         }
 
         private SceneClip Clip(Color tint, int row, float from, float to)
@@ -493,7 +533,7 @@ namespace EditMaster
                 return;
             }
             // Nunca encerrar o editor à força: pode haver um projeto sem salvar.
-            while (Installation.IsRunning(plan.Folder))
+            while (!direct && Installation.IsRunning(plan.Folder))
             {
                 if (Ask(T("O Edit Master está aberto. Salve seu projeto, feche o programa e clique em Repetir.", "Edit Master is open. Save your project, close the program and click Retry.", "Edit Master está abierto. Guarda tu proyecto, cierra el programa y haz clic en Reintentar."),
                     MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) == DialogResult.Cancel) return;
@@ -504,13 +544,16 @@ namespace EditMaster
             ReportProgress(0);
             Thread worker = new Thread(delegate()
             {
-                string outcome = plan.Install(delegate(double value) { BeginInvoke((MethodInvoker)delegate { ReportProgress(value); }); });
+                bool closed = !direct || plan.WaitClosed(60);
+                string outcome = !closed ? T("O Edit Master continua aberto. Salve seu projeto, feche o programa e tente de novo.", "Edit Master is still open. Save your project, close the program and try again.", "Edit Master sigue abierto. Guarda tu proyecto, cierra el programa e inténtalo de nuevo.")
+                    : plan.Install(delegate(double value) { BeginInvoke((MethodInvoker)delegate { ReportProgress(value); }); });
                 BeginInvoke((MethodInvoker)delegate
                 {
                     failure = outcome;
                     Working = false;
                     ShowPage(Finished);
                     if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                    if (direct && failure == null) { OpenApp(); Close(); }
                 });
             });
             worker.IsBackground = true;
@@ -542,13 +585,7 @@ namespace EditMaster
 
         private void OpenApp()
         {
-            // O instalador roda como administrador. Pelo Explorer o editor abre com a permissão
-            // normal da pessoa; elevado, o Windows bloquearia arrastar arquivos para ele.
-            try
-            {
-                string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-                Process.Start(new ProcessStartInfo(explorer, "\"" + Path.Combine(plan.Folder, Installation.AppExe) + "\"") { UseShellExecute = false });
-            }
+            try { plan.Open(); }
             catch (Exception error) { Ask(error.Message, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
     }
@@ -560,6 +597,13 @@ namespace EditMaster
         {
             string report = Tools.Option(args, "/CONFERIR=");
             if (report.Length > 0) return Rehearse(report, Tools.Option(args, "/FOTOS="));
+            string measure = Tools.Option(args, "/MEDIR=");
+            if (measure.Length > 0)
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (SetupForm form = new SetupForm(new InstallPlan(null), false)) return form.Measure(measure);
+            }
             bool first;
             using (Mutex single = new Mutex(true, @"Global\EditMasterSetup", out first))
             {
@@ -572,7 +616,7 @@ namespace EditMaster
                 if (silent) return InstallSilently(args);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new SetupForm(new InstallPlan()));
+                Application.Run(new SetupForm(new InstallPlan(), Tools.HasFlag(args, "/ATUALIZAR")));
                 return 0;
             }
         }
@@ -583,8 +627,8 @@ namespace EditMaster
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Dictionary<string, Func<WizardForm>> windows = new Dictionary<string, Func<WizardForm>>();
-            windows["instalar"] = delegate { return new SetupForm(new InstallPlan(null)); };
-            windows["atualizar"] = delegate { return new SetupForm(new InstallPlan(new Installation { Folder = Installation.DefaultFolder(), Version = "0.9.5", MediaRoot = Path.Combine(Installation.DefaultFolder(), "resources") })); };
+            windows["instalar"] = delegate { return new SetupForm(new InstallPlan(null), false); };
+            windows["atualizar"] = delegate { return new SetupForm(new InstallPlan(new Installation { Folder = Installation.DefaultFolder(), Version = "0.9.5", MediaRoot = Path.Combine(Installation.DefaultFolder(), "resources") }), false); };
             return WizardForm.InspectAll(report, folder, windows);
         }
 
@@ -608,9 +652,12 @@ namespace EditMaster
             plan.Lessons = Wanted(args, "LESSONS", plan.Lessons);
             plan.Recorder = Wanted(args, "RECORDER", plan.Recorder);
             if (Tools.HasFlag(args, "/NODESKTOP")) plan.Desktop = false;
-            if (Installation.IsRunning(plan.Folder)) return 2;
+            bool direct = Tools.HasFlag(args, "/ATUALIZAR");
+            if (direct ? !plan.WaitClosed(60) : Installation.IsRunning(plan.Folder)) return 2;
             if (plan.DriveWithoutSpace() != null) return 1;
-            return plan.Install(delegate { }) == null ? 0 : 1;
+            if (plan.Install(delegate { }) != null) return 1;
+            if (direct) plan.Open();
+            return 0;
         }
     }
 }

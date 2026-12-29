@@ -7,6 +7,7 @@ on:
       - v1.0-beta-integrated
       - claude/edit-master-1.0-polido
       - claude/project-thread-7nig3r
+      - claude/project-thread-8kspli
   workflow_dispatch:
 
 permissions:

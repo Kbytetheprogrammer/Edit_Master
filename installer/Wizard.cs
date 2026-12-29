@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Edit Master")]
 [assembly: AssemblyProduct("Edit Master")]
 [assembly: AssemblyCopyright("Edit Master")]
-[assembly: AssemblyVersion("0.9.7.0")]
-[assembly: AssemblyFileVersion("0.9.7.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace EditMaster
 {
@@ -747,9 +747,7 @@ namespace EditMaster
         protected readonly FlatActionButton Back, CancelAction, Next;
         private readonly LanguageTabs languages;
         private readonly ChromeButton close, minimize;
-        private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         private readonly float scale;
-        private readonly double opened = Motion.Now;
         private double last = Motion.Now;
         /// <summary>Altura em que entra o próximo controle, em pixels reais.</summary>
         private int cursor;
@@ -805,10 +803,22 @@ namespace EditMaster
             Controls.AddRange(new Control[] { Content, footer, top, Picture });
             AcceptButton = Next;
             RoundCorners();
-            if (Motion.Enabled && ForcedScale == 0) Opacity = 0;
-            clock.Interval = 15;
-            clock.Tick += delegate { AdvanceAll(); };
-            clock.Start();
+        }
+
+        private int waiting;
+
+        /// <summary>
+        /// A cena marca o ritmo da janela inteira, junto com a tela. Se a janela ainda está ocupada com o
+        /// quadro anterior, o pedido é descartado em vez de fazer fila.
+        /// </summary>
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Picture.Start(delegate
+            {
+                if (Interlocked.Exchange(ref waiting, 1) == 1) return;
+                try { BeginInvoke((MethodInvoker)delegate { waiting = 0; AdvanceAll(); }); } catch (InvalidOperationException) { }
+            });
         }
 
         protected int S(double value) { return (int)Math.Round(value * scale); }
@@ -822,13 +832,12 @@ namespace EditMaster
 
         private void AdvanceAll()
         {
-            if (WindowState == FormWindowState.Minimized || IsDisposed) return;
+            if (IsDisposed) return;
+            bool minimized = WindowState == FormWindowState.Minimized;
+            Picture.Hidden = minimized;
+            if (minimized) { last = Motion.Now; return; }
             double now = Motion.Now, step = Math.Min(0.1, now - last);
             last = now;
-            if (Opacity < 1) Opacity = Math.Min(1, (now - opened) / 0.25);
-            Picture.Advance();
-            // Num computador lento a cena passa a ser desenhada menos vezes por segundo.
-            clock.Interval = Picture.Cost > 0.012 ? 40 : 15;
             Animate(this, step);
             Frame();
         }
@@ -942,7 +951,7 @@ namespace EditMaster
             base.OnFormClosing(e);
         }
 
-        protected override void Dispose(bool disposing) { if (disposing) clock.Dispose(); base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if (disposing) Picture.Stop(); base.Dispose(disposing); }
 
         private void DragWindow(object sender, MouseEventArgs e)
         {
@@ -1000,6 +1009,31 @@ namespace EditMaster
                     picture.Save(Path.Combine(folder, name + "-" + (page % PageCount + 1) + (failed ? "-falha" : "") + ".png"));
                 }
             }
+        }
+
+        /// <summary>
+        /// /MEDIR=arquivo: quantos quadros por segundo a cena faz de verdade neste computador, parada,
+        /// trocando de tela e com o disco ocupado. Falha se o desenho custar caro ou o ritmo falhar.
+        /// </summary>
+        public int Measure(string report)
+        {
+            Show();
+            List<string> lines = new List<string>();
+            bool bad = false;
+            for (int page = -1; page < PageCount; page++)
+            {
+                if (page >= 0) Rehearse(page, false);
+                Picture.Watch();
+                double until = Motion.Now + 2.5;
+                while (Motion.Now < until) { Application.DoEvents(); Thread.Sleep(1); }
+                double[] seen = Picture.Measured();
+                string place = page < 0 ? "abertura" : "tela " + (page + 1);
+                if (seen == null) { lines.Add(place + ": a cena parou"); bad = true; continue; }
+                lines.Add(place + String.Format(CultureInfo.InvariantCulture, ": {0:0} quadros por segundo, desenho {1:0.00} ms, intervalo comum {2:0.0} ms, 95% até {3:0.0} ms, maior {4:0.0} ms", seen[0], seen[1], seen[2], seen[3], seen[4]));
+                bad |= seen[1] > 10 || seen[0] < 24;
+            }
+            File.WriteAllText(report, String.Join(Environment.NewLine, lines.ToArray()) + Environment.NewLine);
+            return bad ? 3 : 0;
         }
 
         private static void Photograph(Control parent, Graphics g, int left, int top)
@@ -1334,6 +1368,23 @@ namespace EditMaster
         {
             int on;
             try { return !SystemParametersInfo(0x1042, 0, out on, 0) || on != 0; } catch { return true; }
+        }
+
+        [DllImport("dwmapi.dll")] private static extern int DwmFlush();
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc, int what);
+
+        /// <summary>Espera o Windows terminar de montar a tela. Falso quando ele não oferece isso.</summary>
+        public static bool WaitRefresh() { try { return DwmFlush() == 0; } catch { return false; } }
+
+        /// <summary>Atualizações por segundo do monitor.</summary>
+        public static int RefreshRate(IntPtr window)
+        {
+            IntPtr screen = GetDC(window);
+            int rate = screen == IntPtr.Zero ? 0 : GetDeviceCaps(screen, 116);
+            if (screen != IntPtr.Zero) ReleaseDC(window, screen);
+            return rate < 24 || rate > 1000 ? 60 : rate;
         }
 
         [DllImport("user32.dll")] public static extern bool ReleaseCapture();
