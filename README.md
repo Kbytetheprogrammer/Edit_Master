@@ -42,12 +42,14 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 - Transições, filtros e efeitos visuais, com opção de importar os seus.
 - Giro em 3D de vídeos, imagens e textos, com Pitch e Yaw.
 - Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
+- 16 modelos de vídeo com prévia em movimento, montados na batida da música: é só colocar os seus vídeos.
 - Projetos salvos e reutilizáveis.
 
 ### Gravação de tela
 - Tela inteira, uma janela, uma área ou só a webcam.
 - Som do computador e microfone.
 - Zoom automático nos cliques e teleprompter.
+- Atalhos à sua escolha, que funcionam com outro programa na frente.
 
 ### Inteligência artificial — AI Hub
 Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:

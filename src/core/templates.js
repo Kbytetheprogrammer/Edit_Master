@@ -108,7 +108,7 @@ const wide = 16 / 9 * 100; const tall = 9 / 16 * 100;
 export const TEMPLATES = [
   { id: 'incursao', cover: 0.6, group: 'alta', name: 'Incursão', about: 'A mesma cidade de cabeça para baixo no céu, chegando perto', ratio: '9:16', scenes: ['cidade'],
     hint: 'Fica melhor com um vídeo aberto, feito do alto ou de longe, com céu na parte de cima.',
-    words: [['titulo', 'Título', 'INCURSÃO']], options: [['horizonte', 'Altura do horizonte', 0.42, 0.2, 0.75]],
+    words: [['titulo', 'Título', 'INCURSÃO']], options: [['horizonte', 'Horizonte', 0.42, 0.2, 0.75]],
     build(d) {
       const b = 0.4138; const end = b * 40; const h = d.options.horizonte; const [far, near, soft] = [0.25, 0.085, 0.1];
       const k = Math.max(1.06, (0.5 - near) / (1 - h), (far + soft) / h);

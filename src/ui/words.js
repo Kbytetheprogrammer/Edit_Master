@@ -1734,7 +1734,7 @@ export const WORDS = [
   ["A mesma cidade de cabeça para baixo no céu, chegando perto", "The same city upside down in the sky, coming closer", "La misma ciudad al revés en el cielo, acercándose"],
   ["Fica melhor com um vídeo aberto, feito do alto ou de longe, com céu na parte de cima.", "Works best with a wide video, from above or from far away, with sky in the upper part.", "Queda mejor con un video abierto, desde lo alto o de lejos, con cielo en la parte de arriba."],
   ["INCURSÃO", "INCURSION", "INCURSIÓN"],
-  ["Altura do horizonte", "Height of the horizon", "Altura del horizonte"],
+  ["Horizonte", "Horizon", "Horizonte"],
   ["Rápido e lento no ritmo", "Fast and slow on the beat", "Rápido y lento al ritmo"],
   ["Acelera, segura em câmera lenta e acelera de novo, na batida", "Speeds up, holds in slow motion and speeds up again, on the beat", "Acelera, se queda en cámara lenta y vuelve a acelerar, al ritmo"],
   ["Use vídeos com movimento: esporte, carro, dança.", "Use videos with movement: sports, cars, dance.", "Usa videos con movimiento: deporte, autos, baile."],
