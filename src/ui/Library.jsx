@@ -19,6 +19,7 @@ import { applyFilter, applyLayout, applyTransition, insertPayload, longest, newP
 import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';
 import Memes, { drawOver, keepPictures } from './Memes.jsx';
+import Highlights from './Highlights.jsx';
 import { SoundLibrary } from './Sounds.jsx';
 import { FILLER_PROMPT, findFillers } from '../core/fillers.js';
 import { getLanguage, t } from './text.js';
@@ -269,7 +270,7 @@ export function CaptionsPanel({ simple }) {
   const look = Tools.captionLook();
   const mark = look.mark || null;
   const [part, setPart] = S.usePart('captions', 'make');
-  return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ['second', 'Outro idioma'], ...(simple ? [] : [['words', 'Cortar pela fala']])]}>
+  return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ['second', 'Outro idioma'], ['shorts', 'Cortes curtos'], ...(simple ? [] : [['words', 'Cortar pela fala']])]}>
     {part === 'make' && <><Captioner language={language} onLanguage={setLanguage}/>
       <div className="buttons"><Button onClick={() => Tools.importSrt()}>{t('Abrir SRT')}</Button><Button disabled={!captions.length} onClick={event => openMenu(event, [[t('Salvar legenda'), () => Tools.exportSrt()], [t('Salvar segundo idioma'), () => Tools.exportSrt(true), { disabled: !captions.some(clip => clip.text.second) }]])}>{t('Salvar SRT')}</Button></div></>}
     {part === 'style' && <><div className="tiles">{CAPTION_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} onAdd={() => Tools.setCaptionLook(style)}/>)}</div>
@@ -278,6 +279,7 @@ export function CaptionsPanel({ simple }) {
       <Row label={t('Cor')}><Color label={t('Cor')} value={look.color} onChange={color => Tools.setCaptionLook({ color })}/></Row>
       <Row label={t('Destacar a palavra falada')}><Toggle label={t('Destacar a palavra falada')} value={Boolean(mark)} onChange={on => Tools.setCaptionLook({ mark: on ? { mode: 'color', color: '#ffd60a' } : null })}/></Row>
       {mark && <Row label={t('Destaque')}><Select label={t('Destaque')} value={mark.mode} onChange={mode => Tools.setCaptionLook({ mark: { ...mark, mode } })} options={[['color', t('Cor')], ['box', t('Caixa')], ['reveal', t('Surgir')]]}/><Color label={t('Cor do destaque')} value={mark.color} onChange={color => Tools.setCaptionLook({ mark: { ...mark, color } })}/></Row>}</>}
+    {part === 'shorts' && <Highlights/>}
     {part === 'second' && <><Translator/><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button></div></>}
     {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project} language={language} busy={busy}/></>}
     {part === 'list' && (captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>

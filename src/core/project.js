@@ -227,6 +227,18 @@ function slice(clip, from, to) {
   return { ...clip, in: from, out: to, curve: hasCurve(clip) ? sliceCurve(clip, from, to) : clip.curve };
 }
 
+/** Only what plays between two moments, starting from zero. */
+export function excerpt(project, from, to) {
+  const clips = project.clips.flatMap(clip => {
+    const [start, end] = [Math.max(from, clip.start), Math.min(to, endOf(clip))];
+    if (end - start < MIN_CLIP) return [];
+    const whole = start === clip.start && end === endOf(clip);
+    const part = whole ? clip : slice(clip, sourceAt(clip, start - clip.start), sourceAt(clip, end - clip.start));
+    return [{ ...part, start: start - from, ...(start > clip.start && { transition: undefined, animIn: undefined }), ...(end < endOf(clip) && { animOut: undefined }) }];
+  });
+  return tidy(null, { ...project, clips, markers: (project.markers || []).filter(marker => marker.time >= from && marker.time <= to).map(marker => ({ ...marker, time: marker.time - from })) });
+}
+
 export function splitClip(project, id, time) {
   const clip = clipById(project, id);
   if (!clip || isLocked(project, clip) || time <= clip.start + MIN_CLIP || time >= endOf(clip) - MIN_CLIP) return project;
