@@ -111,20 +111,6 @@ namespace EditMaster
             }
         }
 
-        // ---- Medida de fluidez, usada pelo teste --------------------------------------------
-        private List<double> stamps;
-        private double spent;
-        public void Watch() { spent = 0; stamps = new List<double>(); }
-        public string Report()
-        {
-            List<double> seen = stamps; stamps = null;
-            if (seen == null || seen.Count < 2) return "nenhum quadro";
-            List<double> gaps = new List<double>();
-            for (int i = 1; i < seen.Count; i++) gaps.Add((seen[i] - seen[i - 1]) * 1000);
-            gaps.Sort();
-            return String.Format("{0:0} quadros por segundo, desenho {1:0.0} ms, intervalo comum {2:0.0} ms, 95% até {3:0.0} ms, maior {4:0.0} ms", (seen.Count - 1) / (seen[seen.Count - 1] - seen[0]), spent * 1000 / seen.Count, gaps[gaps.Count / 2], gaps[(int)(gaps.Count * 0.95)], gaps[gaps.Count - 1]);
-        }
-
         public void Advance()
         {
             double now = Motion.Now, step = Math.Min(0.1, now - last);
@@ -199,7 +185,6 @@ namespace EditMaster
             DrawSparks(g);
             g.ResetTransform();
             Cost = Cost * 0.9 + (Motion.Now - start) * 0.1;
-            if (stamps != null) { stamps.Add(Motion.Now); spent += Motion.Now - start; }
         }
 
         private void Prepare()
