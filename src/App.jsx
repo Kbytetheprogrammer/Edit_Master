@@ -27,6 +27,7 @@ const YouTubePublish = lazy(() => import('./YouTubePublish.jsx'));
 const Diagnostics = lazy(() => import('./diagnostics/Diagnostics.jsx'));
 const HelpCenter = lazy(() => import('./HelpCenter.jsx'));
 const QueueDialog = lazy(() => import('./ui/Export.jsx').then(module => ({ default: module.QueueDialog })));
+const Palette = lazy(() => import('./ui/Palette.jsx'));
 const DrawDialog = lazy(() => import('./ui/Draw.jsx'));
 const ReportDialog = lazy(() => import('./ui/Report.jsx'));
 
@@ -96,6 +97,7 @@ function Dialogs() {
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
   if (name === 'advice') return <AdviceDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
+  if (name === 'search') return <Palette onClose={() => onClose()}/>;
   if (name === 'queue') return <QueueDialog onClose={() => onClose()}/>;
   if (name === 'draw') return <DrawDialog onClose={() => onClose()} {...props}/>;
   if (name === 'report') return <ReportDialog onClose={() => onClose()}/>;

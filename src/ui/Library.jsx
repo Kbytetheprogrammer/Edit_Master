@@ -102,7 +102,7 @@ const useOwn = (...kinds) => { S.useStore(s => s.own); useEffect(() => { loadOwn
 const firstText = s => P.clipById(s.project, s.selection.find(id => P.clipById(s.project, id)?.text));
 export function TextPanel() {
   const clip = S.useStore(firstText); const mine = useOwn('text');
-  const [part, setPart] = useState('');
+  const [part, setPart] = S.usePart('text', '');
   return <Split label={t('Texto')} value={part} onChange={setPart} options={[['', 'Modelos'], ['own', 'Meus textos'], ['memes', 'Memes']]}>
     {part === 'memes' && <Memes/>}
     {part === 'own' ? <><OwnActions kind="text" clip={clip} hint="Aceita estilos do Edit Master e fontes TTF, OTF ou WOFF. As fontes aparecem na lista de fontes do texto."/>
@@ -140,7 +140,7 @@ function Speech() {
   </>;
 }
 export function AudioPanel() {
-  const [part, setPart] = useState(() => (S.getState().media.some(item => item.type === 'audio' && !item.derived) ? 'own' : 'music'));
+  const [part, setPart] = S.usePart('audio', () => (S.getState().media.some(item => item.type === 'audio' && !item.derived) ? 'own' : 'music'));
   return <Split label={t('Áudio')} value={part} onChange={setPart} options={[['own', 'Do projeto'], ['music', 'Músicas'], ['effects', 'Efeitos'], ['mine', 'Meus sons'], ['voice', 'Narração'], ['speech', 'Texto para fala']]} foot={[['Procurar na internet', () => S.openPanel('stock', { start: 'audio' })]]}>
     {part === 'own' && <MediaPanel only="audio"/>}{part === 'music' && <SoundLibrary kind="music"/>}{part === 'effects' && <SoundLibrary kind="effects"/>}{part === 'mine' && <SoundLibrary kind="own"/>}{part === 'voice' && <><p className="hint">{t('O monitor toca enquanto você fala, sem som, para não gravar a montagem junto.')}</p><Recorder/></>}{part === 'speech' && <Speech/>}</Split>;
 }
@@ -153,7 +153,7 @@ function ShapeTile({ kind, name }) {
   return <button type="button" className="tile square" title={t(name)} aria-label={t(name)} onClick={() => insertPayload({ kind: 'shape', id: kind })}><canvas ref={canvas}/></button>;
 }
 export function ElementsPanel({ simple }) {
-  const [part, setPart] = useState('stickers');
+  const [part, setPart] = S.usePart('elements', 'stickers');
   return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['shapes', 'Formas'], ['layouts', 'Telas divididas'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
     {part === 'stickers' && <><Button icon={Plus} onClick={async () => { const items = await S.importFiles(); if (items.length) insertPayload({ kind: 'media', ids: items.map(item => item.id) }); }}>{t('Usar uma imagem ou GIF')}</Button><div className="stickers">{STICKERS.map(symbol => <button type="button" key={symbol} aria-label={symbol} onClick={() => insertPayload({ kind: 'sticker', symbol })}>{symbol}</button>)}</div></>}
     {part === 'shapes' && <><Button className="wide" icon={Plus} onClick={() => S.insert([newProgressBar()], { time: 0 })}>{t('Barra de progresso do vídeo')}</Button><div className="tiles small">{SHAPES.map(([id, name]) => <ShapeTile key={id} kind={id} name={name}/>)}</div></>}
@@ -192,7 +192,7 @@ const EFFECT_GROUPS = [
   ['digital', 'Digital', ['glitch', 'rgb', 'pixel', 'night', 'edges']], ['lens', 'Lente', ['glow', 'fisheye', 'tilt', 'mirror', 'kaleido']], ['colour', 'Cor', ['negative', 'sepia', 'duotone', 'poster', 'night']],
 ];
 export function TransitionsPanel() {
-  const [group, setGroup] = useState('');
+  const [group, setGroup] = S.usePart('transitions', '');
   const { transition, project } = S.useStore(s => ({ transition: s.transition, project: s.project }));
   const sample = useSample();
   const clip = transition ? P.clipById(project, transition) : null;
@@ -211,7 +211,7 @@ export function TransitionsPanel() {
 const firstPicture = s => P.clipById(s.project, s.selection.find(id => { const clip = P.clipById(s.project, id); return clip && clip.type !== 'audio'; }));
 export function EffectsPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();
-  const [group, setGroup] = useState(''); const inside = groupOf(EFFECT_GROUPS, group); const mine = useOwn('effect', 'look');
+  const [group, setGroup] = S.usePart('effects', ''); const inside = groupOf(EFFECT_GROUPS, group); const mine = useOwn('effect', 'look');
   return <Split label={t('Efeitos')} value={group} onChange={setGroup} options={[...EFFECT_GROUPS, ['own', 'Meus']]}>
     {group === 'own' && <OwnActions kind="effect" clip={clip} hint="Aceita efeitos .glsl do Shadertoy com uma imagem só e estilos do Edit Master."/>}<p className="hint">{clip ? t('O clique liga ou desliga no clipe selecionado.') : t('Sem seleção, o efeito vai para o clipe sob o cursor.')}</p>
     <div className="tiles">{(group === 'own' ? mine.map(item => [item.id, item.name, item]) : EFFECTS.filter(item => !inside || inside.includes(item[0]))).map(([id, name, item]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} menu={group === 'own' ? ownMenu(item) : undefined} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></Split>;
@@ -255,7 +255,7 @@ export function CaptionsPanel({ simple }) {
   const captions = C.captionsOf(project);
   const look = Tools.captionLook();
   const mark = look.mark || null;
-  const [part, setPart] = useState('make');
+  const [part, setPart] = S.usePart('captions', 'make');
   return <Split label={t('Legendas')} value={part} onChange={setPart} options={[['make', 'Criar'], ['style', 'Estilo'], ['list', 'Textos'], ['second', 'Outro idioma'], ...(simple ? [] : [['words', 'Cortar pela fala']])]}>
     {part === 'make' && <><Captioner language={language} onLanguage={setLanguage}/>
       <div className="buttons"><Button onClick={() => Tools.importSrt()}>{t('Abrir SRT')}</Button><Button disabled={!captions.length} onClick={event => openMenu(event, [[t('Salvar legenda'), () => Tools.exportSrt()], [t('Salvar segundo idioma'), () => Tools.exportSrt(true), { disabled: !captions.some(clip => clip.text.second) }]])}>{t('Salvar SRT')}</Button></div></>}

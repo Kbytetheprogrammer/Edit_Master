@@ -92,13 +92,20 @@ function CutStep({ clip }) {
     {paced && clip.type !== 'compound' && <Section title={t('Tirar partes em silêncio')} open={false}><Silences {...{ threshold, setThreshold, minimum, setMinimum, busy }}/></Section>}
   </div>;
 }
+/** The panel asked for from outside (command search, help) opens in its step. */
+function useStepPart(panels, initial) {
+  const wanted = S.useStore(s => s.wanted);
+  const asked = panels.includes(wanted?.panel) ? wanted : null;
+  const [state, setState] = useState(() => ({ part: asked?.panel || initial, seen: asked }));
+  return [asked && asked !== state.seen ? asked.panel : state.part, part => setState({ part, seen: asked })];
+}
 function TextStep({ clip }) {
-  const [part, setPart] = useState(clip?.caption ? 'captions' : 'text');
+  const [part, setPart] = useStepPart(['text', 'captions'], clip?.caption ? 'captions' : 'text');
   return <><Chips label={t('Texto')} value={part} onChange={setPart} options={[['text', t('Títulos')], ['captions', t('Legendas')]]}/>
     {clip?.text && !clip.caption && part === 'text' ? <div className="panel-body"><TextContent clip={clip}/><TextStyle clip={clip} simple/><Section title={t('Animações')}><Animations clip={clip} simple/></Section><Button className="wide" onClick={() => S.select([])}>{t('Criar outro texto')}</Button></div> : part === 'text' ? <TextPanel/> : <CaptionsPanel simple/>}</>;
 }
 function EffectsStep({ clip }) {
-  const [part, setPart] = useState('transitions');
+  const [part, setPart] = useStepPart(['transitions', 'filters', 'effects', 'elements'], 'transitions');
   const Body = { transitions: TransitionsPanel, filters: FiltersPanel, effects: EffectsPanel, elements: ElementsPanel }[part];
   return <><Chips label={t('Efeitos')} value={part} onChange={setPart} options={[['transitions', t('Transições')], ['filters', t('Filtros')], ['effects', t('Efeitos')], ['elements', t('Elementos')]]}/>
     <Body simple/>

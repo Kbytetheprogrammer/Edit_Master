@@ -1,5 +1,5 @@
 // State of the open project and everything that can be done to it.
-import { useRef, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { lab, openDialog, saveDialog } from '../lab.js';
 import { command, desktop, engine, errorText, isCancelled, longJob } from '../api.js';
 import { safeStorageGet, safeStorageSet } from '../storage.js';
@@ -67,6 +67,16 @@ export async function runTask(label, work) {
 }
 
 export const ask = (dialog, props = {}) => new Promise(resolve => setState({ dialog: { name: dialog, props, resolve } }));
+/** Go to a part of the editor, in the mode in use. `part` is the name in the index on the left of the panel. */
+const STEP_OF = { captions: 'text', elements: 'effects', transitions: 'effects', filters: 'effects' };
+export const goTo = (panel, part) => setState({ dialog: null, panel, step: STEP_OF[panel] || panel, wanted: { panel, part } });
+export function usePart(panel, initial) {
+  const wanted = useStore(s => s.wanted);
+  const asked = wanted?.panel === panel ? wanted : null;
+  const [state, setLocal] = useState(() => ({ part: asked?.part ?? (typeof initial === 'function' ? initial() : initial), seen: asked }));
+  const current = asked && asked !== state.seen ? { part: asked.part ?? state.part, seen: asked } : state;
+  return [current.part, part => setLocal({ part, seen: asked })];
+}
 export const openPanel = (name, props = {}) => setState({ dialog: { name, props } });
 export function closeDialog(answer) { const { dialog } = state; setState({ dialog: null }); dialog?.resolve?.(answer); }
 

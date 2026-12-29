@@ -299,33 +299,35 @@ export function follow() {
   } } });
 }
 
-/** Turn the montage into another shape, keeping people inside the frame. */
-export async function reframe(ratio) {
-  const { project } = S.getState();
+/** The same montage in another shape, with the pictures following the person. */
+export async function followedIn(project, ratio, report, signal) {
   const canvas = { ...project.canvas, ratio };
   const frame = P.frameSize(canvas);
   const videos = project.clips.filter(clip => clip.type === 'video' && !S.mediaOf(clip.mediaId)?.missing);
-  if (!videos.length) { S.edit(current => ({ ...current, canvas })); return; }
+  const { followSubject } = await import('../engine/vision.js');
+  const changes = new Map();
+  for (const [index, clip] of videos.entries()) {
+    const media = S.mediaOf(clip.mediaId);
+    const { points } = await followSubject(media, clip.in, clip.out, share => report((index + share) / videos.length), signal);
+    const fit = Math.min(frame.width / media.width, frame.height / media.height);
+    const scale = Math.max(frame.width / (media.width * fit), frame.height / (media.height * fit));
+    const [w, h] = [media.width * fit * scale / frame.width, media.height * fit * scale / frame.height];
+    const keys = (name, size) => points.filter((_, order) => order % 2 === 0 || order === points.length - 1).map(point => ({ t: point.time, v: clamp((0.5 - point[name]) * size, -(size - 1) / 2, (size - 1) / 2) * 100, e: 'linear' }));
+    const still = frames => frames.every(item => Math.abs(item.v - frames[0].v) < 1.5);
+    const [x, y] = [keys('x', w), keys('y', h)];
+    const kf = { ...clip.kf }; const p = { ...clip.p, scale: scale * 100 };
+    delete kf.scale;
+    for (const [name, frames] of [['x', x], ['y', y]]) { if (still(frames)) { delete kf[name]; p[name] = frames[0].v; } else kf[name] = frames; }
+    changes.set(clip.id, { p, kf: Object.keys(kf).length ? kf : undefined });
+  }
+  return current => ({ ...current, canvas, clips: current.clips.map(clip => (changes.has(clip.id) ? { ...clip, ...changes.get(clip.id) } : clip)) });
+}
+/** Turn the montage into another shape, keeping people inside the frame. */
+export async function reframe(ratio) {
+  const { project } = S.getState();
+  if (!project.clips.some(clip => clip.type === 'video' && !S.mediaOf(clip.mediaId)?.missing)) { S.edit(current => ({ ...current, canvas: { ...current.canvas, ratio } })); return; }
   try {
-    const { followSubject } = await import('../engine/vision.js');
-    const changes = new Map();
-    await S.runTask(t('Reenquadrando'), async (report, watch) => {
-      for (const [index, clip] of videos.entries()) {
-        const media = S.mediaOf(clip.mediaId);
-        const { points } = await followSubject(media, clip.in, clip.out, share => report((index + share) / videos.length), watch.signal);
-        const fit = Math.min(frame.width / media.width, frame.height / media.height);
-        const scale = Math.max(frame.width / (media.width * fit), frame.height / (media.height * fit));
-        const [w, h] = [media.width * fit * scale / frame.width, media.height * fit * scale / frame.height];
-        const keys = (name, size) => points.filter((_, order) => order % 2 === 0 || order === points.length - 1).map(point => ({ t: point.time, v: clamp((0.5 - point[name]) * size, -(size - 1) / 2, (size - 1) / 2) * 100, e: 'linear' }));
-        const still = frames => frames.every(item => Math.abs(item.v - frames[0].v) < 1.5);
-        const [x, y] = [keys('x', w), keys('y', h)];
-        const kf = { ...clip.kf }; const p = { ...clip.p, scale: scale * 100 };
-        delete kf.scale;
-        for (const [name, frames] of [['x', x], ['y', y]]) { if (still(frames)) { delete kf[name]; p[name] = frames[0].v; } else kf[name] = frames; }
-        changes.set(clip.id, { p, kf: Object.keys(kf).length ? kf : undefined });
-      }
-    });
-    S.edit(current => ({ ...current, canvas, clips: current.clips.map(clip => (changes.has(clip.id) ? { ...clip, ...changes.get(clip.id) } : clip)) }));
+    S.edit(await S.runTask(t('Reenquadrando'), (report, watch) => followedIn(project, ratio, report, watch.signal)));
     S.notify(t('Vídeo reenquadrado.'), 'ok');
   } catch (error) { S.fail(t('O reenquadramento não terminou.'), error); }
 }

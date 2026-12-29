@@ -4,10 +4,13 @@ import { saveDialog } from '../lab.js';
 import { errorText, isCancelled } from '../api.js';
 import * as P from '../core/project.js';
 import { formatTime } from '../core/time.js';
+import { FORMATS } from '../core/catalog.js';
+import { FITS, pathFor, shaped } from '../core/shapes.js';
 import * as S from './store.js';
 import { setSettings, useSettings } from './settings.js';
 import { Button, Chips, Dialog, Empty, Row, Section, Select, Slider, Tool, cx } from './kit.jsx';
 import { addToLine, clearLine, doExport, encoders as testEncoders, leaveLine, useLine } from './exportJobs.js';
+import { followedIn } from './tools.js';
 import { t } from './text.js';
 
 function useEncoders() {
@@ -38,6 +41,7 @@ export function ExportForm({ simple, onClose }) {
   const [part, setPart] = useState(range ? 'range' : 'all');
   const [work, setWork] = useState(null); const [done, setDone] = useState(null); const [problem, setProblem] = useState('');
   const stop = useRef(null);
+  const [also, setAlso] = useState([]); const [fit, setFit] = useState('fill');
   const [options, setOptions] = useState({ shorter: Math.max(project.canvas.height, 480), fps: project.canvas.fps, codec: video.codec, device: video.device, quality: video.quality, rate: video.rate });
   const change = values => { setOptions(old => ({ ...old, ...values })); setSettings('video', { ...('codec' in values && { codec: values.codec }), ...('device' in values && { device: values.device }), ...('quality' in values && { quality: values.quality }), ...('rate' in values && { rate: values.rate }) }); };
   const total = P.projectEnd(project);
@@ -67,7 +71,24 @@ export function ExportForm({ simple, onClose }) {
     setSettings('video', { format: kind });
     return { kind, path, name: path.split(/[\\/]/).pop(), project, media, from: span[0], to: span[1], at: S.now(), shorter, fps, codec, device, quality: options.quality, rate };
   };
-  const wait = async () => { const job = await choose(); if (job) { addToLine(job); S.openPanel('queue'); } };
+  /** The same montage in each shape chosen, one file for each. */
+  const versions = async job => {
+    const list = [];
+    for (const ratio of also) {
+      let other = shaped(project, media, ratio, fit);
+      if (fit === 'follow') other = (await S.runTask(t('Acompanhando a pessoa em {ratio}', { ratio }), (report, watch) => followedIn(project, ratio, report, watch.signal)))(other);
+      const path = pathFor(job.path, ratio);
+      list.push({ ...job, path, name: path.split(/[\\/]/).pop(), project: other });
+    }
+    return list;
+  };
+  const wait = async () => {
+    const job = await choose();
+    if (!job) return;
+    const others = movie ? also.length : 0;
+    addToLine(job); S.openPanel('queue');
+    if (others) try { (await versions(job)).forEach(addToLine); } catch (error) { S.fail(t('Não foi possível preparar os outros formatos.'), error); }
+  };
   const begin = async () => {
     setProblem(''); setDone(null);
     const job = await choose();
@@ -100,6 +121,8 @@ export function ExportForm({ simple, onClose }) {
     {(movie || gif) && <Row label={t('Quadros por segundo')}><Select label={t('Quadros por segundo')} value={fps} onChange={value => change({ fps: Number(value) })} options={(gif ? [8, 10, 12, 15] : [24, 25, 30, 50, 60]).map(value => [value, value])}/></Row>}
     {movie && !rate && codec !== 'prores' && <Row label={t('Qualidade')}><Select label={t('Qualidade')} value={QUALITIES.reduce((best, item) => (Math.abs(item[0] - options.quality) < Math.abs(best - options.quality) ? item[0] : best), 20)} onChange={quality => change({ quality: Number(quality) })} options={QUALITIES.map(([id, name]) => [id, t(name)])}/></Row>}
     {kind !== 'still' && range && <Row label={t('Trecho')}><Chips label={t('Trecho')} value={part} onChange={setPart} options={[['all', t('Tudo')], ['range', `${formatTime(range.from)} a ${formatTime(range.to)}`]]}/></Row>}
+    {movie && <Row label={t('Exportar também em')} hint={also.length ? t('Sai um arquivo para cada formato, um depois do outro.') : undefined} stacked><div className="chips many" role="group" aria-label={t('Exportar também em')}>{FORMATS.filter(([id]) => id !== project.canvas.ratio && ['16:9', '9:16', '1:1', '4:5'].includes(id)).map(([id, name]) => <button type="button" key={id} aria-pressed={also.includes(id)} className={cx(also.includes(id) && 'active')} onClick={() => setAlso(old => (old.includes(id) ? old.filter(item => item !== id) : [...old, id]))}>{t(name)} {id}</button>)}</div>
+      {also.length > 0 && <Select label={t('Como a imagem entra')} value={fit} onChange={setFit} options={FITS.filter(([id]) => id !== 'follow' || power.tracking).map(([id, name]) => [id, t(name)])}/>}</Row>}
     {movie && !simple && <Section title={t('Avançado')}><Row label={t('Compressão')} hint={codec === 'prores' ? t('Para continuar em outro editor. O arquivo fica muito maior.') : codec === 'h265' ? t('Arquivo menor. Alguns aparelhos antigos não abrem.') : t('Abre em qualquer lugar.')}><Chips label={t('Compressão')} value={codec} onChange={value => change({ codec: value })} options={[['h264', 'H.264'], ['h265', 'H.265'], ...(kind === 'mov' ? [['prores', 'ProRes']] : [])]}/></Row>
       {codec !== 'prores' && <><Row label={t('Controlar por')}><Chips label={t('Controlar por')} value={rate ? 'rate' : 'quality'} onChange={mode => change({ rate: mode === 'rate' ? usualRate(width, height, fps, codec) : 0 })} options={[['quality', t('Qualidade')], ['rate', t('Taxa de bits')]]}/></Row>
         {rate > 0 && <Slider label={t('Taxa de bits')} value={rate} base={usualRate(width, height, fps, codec)} min={1} max={150} step={1} unit=" Mbps" onChange={value => change({ rate: value })}/>}
@@ -107,7 +130,7 @@ export function ExportForm({ simple, onClose }) {
         {refused.length > 0 && <details className="refused"><summary>{devices.length > 1 ? t('Outras placas que não convertem aqui') : t('Por que a placa de vídeo não aparece?')}</summary><ul>{refused.map(item => <li key={item.device} title={item.detail}><b>{DEVICES[item.device]}</b> {t(item.problem)}</li>)}</ul><p className="hint">{t('A placa continua ajudando a desenhar a prévia e o vídeo. Só a gravação do arquivo fica com o processador.')}</p></details>}</>}</Section>}
     {!power.effects && picture && <p className="hint">{t('Os efeitos desligados na prévia aparecem no arquivo exportado.')}</p>}
     {problem && <p className="problem" role="alert">{problem}</p>}
-    <div className="export-go"><span>{facts}</span>{!simple && kind !== 'still' && <Button icon={ListPlus} disabled={!project.clips.length} onClick={wait}>{t('Pôr na fila')}</Button>}<Button kind="primary big" disabled={!project.clips.length} onClick={begin}>{t('Exportar')}</Button></div>
+    <div className="export-go"><span>{facts}</span>{!simple && kind !== 'still' && !(movie && also.length) && <Button icon={ListPlus} disabled={!project.clips.length} onClick={wait}>{t('Pôr na fila')}</Button>}<Button kind="primary big" disabled={!project.clips.length} onClick={movie && also.length ? wait : begin}>{movie && also.length ? t('Exportar {n} vídeos', { n: also.length + 1 }) : t('Exportar')}</Button></div>
     {!project.clips.length && <p className="hint">{t('Coloque algo na linha do tempo para exportar.')}</p>}
   </div>;
 }

@@ -132,8 +132,8 @@ function Lessons({ ids, onOpen }) {
   return <ul className="lessons">{LESSONS.filter(item => ids.includes(item.id)).map(item => <li key={item.id}><button type="button" onClick={() => onOpen(item.id)}><span className="lesson-art">{paths?.[`${item.id}.jpg`] && <img src={fileUrl(paths[`${item.id}.jpg`])} alt=""/>}<Play aria-hidden/><small>{formatTime(item.length)}</small></span><span className="lesson-about"><b>{pick(item.name)}</b><small>{pick(item.about)}</small></span></button></li>)}</ul>;
 }
 
-export default function HelpCenter({ start = 'start' }) {
-  const [active, setActive] = useState(start); const [open, setOpen] = useState(null);
+export default function HelpCenter({ start = 'start', lesson: first = null }) {
+  const [active, setActive] = useState(() => TOPICS.find(item => item[2].includes(first))?.[0] || start); const [open, setOpen] = useState(first);
   useEffect(() => { stopSound(); S.getPlayer()?.pause(); S.loadLessons(); }, []);
   const topic = TOPICS.find(item => item[0] === active);
   const lesson = LESSONS.find(item => item.id === open);
