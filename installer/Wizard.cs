@@ -1019,7 +1019,7 @@ namespace EditMaster
             }
         }
 
-        private static void Check(Control parent, string place, List<string> problems)
+        private void Check(Control parent, string place, List<string> problems)
         {
             List<Control> shown = new List<Control>();
             foreach (Control child in parent.Controls)
