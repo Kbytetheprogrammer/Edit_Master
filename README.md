@@ -25,6 +25,10 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 |---|---|
 | ![Menu principal](docs/imagens/menu.webp) | ![Modo Iniciante](docs/imagens/iniciante.webp) |
 
+| Gravar tela | Criar miniatura |
+|---|---|
+| ![Gravar tela](docs/imagens/gravador.webp) | ![Criar miniatura](docs/imagens/miniatura.webp) |
+
 ## 🎬 Recursos e funcionalidades
 
 ### Edição de vídeo
@@ -32,11 +36,11 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 - Timeline com múltiplas faixas, encaixe automático, grupos, marcadores e clipes compostos.
 - Recorte e divisão de clipes, corte pela fala e várias câmeras alinhadas pelo som.
 - Organização de vídeos, imagens e áudios.
-- Ferramentas de texto e sobreposição, com animações, máscaras e fundo verde.
+- Ferramentas de texto e sobreposição, com opacidade, animações, máscaras e fundo verde.
 - Controles de volume e áudio, narração, equalizador e redução de ruído.
 - 46 músicas e 148 efeitos sonoros prontos, de domínio público.
 - Transições, filtros e efeitos visuais, com opção de importar os seus.
-- Giro em 3D de vídeos, imagens e textos.
+- Giro em 3D de vídeos, imagens e textos, com Pitch e Yaw.
 - Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
 - Projetos salvos e reutilizáveis.
 
@@ -52,6 +56,7 @@ Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
 - Recorte de pessoas sem fundo verde e reenquadramento para vertical.
 - Desfoque que acompanha rostos e placas.
 - Separação de voz e música.
+- Sugestão de cortes curtos a partir da fala de um vídeo longo.
 
 O Claude edita por você:
 - Integração opcional, desligada por padrão, com o Claude instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
