@@ -10,5 +10,5 @@
 .hub-results li { display: grid; align-content: start; gap: 3px; min-width: 0; } .hub-results img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--inset); border-radius: var(--radius); } .hub-results audio { width: 100%; height: 36px; }
 .hub-results .no-picture { aspect-ratio: 16 / 10; background: var(--inset); border-radius: var(--radius); }
 .hub-results b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hub-results small { overflow-wrap: anywhere; } .hub-results div { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
-.help-page { padding-top: 18px; max-width: 70ch; } .help-page dl { margin: 0; display: grid; gap: 18px; } .help-page dt { font-weight: 600; } .help-page dd { margin: 2px 0 0; color: var(--text-2); line-height: 1.5; }
+.help-page { padding-top: 18px; } .help-page dl { max-width: 70ch; } .help-page dl { margin: 0; display: grid; gap: 18px; } .help-page dt { font-weight: 600; } .help-page dd { margin: 2px 0 0; color: var(--text-2); line-height: 1.5; }
 .help-keys { columns: 2 260px; column-gap: 36px; } .help-keys li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line-1); break-inside: avoid; } .help-keys kbd { font: inherit; color: var(--text-3); white-space: nowrap; }

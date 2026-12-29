@@ -228,6 +228,10 @@ const checks = {
       const hostile = clean({ kind: 'text', name: 'x', text: { size: 1e9, color: 'url(https://exemplo)', script: 'alert(1)' } });
       expect(hostile.text.size === 40 && !hostile.text.color && !hostile.text.script, 'Valores perigosos passaram pela limpeza.');
     }];
+    yield ['Foto no meio de uma transição entre vídeos inteiros', async () => {
+      const project = projectOf([clipOf('video', { start: 0 }), clipOf('cenas', { start: item('video').duration, transition: { id: 'fade', d: 1 } })]);
+      const end = item('video').duration; for (const time of [end - 0.4, end + 0.1, end + 0.4]) await draw(project, time);
+    }];
     const text = (name, style, fields = {}) => [name, async () => { const project = projectOf([{ ...P.textClip('Olá, mundo! Ação 123', style), out: 3, ...fields }]); expect(!blank(await draw(project, 1, { width: 320, height: 180 })), 'O texto não apareceu.'); }];
     for (const style of TEXT_STYLES) yield text(`Modelo de texto ${style[1]}`, style);
     for (const style of CAPTION_STYLES) yield text(`Estilo de legenda ${style[1]}`, style, { caption: true });

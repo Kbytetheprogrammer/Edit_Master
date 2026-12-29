@@ -12,8 +12,10 @@ const stop = signal => { if (signal?.aborted) throw new Error('CANCELADO'); };
 /** Frames of one clip, always moving forward, with the next one already on its way. */
 class FrameSource {
   constructor(media, item, frame, start) {
-    this.media = media; this.start = start; this.key = item.key;
+    this.media = media; this.key = item.key;
     this.fps = Math.min(60, media.fps > 0 ? media.fps : 30);
+    // Opened at the very end, as in the second half of a transition, a file has no picture left to give.
+    start = media.duration > 0 ? Math.max(0, Math.min(start, media.duration - 3 / this.fps)) : start; this.start = start;
     // Reading more pixels than will be seen only wastes time.
     const fit = Math.min(frame.width / media.width, frame.height / media.height);
     const scales = [item.clip.p?.scale ?? 100, ...(item.clip.kf?.scale || []).map(point => point.v)];
