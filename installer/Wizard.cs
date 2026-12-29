@@ -1017,6 +1017,9 @@ namespace EditMaster
         /// </summary>
         public int Measure(string report)
         {
+            // O Windows de servidor vem com as animações desligadas, e aí a cena fica parada de propósito.
+            bool asked = Motion.Enabled;
+            Motion.Enabled = true;
             // Quantas vezes por segundo esta tela atualiza sem nenhum desenho nosso: é o teto da cena.
             double began = Motion.Now;
             int beats = 0;
@@ -1024,7 +1027,7 @@ namespace EditMaster
             double ceiling = beats / (Motion.Now - began);
             Show();
             List<string> lines = new List<string>();
-            lines.Add(String.Format(CultureInfo.InvariantCulture, "esta tela: {0:0} atualizações por segundo de verdade, {1:0} declaradas", ceiling, NativeMethods.RefreshRate(Handle)));
+            lines.Add(String.Format(CultureInfo.InvariantCulture, "esta tela: {0:0} atualizações por segundo de verdade, {1:0} declaradas, animações do Windows {2}", ceiling, NativeMethods.RefreshRate(Handle), asked ? "ligadas" : "desligadas"));
             bool bad = false;
             for (int page = -1; page < PageCount; page++)
             {

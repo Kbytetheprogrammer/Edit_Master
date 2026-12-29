@@ -173,8 +173,8 @@ namespace EditMaster
 
         /// <summary>
         /// Espera a tela ser atualizada, para nunca mostrar meio quadro nem pular um. Em alguns computadores
-        /// (duas placas, acesso remoto, tela desenhada pelo processador) o Windows segura essa espera por duas
-        /// ou três atualizações, e a cena travava com o desenho pronto. Aí quem marca o ritmo é o relógio.
+        /// (duas placas, acesso remoto, tela desenhada pelo processador) o Windows pode segurar essa espera por
+        /// duas ou três atualizações. Se isso acontecer, quem marca o ritmo é o relógio.
         /// </summary>
         private void NextRefresh()
         {
