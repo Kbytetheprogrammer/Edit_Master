@@ -72,3 +72,28 @@ test('changing camera cuts at the cursor, keeps the moment and joins what is the
   assert.equal(P.clipsOn(undone, P.mainTrack(undone).id).length, 1);
   near(endOf(P.clipsOn(undone, P.mainTrack(undone).id)[0]), 20);
 });
+
+test('finds hesitations without taking real words', async () => {
+  const { findFillers } = await import('./fillers.js');
+  const read = (text, language) => { const words = text.split(' ').map((w, index) => ({ w, s: index * 0.5, e: index * 0.5 + 0.4 })); return findFillers(words, language).map(index => words[index].w).join(' '); };
+  assert.equal(read('Hum, eu eu acho que é... o vídeo ficou ééé bom', 'pt'), 'Hum, eu é... ééé');
+  assert.equal(read('A Ana e o Hugo têm um amigo em Hanói, é bom, não não', 'pt'), '');
+  assert.equal(read('Um, so uh I I think an umbrella', 'en'), 'Um, uh I');
+});
+
+test('the problem report hides folders and fits an address', async () => {
+  const { makeReport, reportAddress, withoutPrivate } = await import('./report.js');
+  assert.equal(withoutPrivate('Falhou em C:\\Users\\Fulano de Tal\\Vídeos\\meu video.mp4: erro'), 'Falhou em …/meu video.mp4: erro');
+  assert.equal(withoutPrivate('/home/fulano/a/b.mp4 eu@site.com'), '…/b.mp4 (e-mail)');
+  const body = makeReport('Travou', { version: '0.9.7', errors: ['D:\\Projetos\\x.emproj', 'a'.repeat(4000)] });
+  assert.ok(!body.includes('Projetos'));
+  const { address, whole } = reportAddress('Travou', body);
+  assert.ok(address.length <= 1900 && !whole); assert.ok(reportAddress('a', 'b').whole);
+});
+
+test('matching colours moves one picture towards the other', async () => {
+  const { colorOf, matchWheels } = await import('../engine/scopes.js');
+  const flat = (r, g, b) => { const data = new Uint8ClampedArray(400); for (let i = 0; i < 400; i += 4) { const shade = 0.5 + i / 400; data[i] = r * shade; data[i + 1] = g * shade; data[i + 2] = b * shade; data[i + 3] = 255; } return data; };
+  const wheels = matchWheels(colorOf(flat(90, 90, 90)), colorOf(flat(140, 90, 60)));
+  assert.ok(wheels.wheels.lift.concat(wheels.wheels.gain).every(Number.isFinite)); assert.ok(wheels.wheels.gain[0] > 0);
+});

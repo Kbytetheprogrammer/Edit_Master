@@ -459,23 +459,28 @@ fn encoders() -> Outcome<Value> {
         for codec in ["h264", "h265"] {
             let output = quiet_command(&program).args(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.2"])
                 .args(video_codec_args(codec, device, 24, 0)).args(["-f", "null", "-"]).stdin(Stdio::null()).output();
-            let problem = match &output {
-                Ok(output) if output.status.success() => String::new(),
+            let (problem, detail) = match &output {
+                Ok(output) if output.status.success() => Default::default(),
                 Ok(output) => why_not(&String::from_utf8_lossy(&output.stderr)),
-                Err(error) => error.to_string(),
+                Err(error) => ("O FFmpeg não abriu.".into(), error.to_string()),
             };
-            found.push(json!({ "device": device, "codec": codec, "works": problem.is_empty(), "problem": problem }));
+            found.push(json!({ "device": device, "codec": codec, "works": problem.is_empty(), "problem": problem, "detail": detail }));
         }
     }
     Ok(json!(found))
 }
 
-/// The line of FFmpeg that explains the refusal, without the address of the encoder in memory.
-fn why_not(errors: &str) -> String {
+/// Why the card refused, in plain words, and the line of FFmpeg that says so.
+fn why_not(errors: &str) -> (String, String) {
     let lines: Vec<&str> = errors.lines().map(|line| line.rsplit_once("] ").map_or(line, |(_, text)| text).trim()).filter(|line| !line.is_empty()).collect();
     let telling = ["Cannot load", "driver", "Driver", "No capable", "No NVENC", "not supported", "unsupported", "DLL", "Failed to", "Error creating", "failed"];
-    let line = telling.iter().find_map(|word| lines.iter().find(|line| line.contains(word))).or_else(|| lines.first()).copied().unwrap_or("sem resposta");
-    line.chars().take(200).collect()
+    let line: String = telling.iter().find_map(|word| lines.iter().find(|line| line.contains(word))).or_else(|| lines.first()).copied().unwrap_or("sem resposta").chars().take(200).collect();
+    let small = line.to_lowercase();
+    let plain = if ["cannot load", "dll", "mfx session", "failed to open"].iter().any(|word| small.contains(word)) { "Este computador não tem esta placa, ou o driver dela não está instalado." }
+        else if small.contains("driver") { "O driver desta placa é antigo para converter vídeo. Atualize o driver e tente de novo." }
+        else if ["capable", "not supported", "unsupported", "no nvenc"].iter().any(|word| small.contains(word)) { "Esta placa não tem conversor para este formato." }
+        else { "A placa respondeu com um erro." };
+    (plain.into(), line)
 }
 
 // ---------------------------------------------------------------------------

@@ -56,7 +56,7 @@ const TOPICS = [
   ['image', 'Imagem e movimento', ['movimento'], [
     ['Fundo verde', 'Na aba Básico, em Fundo, ligue o fundo verde e clique na cor dentro do monitor. Remover fundo recorta pessoas sem tela verde.'],
     ['Quadros-chave', 'O losango ao lado de cada ajuste marca o valor naquele instante. Marque outro valor mais à frente e o programa faz o caminho entre os dois.'],
-    ['Gráfico do movimento', 'Na aba Movimento, em Gráfico, arraste os pontos e as alças da curva para deixar o caminho mais suave ou mais brusco.'],
+    ['Gráfico do movimento', 'Na aba Movimento, arraste os pontos e as alças do gráfico para deixar o caminho mais suave ou mais brusco.'],
     ['Várias camadas', 'O que está na faixa de cima cobre o que está embaixo. Mesclagem, máscara e opacidade mudam como elas se misturam.'],
     ['Clipe composto', 'Junte vários clipes em um só com {compound}. Dois cliques abrem o que está dentro para editar; Voltar, no alto da linha do tempo, sai dele.'],
     ['Várias câmeras', 'Selecione as gravações da mesma cena e clique com o botão direito e escolha Juntar câmeras. O programa alinha todas pelo som, e você troca de câmera com um clique enquanto assiste.'],
@@ -77,7 +77,7 @@ const TOPICS = [
     ['Só um pedaço', 'Marque o começo com {rangeFrom} e o fim com {rangeTo}. Na exportação, escolha esse trecho.'],
     ['Para o TikTok e o Reels', 'Comece um projeto vertical, ou troque o formato no monitor. Seguir e reenquadrar acompanha a pessoa quando o vídeo original é horizontal.'],
     ['Vários vídeos de uma vez', 'Clique em Pôr na fila para guardar uma exportação e montar outra, com outro formato ou trecho. A fila faz uma de cada vez.'],
-    ['Para outro editor', 'Escolha ProRes para levar o vídeo a outro programa com a melhor qualidade. O arquivo fica bem maior.'],
+    ['Para outro editor', 'Escolha MOV e, em Avançado, ProRes para levar o vídeo a outro programa com a melhor qualidade. O arquivo fica bem maior.'],
     ['Mais rápido', 'Se a placa de vídeo souber converter, ela aparece em Avançado, em Quem faz a conversão. Se não aparecer, o motivo fica escrito ali.'],
   ]],
   ['look', 'Tela e aparência', ['personalizar'], [
