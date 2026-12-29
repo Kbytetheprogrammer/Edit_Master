@@ -37,7 +37,7 @@ export function Scopes() {
     {lost && (lost.dark > 0.02 || lost.bright > 0.02) && <p className="hint">{t('Sem detalhe: {a} em preto puro, {b} em branco puro.', { a: share(lost.dark), b: share(lost.bright) })}</p>}</>;
 }
 
-const PLACE = ['x', 'y', 'scale', 'rotation', 'opacity', 'cropL', 'cropR', 'cropT', 'cropB'];
+const PLACE = ['x', 'y', 'scale', 'rotation', 'pitch', 'yaw', 'opacity', 'cropL', 'cropR', 'cropT', 'cropB'];
 const without = (values, names) => values && Object.fromEntries(Object.entries(values).filter(([name]) => !names.includes(name)));
 /** One clip alone, filling a small frame, with the colours it has now. */
 async function pictureOf(clip, local) {

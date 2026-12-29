@@ -1,5 +1,6 @@
 // Hiding a face or a plate: an adjustment layer over the video whose mask walks with it. Pure functions.
 import { frameSize, newClip, paramAt, tidy, uid } from './project.js';
+import { planeOf, toFrame } from './plane.js';
 import { clamp, durationOf, localAt } from './time.js';
 
 export const COVERS = [['blur', 'Desfocar'], ['pixel', 'Pixelizar']];
@@ -9,12 +10,14 @@ const LOOKS = { blur: amount => ({ p: { blur: amount } }), pixel: amount => ({ f
 export function onFrame(clip, media, frame, clock, box) {
   const fit = Math.min(frame.width / media.width, frame.height / media.height) * paramAt(clip, 'scale', clock) / 100;
   const [w, h] = [media.width * fit, media.height * fit];
-  const angle = paramAt(clip, 'rotation', clock) * Math.PI / 180;
-  const [dx, dy] = [(box.x - 0.5) * w * (clip.flipH ? -1 : 1), (box.y - 0.5) * h * (clip.flipV ? -1 : 1)];
+  const [rotation, pitch, yaw] = ['rotation', 'pitch', 'yaw'].map(name => paramAt(clip, name, clock));
+  const plane = planeOf({ cx: (0.5 + paramAt(clip, 'x', clock) / 100) * frame.width, cy: (0.5 + paramAt(clip, 'y', clock) / 100) * frame.height, w, h, rotation, pitch, yaw });
+  const [u, v] = [(box.x * 2 - 1) * (clip.flipH ? -1 : 1), (box.y * 2 - 1) * (clip.flipV ? -1 : 1)];
+  const between = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const [x, y] = toFrame(plane, u, v);
   return {
-    x: 0.5 + paramAt(clip, 'x', clock) / 100 + (dx * Math.cos(angle) - dy * Math.sin(angle)) / frame.width,
-    y: 0.5 + paramAt(clip, 'y', clock) / 100 + (dx * Math.sin(angle) + dy * Math.cos(angle)) / frame.height,
-    w: box.w * w / frame.width, h: box.h * h / frame.height, angle: angle * 180 / Math.PI,
+    x: x / frame.width, y: y / frame.height, angle: rotation,
+    w: between(toFrame(plane, u - box.w, v), toFrame(plane, u + box.w, v)) / frame.width, h: between(toFrame(plane, u, v - box.h), toFrame(plane, u, v + box.h)) / frame.height,
   };
 }
 

@@ -2,14 +2,23 @@
 
 /** Numeric settings of a clip. Any of them accepts keyframes. [neutral, min, max, step] */
 export const PARAMS = {
-  x: [0, -150, 150, 0.1], y: [0, -150, 150, 0.1], scale: [100, 1, 500, 0.5], rotation: [0, -360, 360, 0.5], opacity: [100, 0, 100, 1],
+  x: [0, -150, 150, 0.1], y: [0, -150, 150, 0.1], scale: [100, 1, 500, 0.5], rotation: [0, -360, 360, 0.5], pitch: [0, -360, 360, 0.5], yaw: [0, -360, 360, 0.5], opacity: [100, 0, 100, 1],
   volume: [100, 0, 300, 1],
   brightness: [0, -100, 100, 1], contrast: [0, -100, 100, 1], saturation: [0, -100, 100, 1], temperature: [0, -100, 100, 1], tint: [0, -100, 100, 1],
   highlights: [0, -100, 100, 1], shadows: [0, -100, 100, 1], hue: [0, -180, 180, 1], fade: [0, 0, 100, 1],
   sharpen: [0, 0, 100, 1], blur: [0, 0, 100, 1], vignette: [0, 0, 100, 1], grain: [0, 0, 100, 1],
   cropL: [0, 0, 95, 0.5], cropR: [0, 0, 95, 0.5], cropT: [0, 0, 95, 0.5], cropB: [0, 0, 95, 0.5],
+  // Settings that live inside a part of the clip. They only count while the part exists.
+  'text.size': [9, 1, 40, 0.1], 'text.width': [88, 10, 100, 1], 'text.spacing': [0, -10, 80, 1], 'text.line': [120, 70, 250, 1],
+  'text.stroke.width': [10, 1, 40, 1], 'text.shadow.blur': [14, 0, 100, 1], 'text.shadow.x': [4, -60, 60, 1], 'text.shadow.y': [4, -60, 60, 1], 'text.shadow.opacity': [80, 0, 100, 1],
+  'text.box.opacity': [70, 0, 100, 1], 'text.box.pad': [28, 0, 120, 1], 'text.box.radius': [12, 0, 100, 1],
+  'shape.w': [36, 1, 200, 1], 'shape.h': [36, 1, 200, 1], 'shape.stroke.width': [0, 0, 60, 1],
+  'mask.w': [60, 1, 200, 1], 'mask.h': [60, 1, 200, 1], 'mask.x': [0, -100, 100, 1], 'mask.y': [0, -100, 100, 1], 'mask.rotation': [0, -180, 180, 1], 'mask.feather': [8, 0, 100, 1],
+  'chroma.similarity': [28, 0, 100, 1], 'chroma.smooth': [12, 0, 100, 1], 'chroma.spill': [60, 0, 100, 1], 'filter.amount': [100, 0, 100, 1], 'lut.amount': [100, 0, 100, 1],
 };
-export const neutral = name => PARAMS[name]?.[0] ?? 0;
+/** `fx.<effect>` is the strength of one effect of the clip. */
+export const settingOf = name => PARAMS[name] || (name.startsWith('fx.') ? [60, 0, 100, 1] : undefined);
+export const neutral = name => settingOf(name)?.[0] ?? 0;
 
 export const LOOK_PARAMS = ['brightness', 'contrast', 'saturation', 'temperature', 'tint', 'highlights', 'shadows', 'hue', 'fade'];
 export const HSL_BANDS = [['Vermelho', '#e5484d'], ['Laranja', '#f08c2e'], ['Amarelo', '#e8c532'], ['Verde', '#3fb950'], ['Ciano', '#2fb8c4'], ['Azul', '#3b82f6'], ['Roxo', '#8b5cf6'], ['Magenta', '#e64eb8']];
@@ -62,9 +71,9 @@ export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiplicar'], ['scre
 export const MASKS = [['rect', 'Retângulo'], ['circle', 'Círculo'], ['linear', 'Linear'], ['mirror', 'Faixa'], ['heart', 'Coração'], ['star', 'Estrela']];
 
 export const ANIMATIONS = [['fade', 'Surgir'], ['left', 'Da esquerda'], ['right', 'Da direita'], ['up', 'De baixo'], ['down', 'De cima'], ['zoom', 'Crescer'], ['shrink', 'Encolher'],
-  ['pop', 'Saltar'], ['spin', 'Girar'], ['swing', 'Balançar'], ['blur', 'Desfocar'], ['bounce', 'Quicar']];
+  ['pop', 'Saltar'], ['spin', 'Girar'], ['swing', 'Balançar'], ['blur', 'Desfocar'], ['bounce', 'Quicar'], ['turn3d', 'Virar em 3D'], ['tilt3d', 'Levantar em 3D']];
 export const TEXT_ANIMATIONS = [['type', 'Máquina de escrever'], ['words', 'Palavra por palavra']];
-export const LOOPS = [['', 'Nenhuma'], ['pulse', 'Pulsar'], ['float', 'Flutuar'], ['shake', 'Tremer'], ['rotate', 'Balançar'], ['blink', 'Piscar']];
+export const LOOPS = [['', 'Nenhuma'], ['pulse', 'Pulsar'], ['float', 'Flutuar'], ['shake', 'Tremer'], ['rotate', 'Balançar'], ['blink', 'Piscar'], ['sway3d', 'Balançar em 3D'], ['spin3d', 'Girar em 3D']];
 
 export const EASINGS = [['inout', 'Suave'], ['linear', 'Constante'], ['in', 'Acelerar'], ['out', 'Desacelerar'], ['hold', 'Parado']];
 

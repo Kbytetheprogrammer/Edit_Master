@@ -16,7 +16,7 @@ void main(){ v=p*.5+.5; if(up>0.) v.y=1.-v.y; gl_Position=vec4(p,0.,1.); }`;
 /** A rectangle placed on the frame: `m` takes picture units (-1..1) to the frame. */
 export const VERTEX_PLACE = `#version 300 es
 in vec2 p; out vec2 v; uniform mat3 m; uniform vec2 grow;
-void main(){ vec2 q=p*(1.+grow); v=q*.5+.5; vec3 r=m*vec3(q,1.); gl_Position=vec4(r.xy,0.,1.); }`;
+void main(){ vec2 q=p*(1.+grow); v=q*.5+.5; vec3 r=m*vec3(q,1.); gl_Position=vec4(r.xy,0.,r.z); }`;
 
 export const COPY = `${HEAD}uniform sampler2D t; void main(){ o=texture(t,v); }`;
 
@@ -167,7 +167,7 @@ vec4 blend(vec4 s,vec2 at){ vec4 b=texture(back,at); vec3 bc=b.a>0.?b.rgb/b.a:ve
 `;
 
 /** Puts a treated picture on the frame, with crop, mask, opacity and blend mode. */
-export const placeShader = blended => `${HEAD}uniform sampler2D t; uniform vec2 px,frame,flip; uniform vec4 crop; uniform float opacity;
+export const placeShader = blended => `${HEAD}uniform sampler2D t; uniform vec2 px,frame,flip; uniform vec4 crop; uniform float opacity,deep;
 uniform int mask; uniform vec4 box; uniform vec3 shape; uniform vec2 pic; ${blended ? BLEND : ''}
 float star(vec2 q){ float g=atan(q.x,-q.y),s=2.*PI/5.; g=mod(g+s*.5,s)-s*.5; vec2 r=length(q)*vec2(cos(g),abs(sin(g))); vec2 k1=vec2(1.,0.),k2=vec2(cos(PI/5.),sin(PI/5.))*.42; vec2 d=k2-k1,n=normalize(vec2(-d.y,d.x)); return dot(r-k1,-n); }
 float heart(vec2 q){ q=vec2(abs(q.x),-q.y)*.62; q.y+=.42; if(q.y+q.x>1.) return (length(q-vec2(.25,.75))-.35355)/.62; vec2 w=q-vec2(0.,1.); vec2 z=q-.5*max(q.x+q.y,0.); return sqrt(min(dot(w,w),dot(z,z)))*sign(q.x-q.y)/.62; }
@@ -175,6 +175,6 @@ float maskAt(){ vec2 q=(v-.5-box.xy)*pic; float c=cos(shape.x),s=sin(shape.x); q
  if(mask==1){ vec2 w=abs(q)-h; d=length(max(w,0.))+min(max(w.x,w.y),0.); } else if(mask==2) d=(length(q/h)-1.)*min(h.x,h.y); else if(mask==3) d=q.y; else if(mask==4) d=abs(q.y)-h.y;
  else if(mask==5) d=heart(q/h)*min(h.x,h.y); else d=star(q/h)*min(h.x,h.y);
  float f=max(shape.y,.75); float m=1.-smoothstep(-f,f,d); return shape.z>0.?1.-m:m; }
-void main(){ vec2 lo=(v-crop.xz)*px,hi=(1.-crop.yw-v)*px; vec2 e=clamp(min(lo,hi)+.5,0.,1.); float edge=e.x*e.y; if(edge<=0.) discard;
+void main(){ vec2 size=deep>0.?1./max(fwidth(v),vec2(1e-5)):px; vec2 lo=(v-crop.xz)*size,hi=(1.-crop.yw-v)*size; vec2 e=clamp(min(lo,hi)+.5,0.,1.); float edge=e.x*e.y; if(edge<=0.) discard;
  vec2 q=clamp(v,0.,1.); q=mix(q,1.-q,flip); vec4 c=texture(t,q)*edge*opacity; if(mask>0) c*=maskAt();
  ${blended ? 'o=blend(c,gl_FragCoord.xy/frame);' : 'o=c;'} }`;

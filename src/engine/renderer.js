@@ -2,6 +2,7 @@
 import { BLENDS, EFFECTS, MASKS, TRANSITIONS } from '../core/catalog.js';
 import { isOwn } from '../core/own.js';
 import { ease } from '../core/time.js';
+import { planeOf } from '../core/plane.js';
 import { BLUR, COPY, FROM_YUV, LOOK, NEEDS_BLUR, TO_YUV, VERTEX, VERTEX_PLACE, effectShader, placeShader, transitionShader } from './shaders.js';
 import { curveTable } from './color.js';
 import { ownShader } from './ownShaders.js';
@@ -310,12 +311,14 @@ export class Renderer {
   put(accumulator, texture, item, place) {
     const { gl } = this;
     const mode = BLEND_NUMBER.get(item.blend) || 0;
-    const angle = item.rotation * Math.PI / 180;
-    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     const [fw, fh] = [accumulator.width, accumulator.height];
     // Frame pixels grow downwards and so do the rows of every texture here.
-    const m = [place.w * cos / fw, place.w * sin / fh, 0, -place.h * sin / fw, place.h * cos / fh, 0, place.cx / fw * 2 - 1, place.cy / fh * 2 - 1, 1];
-    const uniforms = { m, grow: [2 / Math.max(1, place.w), 2 / Math.max(1, place.h)], t: texture, px: [place.w, place.h], frame: [fw, fh], flip: [item.flipH ? 1 : 0, item.flipV ? 1 : 0],
+    const deep = Boolean(item.pitch || item.yaw);
+    const plane = planeOf({ ...place, rotation: item.rotation, pitch: item.pitch, yaw: item.yaw });
+    const m = plane.map((value, index) => (index % 3 === 2 ? value : value * 2 / (index % 3 ? fh : fw) - plane[index - index % 3 + 2]));
+    // Seen from the side the picture gets thin, so the smooth border needs more room.
+    const room = deep ? 2 / Math.max(0.05, Math.abs(Math.cos(item.yaw * Math.PI / 180) * Math.cos(item.pitch * Math.PI / 180))) : 1;
+    const uniforms = { m, deep: deep ? 1 : 0, grow: [2 * room / Math.max(1, place.w), 2 * room / Math.max(1, place.h)], t: texture, px: [place.w, place.h], frame: [fw, fh], flip: [item.flipH ? 1 : 0, item.flipV ? 1 : 0],
       crop: item.crop || [0, 0, 0, 0], opacity: item.opacity, mask: { int: 0 } };
     if (item.mask) {
       const { mask } = item;
@@ -347,7 +350,7 @@ export class Renderer {
       // A layer with a mask can walk over the picture: position and size are of the mask.
       const mask = item.mask && { ...item.mask, x: item.mask.x + item.x, y: item.mask.y + item.y, w: item.mask.w * item.scale, h: item.mask.h * item.scale };
       if (top && mask) this.bounds.set(item.id, { cx: 0.5 + mask.x / 100, cy: 0.5 + mask.y / 100, w: mask.w / 100, h: mask.h / 100, rotation: mask.rotation, crop: [0, 0, 0, 0] });
-      this.put(accumulator, treated.texture, { ...item, mask, scale: 1, rotation: 0, flipH: false, flipV: false }, { cx: fw / 2, cy: fh / 2, w: fw, h: fh });
+      this.put(accumulator, treated.texture, { ...item, mask, scale: 1, rotation: 0, pitch: 0, yaw: 0, flipH: false, flipV: false }, { cx: fw / 2, cy: fh / 2, w: fw, h: fh });
       this.release(copy); this.release(treated.borrowed);
       return;
     }
@@ -369,8 +372,8 @@ export class Renderer {
         if (Math.abs(natural[0] / fw - 1) < 0.01 && Math.abs(natural[1] / fh - 1) < 0.01) natural = [fw, fh]; }
     }
     const place = { cx: fw / 2 + item.x / 100 * fw, cy: fh / 2 + item.y / 100 * fh, w: natural[0] * item.scale, h: natural[1] * item.scale };
-    if (top) this.bounds.set(item.id, { cx: place.cx / fw, cy: place.cy / fh, w: place.w / fw, h: place.h / fh, rotation: item.rotation, crop: item.crop });
-    if (!inner) this.minify(entry, place.w < entry.width * 0.55);
+    if (top) this.bounds.set(item.id, { cx: place.cx / fw, cy: place.cy / fh, w: place.w / fw, h: place.h / fh, rotation: item.rotation, pitch: item.pitch, yaw: item.yaw, crop: item.crop });
+    if (!inner) this.minify(entry, place.w * Math.min(Math.abs(Math.cos(item.yaw * Math.PI / 180)), Math.abs(Math.cos(item.pitch * Math.PI / 180))) < entry.width * 0.55);
     let texture = entry.texture;
     let treated = null;
     if (!isPlain(item.look)) {
@@ -380,7 +383,7 @@ export class Renderer {
       treated = this.treat(entry, item, Math.max(2, Math.round(entry.width * step * cap)), Math.max(2, Math.round(entry.height * step * cap)), resources);
       texture = treated.texture;
     }
-    if (item.main && top && resources.blurBackground && !item.rotation && (place.w < fw - 2 || place.h < fh - 2) && (item.type === 'video' || item.type === 'image')) {
+    if (item.main && top && resources.blurBackground && !item.rotation && !item.pitch && !item.yaw && (place.w < fw - 2 || place.h < fh - 2) && (item.type === 'video' || item.type === 'image')) {
       const cover = Math.max(fw / natural[0], fh / natural[1]) * 1.08;
       const soft = this.blur(texture, 320, Math.max(2, 320 * natural[1] / natural[0]), 14);
       this.put(accumulator, soft.texture, { rotation: 0, opacity: item.opacity * 0.85, flipH: item.flipH, flipV: item.flipV, blend: 'normal' }, { cx: fw / 2, cy: fh / 2, w: natural[0] * cover, h: natural[1] * cover });

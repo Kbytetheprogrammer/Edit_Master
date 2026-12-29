@@ -3,7 +3,7 @@
 import { EFFECTS, FILTERS, HSL_BANDS, LOOK_PARAMS, effectNumber, neutral } from './catalog.js';
 import { isOwn } from './own.js';
 import { clamp, durationOf, ease, endOf, finite, hasCurve, keyValue, sourceAt, speedAt, speedOf } from './time.js';
-import { VISUAL, paramAt, previousNeighbour } from './project.js';
+import { VISUAL, clipAt, paramAt, previousNeighbour } from './project.js';
 
 const FILTER = new Map(FILTERS.map(([id, , values]) => [id, values]));
 
@@ -42,6 +42,8 @@ function animate(state, id, k, leaving) {
     case 'swing': state.rotation += Math.sin(k * Math.PI * 3) * 22 * left; state.opacity *= Math.min(1, k * 3); break;
     case 'blur': state.blur += 80 * left; state.opacity *= Math.min(1, k * 2); break;
     case 'bounce': { const b = Math.abs(Math.cos(k * Math.PI * 2.5)) * (1 - k) ** 1.4; state.y -= 60 * b; state.opacity *= Math.min(1, k * 4); break; }
+    case 'turn3d': state.yaw += 100 * left * side; state.opacity *= Math.min(1, k * 4); break;
+    case 'tilt3d': state.pitch += 85 * left; state.opacity *= Math.min(1, k * 4); break;
     default: break;
   }
 }
@@ -51,6 +53,8 @@ function loop(state, id, local) {
   else if (id === 'float') state.y += 2 * Math.sin(local * Math.PI);
   else if (id === 'shake') { state.x += 0.5 * Math.sin(local * 57); state.y += 0.5 * Math.cos(local * 71); }
   else if (id === 'rotate') state.rotation += 5 * Math.sin(local * Math.PI * 1.4);
+  else if (id === 'sway3d') { state.yaw += 24 * Math.sin(local * Math.PI * 0.9); state.pitch += 9 * Math.cos(local * Math.PI * 0.6); }
+  else if (id === 'spin3d') state.yaw += (local * 120) % 360;
   else if (id === 'blink') state.opacity *= local % 1 < 0.6 ? 1 : 0.1;
 }
 
@@ -63,7 +67,8 @@ function reveal(clip, local, duration) {
   return typed && typed.share < 1 ? typed : null;
 }
 
-export function itemAt(clip, time, limits, prefix = '') {
+export function itemAt(saved, time, limits, prefix = '') {
+  let clip = saved;
   const duration = durationOf(clip);
   const local = time - clip.start;
   const inside = clamp(local, 0, duration);
@@ -71,8 +76,9 @@ export function itemAt(clip, time, limits, prefix = '') {
   const limit = finite(limits?.get(clip.mediaId), 0);
   const source = clip.freeze !== undefined ? clip.freeze : clamp(raw, 0, limit > 0 ? Math.max(0, limit - 0.001) : Infinity);
   const clock = clamp(raw, clip.in, clip.out);
+  clip = clipAt(clip, clock);
   const state = { blur: 0 };
-  for (const name of ['x', 'y', 'scale', 'rotation', 'opacity']) state[name] = paramAt(clip, name, clock);
+  for (const name of ['x', 'y', 'scale', 'rotation', 'pitch', 'yaw', 'opacity']) state[name] = paramAt(clip, name, clock);
   state.opacity /= 100;
   if (clip.animIn && inside < clip.animIn.d) animate(state, clip.animIn.id, inside / clip.animIn.d, false);
   if (clip.animOut && duration - inside < clip.animOut.d) animate(state, clip.animOut.id, (duration - inside) / clip.animOut.d, true);
@@ -81,7 +87,7 @@ export function itemAt(clip, time, limits, prefix = '') {
   look.blur += state.blur;
   return {
     clip, id: clip.id, key: prefix + clip.id, type: clip.type, source, local: inside, look, reveal: clip.text ? reveal(clip, inside, duration) : null,
-    x: state.x, y: state.y, scale: Math.max(0.001, state.scale / 100), rotation: state.rotation, opacity: clamp(state.opacity, 0, 1),
+    x: state.x, y: state.y, scale: Math.max(0.001, state.scale / 100), rotation: state.rotation, pitch: state.pitch, yaw: state.yaw, opacity: clamp(state.opacity, 0, 1),
     crop: ['cropL', 'cropR', 'cropT', 'cropB'].map(name => paramAt(clip, name, clock) / 100), flipH: Boolean(clip.flipH), flipV: Boolean(clip.flipV),
     mask: clip.mask || null, blend: clip.blend || 'normal',
   };

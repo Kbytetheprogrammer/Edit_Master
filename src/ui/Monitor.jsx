@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronFirst, ChevronLast, Maximize, Pause, Play, Repeat, RotateCw, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { FORMATS } from '../core/catalog.js';
 import * as P from '../core/project.js';
+import { EYE, planeOf, toPicture } from '../core/plane.js';
 import { endOf, formatTime } from '../core/time.js';
 import { Player } from '../engine/player.js';
 import * as S from './store.js';
@@ -19,7 +20,7 @@ function Handles({ frame }) {
   const clip = selection.length === 1 ? P.clipById(project, selection[0]) : null;
   const id = clip && clip.type !== 'audio' && (clip.type !== 'adjust' || clip.mask) ? clip.id : null;
   useEffect(() => {
-    const read = () => { const next = id ? S.getPlayer()?.renderer.bounds.get(id) || null : null; setBounds(old => (old === next || (old && next && ['cx', 'cy', 'w', 'h', 'rotation'].every(name => Math.abs(old[name] - next[name]) < 1e-4) && String(old.crop) === String(next.crop)) ? old : next)); };
+    const read = () => { const next = id ? S.getPlayer()?.renderer.bounds.get(id) || null : null; setBounds(old => (old === next || (old && next && ['cx', 'cy', 'w', 'h', 'rotation', 'pitch', 'yaw'].every(name => Math.abs(old[name] - next[name]) < 1e-4) && String(old.crop) === String(next.crop)) ? old : next)); };
     read();
     return S.onClock(read);
   }, [id, project]);
@@ -66,7 +67,7 @@ function Handles({ frame }) {
   const origin = `${bounds.cx * w - box.left}px ${bounds.cy * h - box.top}px`;
   return <>
     {lines.map(([axis, at]) => <i key={axis} className={cx('magnet-line', axis)} style={axis === 'v' ? { left: `${at}%` } : { top: `${at}%` }}/>)}
-    <div className="handles" style={{ ...box, transform: `rotate(${bounds.rotation}deg)`, transformOrigin: origin }} onPointerDown={move} onDoubleClick={() => { if (clip.text) document.querySelector('.inspector textarea, .step-panel textarea')?.focus(); }}>
+    <div className="handles" style={{ ...box, transform: `rotate(${bounds.rotation}deg)${bounds.pitch || bounds.yaw ? ` perspective(${EYE * Math.max(bounds.w * w, bounds.h * h)}px) rotateX(${bounds.pitch}deg) rotateY(${bounds.yaw}deg)` : ''}`, transformOrigin: origin }} onPointerDown={move} onDoubleClick={() => { if (clip.text) document.querySelector('.inspector textarea, .step-panel textarea')?.focus(); }}>
       {['nw', 'ne', 'sw', 'se'].map(corner => <b key={corner} className={corner} onPointerDown={resize}/>)}
       <b className={cx('turn', box.top + box.height > h - 8 && 'inside')} onPointerDown={turn}><RotateCw size={11}/></b>
     </div>
@@ -165,7 +166,7 @@ export default function Monitor({ simple }) {
     const player = S.getPlayer(); if (!player) return;
     const area = event.currentTarget.getBoundingClientRect();
     const [x, y] = [(event.clientX - area.left) / area.width, (event.clientY - area.top) / area.height];
-    const hits = [...player.renderer.bounds].filter(([, item]) => { const angle = -item.rotation * Math.PI / 180; const [dx, dy] = [(x - item.cx) * fw, (y - item.cy) * fh]; const [px, py] = [dx * Math.cos(angle) - dy * Math.sin(angle), dx * Math.sin(angle) + dy * Math.cos(angle)]; const [l, r, tp, b] = item.crop || [0, 0, 0, 0]; const [u, v] = [px / (item.w * fw) + 0.5, py / (item.h * fh) + 0.5]; return u > l && u < 1 - r && v > tp && v < 1 - b; }).map(([id]) => id).filter(id => P.clipById(project, id));
+    const hits = [...player.renderer.bounds].filter(([, item]) => { const at = toPicture(planeOf({ ...item, cx: item.cx * fw, cy: item.cy * fh, w: item.w * fw, h: item.h * fh }), x * fw, y * fh); if (!at) return false; const [u, v] = [at[0] / 2 + 0.5, at[1] / 2 + 0.5]; const [l, r, tp, b] = item.crop || [0, 0, 0, 0]; return u > l && u < 1 - r && v > tp && v < 1 - b; }).map(([id]) => id).filter(id => P.clipById(project, id));
     S.select(hits.length ? [hits.at(-1)] : []);
   };
   const { guides } = settings.editor;

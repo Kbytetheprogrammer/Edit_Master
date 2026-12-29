@@ -1210,6 +1210,7 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     let id = input["id"].as_u64().unwrap_or(0) as u32;
     if let Some(answer) = crate::online::call(operation, &input).or_else(|| crate::components::call(operation, &input)) { return answer; }
     if let Some(answer) = crate::recorder::call(operation, &input, body) { return answer; }
+    if let Some(answer) = crate::claude::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::graphics::call(operation, &input) { return answer.map(Reply::Json); }
     let job = input["job"].as_str().map(String::from);
     let result = match operation {

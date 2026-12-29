@@ -1,3 +1,4 @@
+pub mod claude;
 pub mod components;
 pub mod engine;
 pub mod graphics;
@@ -1842,6 +1843,12 @@ pub fn run() {
             let derived = data.join("processados");
             engine::configure(None, derived.clone(), data.join("dados"));
             let library = library_folder(app_handle);
+            claude::set_folder(data.join("dados"));
+            let handle = app_handle.clone();
+            claude::set_wake(Box::new(move || {
+                // Resting beside the clock the interface does not run; the person should see the edit anyway.
+                if handle.tray_by_id(TRAY).is_some() { let app = handle.clone(); let _ = handle.run_on_main_thread(move || come_back(&app)); }
+            }));
             components::set_program(library.clone());
             recorder::set_folder(app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
             engine::set_ffmpeg(components::ffmpeg());

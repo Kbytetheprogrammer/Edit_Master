@@ -237,8 +237,19 @@ const checks = {
     for (const [id, name] of ANIMATIONS) { yield single(`Entrada ${name}`, { animIn: { id, d: 1 } }, { time: 0.3 }); yield single(`Saída ${name}`, { animOut: { id, d: 1 } }, { time: 2.7 }); }
     for (const [id, name] of LOOPS.slice(1)) yield [`Movimento ${name}`, async () => { const project = projectOf([clipOf('foto', { loop: id })]); const frames = [await draw(project, 0.37), await draw(project, 0.81), await draw(project, 1.55)]; expect(difference(frames[0], frames[1]) + difference(frames[1], frames[2]) > 0.1, 'O clipe ficou parado.'); }];
     for (const [id, name] of MASKS) yield single(`Máscara ${name}`, { mask: { type: id, x: 0, y: 0, w: 50, h: 50, rotation: 20, feather: 10, invert: false } });
-    for (const [id, name] of Object.entries({ brightness: 'Brilho', contrast: 'Contraste', saturation: 'Saturação', temperature: 'Temperatura', tint: 'Tonalidade', highlights: 'Realces', shadows: 'Sombras', hue: 'Matiz', fade: 'Desbotar', sharpen: 'Nitidez', blur: 'Desfoque', vignette: 'Vinheta', grain: 'Granulado', cropL: 'Recorte', x: 'Posição', scale: 'Tamanho', rotation: 'Giro' })) yield single(`Ajuste ${name}`, { p: { [id]: 45 } });
+    for (const [id, name] of Object.entries({ brightness: 'Brilho', contrast: 'Contraste', saturation: 'Saturação', temperature: 'Temperatura', tint: 'Tonalidade', highlights: 'Realces', shadows: 'Sombras', hue: 'Matiz', fade: 'Desbotar', sharpen: 'Nitidez', blur: 'Desfoque', vignette: 'Vinheta', grain: 'Granulado', cropL: 'Recorte', x: 'Posição', scale: 'Tamanho', rotation: 'Giro', pitch: 'Inclinar', yaw: 'Virar' })) yield single(`Ajuste ${name}`, { p: { [id]: 45 } });
     yield single('Opacidade', { p: { opacity: 40 } });
+    yield ['Quadros-chave em texto, máscara e efeito', async () => {
+      const move = (from, to) => [{ t: 0, v: from, e: 'linear' }, { t: 3, v: to, e: 'linear' }];
+      for (const [name, clip] of [['texto', { ...P.textClip('Olá, mundo!'), out: 3, kf: { 'text.size': move(4, 30) } }], ['máscara', clipOf('foto', { mask: { type: 'circle', x: 0, y: 0, w: 50, h: 50, rotation: 0, feather: 0, invert: false }, kf: { 'mask.x': move(-60, 60) } })], ['efeito', clipOf('foto', { fx: [{ id: 'pixel', amount: 0 }], kf: { 'fx.pixel': move(0, 100) } })], ['giro 3D', clipOf('foto', { kf: { yaw: move(0, 80) } })]]) {
+        const project = projectOf([clip]);
+        expect(difference(await draw(project, 0.2), await draw(project, 2.8)) > 0.5, `O quadro-chave de ${name} não mexeu na imagem.`);
+      }
+    }];
+    yield ['Giro 3D: de frente é igual, uma volta completa também', async () => {
+      const turned = await draw(projectOf([clipOf('foto', { p: { yaw: 360 } })]), 1);
+      expect(likeness(turned, plain) > 30, `Uma volta completa devia dar a mesma imagem (${likeness(turned, plain).toFixed(1)} dB).`);
+    }];
     yield single('Curvas', { curves: { all: [[0, 0], [0.3, 0.1], [1, 1]] } }); yield single('HSL', { hsl: { 0: [40, 50, 0], 3: [0, -80, 0] } }); yield single('Rodas de cor', { wheels: { lift: [0.4, 0, 0], gamma: [0, 0.3, 0], gain: [0, 0, 0.3] } });
     yield single('Fundo verde', { chroma: { on: true, color: '#00ff00', similarity: 40, smooth: 10, spill: 60 } }); yield single('Espelhar', { flipH: true });
     yield ['LUT', async () => { const size = 2; const lines = []; for (let b = 0; b < 2; b += 1) for (let g = 0; g < 2; g += 1) for (let r = 0; r < 2; r += 1) lines.push(`${1 - r} ${1 - g} ${1 - b}`); const lut = parseCube(`TITLE "Negativo"\nLUT_3D_SIZE ${size}\n${lines.join('\n')}`); const project = { ...projectOf([clipOf('foto', { lut: { id: 'n', amount: 100 } })]), luts: { n: lut } }; expect(difference(await draw(project, 1), plain) > 10, 'A LUT não mudou a imagem.'); }];

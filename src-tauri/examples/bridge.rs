@@ -68,9 +68,11 @@ fn serve(mut stream: TcpStream) {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--claude") { return edit_master_lib::claude::serve(&PathBuf::from(std::env::args().nth(2).unwrap_or_default()).join("dados")); }
     let port = std::env::args().nth(1).unwrap_or("1430".into());
     let folder = PathBuf::from(std::env::args().nth(2).unwrap_or("/tmp/edit-master-ponte".into()));
     configure(None, folder.join("derivados"), folder.join("dados"));
+    edit_master_lib::claude::set_folder(folder.join("dados"));
     set_library(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     set_program(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("porta ocupada");

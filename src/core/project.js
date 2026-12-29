@@ -1,6 +1,6 @@
 // The project and every edit that can be made to it. All functions are pure: they receive a
 // project and return another one, which is what makes undo simple.
-import { PARAMS, neutral, TEXT_STYLES } from './catalog.js';
+import { neutral, settingOf, TEXT_STYLES } from './catalog.js';
 import { MIN_CLIP, clamp, durationOf, endOf, finite, hasCurve, keyValue, localAt, putKey, sliceCurve, sourceAt } from './time.js';
 
 export const uid = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
@@ -37,7 +37,49 @@ const isLocked = (project, clip) => Boolean(trackOf(project, clip)?.locked);
 const kindOf = clip => (clip.type === 'audio' ? 'audio' : 'visual');
 
 /** Current value of a numeric setting at a position of the clip's own clock (source time). */
-export const paramAt = (clip, name, clock) => keyValue(clip.kf?.[name], clock, finite(clip.p?.[name], neutral(name)));
+export const paramAt = (clip, name, clock) => keyValue(clip.kf?.[name], clock, finite(stored(clip, name), neutral(name)));
+
+// A name with a dot is a setting inside a part of the clip: `text.size`, `mask.x`, `fx.glitch`.
+const inside = name => name.includes('.');
+/** The fixed value of a setting, as saved in the clip. */
+function stored(clip, name) {
+  if (!inside(name)) return clip.p?.[name];
+  const [part, ...rest] = name.split('.');
+  return part === 'fx' ? clip.fx?.find(effect => effect.id === rest.join('.'))?.amount : rest.reduce((value, key) => value?.[key], clip[part]);
+}
+/** Does the clip have the part this setting belongs to? */
+export function hasSetting(clip, name) {
+  if (!inside(name)) return true;
+  const [part, ...rest] = name.split('.');
+  return part === 'fx' ? Boolean(clip.fx?.some(effect => effect.id === rest.join('.'))) : Boolean(rest.slice(0, -1).reduce((value, key) => value?.[key], clip[part]));
+}
+/** The same clip with the setting changed. */
+function withSetting(clip, name, value) {
+  if (!inside(name)) return { ...clip, p: { ...clip.p, [name]: value } };
+  const [part, ...rest] = name.split('.');
+  if (part === 'fx') return { ...clip, fx: clip.fx.map(effect => (effect.id === rest.join('.') ? { ...effect, amount: value } : effect)) };
+  const change = (node, [key, ...more]) => ({ ...node, [key]: more.length ? change(node[key], more) : value });
+  return { ...clip, [part]: change(clip[part], rest) };
+}
+const moments = new WeakMap();
+/** The clip as it is at one moment: the keyframes inside its parts already became values. */
+export function clipAt(clip, clock) {
+  const names = clip.kf && Object.keys(clip.kf).filter(name => inside(name) && hasSetting(clip, name));
+  if (!names?.length) return clip;
+  const values = names.map(name => paramAt(clip, name, clock));
+  // The same object while nothing moves, so a text is not drawn again on every frame.
+  const last = moments.get(clip);
+  if (last?.values.every((value, index) => value === values[index])) return last.clip;
+  const now = names.reduce((next, name, index) => withSetting(next, name, values[index]), clip);
+  moments.set(clip, { values, clip: now });
+  return now;
+}
+/** Keyframes of a part that was taken out go with it. */
+function withoutLost(clip) {
+  if (!clip.kf || Object.keys(clip.kf).every(name => hasSetting(clip, name))) return clip;
+  const kf = Object.fromEntries(Object.entries(clip.kf).filter(([name]) => hasSetting(clip, name)));
+  return { ...clip, kf: Object.keys(kf).length ? kf : undefined };
+}
 
 export function newClip(type, fields = {}) {
   return { id: uid(), type, start: 0, in: 0, out: DEFAULT_STILL, speed: 1, p: {}, ...fields };
@@ -150,7 +192,7 @@ export function addClips(project, clips, { time = 0, trackId = null } = {}) {
 
 export function updateClips(project, ids, change) {
   const wanted = new Set(ids);
-  const clips = project.clips.map(clip => (wanted.has(clip.id) && !isLocked(project, clip) ? { ...clip, ...(typeof change === 'function' ? change(clip) : change) } : clip));
+  const clips = project.clips.map(clip => (wanted.has(clip.id) && !isLocked(project, clip) ? withoutLost({ ...clip, ...(typeof change === 'function' ? change(clip) : change) }) : clip));
   return { ...project, clips };
 }
 
@@ -158,15 +200,16 @@ export function updateClips(project, ids, change) {
 export function setParams(project, ids, values, time = null) {
   return updateClips(project, ids, clip => {
     const clock = time === null ? null : clamp(sourceAt(clip, time - clip.start), clip.in, clip.out);
-    const p = { ...clip.p };
+    let changed = clip;
     let kf = clip.kf;
     for (const [name, value] of Object.entries(values)) {
-      const limits = PARAMS[name];
+      if (!hasSetting(clip, name)) continue;
+      const limits = settingOf(name);
       const next = limits ? clamp(finite(value, limits[0]), limits[1], limits[2]) : value;
       if (kf?.[name]?.length && clock !== null) kf = { ...kf, [name]: putKey(kf[name], clock, next) };
-      else p[name] = next;
+      else changed = withSetting(changed, name, next);
     }
-    return { p, kf };
+    return { ...changed, kf };
   });
 }
 
@@ -174,15 +217,24 @@ export function toggleKey(project, id, names, time) {
   return updateClips(project, [id], clip => {
     const clock = clamp(sourceAt(clip, time - clip.start), clip.in, clip.out);
     const kf = { ...clip.kf };
-    const p = { ...clip.p };
+    let changed = clip;
     const exists = names.some(name => kf[name]?.some(frame => Math.abs(frame.t - clock) < 0.03));
     for (const name of names) {
       const value = paramAt(clip, name, clock);
       if (!exists) { kf[name] = putKey(kf[name], clock, value); continue; }
       kf[name] = (kf[name] || []).filter(frame => Math.abs(frame.t - clock) >= 0.03);
-      if (!kf[name].length) { delete kf[name]; p[name] = value; }
+      if (!kf[name].length) { delete kf[name]; changed = withSetting(changed, name, value); }
     }
-    return { kf: Object.keys(kf).length ? kf : undefined, p };
+    return { ...changed, kf: Object.keys(kf).length ? kf : undefined };
+  });
+}
+
+/** Take the animation out of a setting: it stays with the value of the first keyframe. */
+export function dropKeys(project, id, name) {
+  return updateClips(project, [id], clip => {
+    if (!clip.kf?.[name]) return {};
+    const { [name]: gone, ...kf } = clip.kf;
+    return { ...withSetting(clip, name, gone[0].v), kf: Object.keys(kf).length ? kf : undefined };
   });
 }
 
@@ -191,7 +243,7 @@ export function moveKey(project, id, name, index, { t, v }) {
   return updateClips(project, [id], clip => {
     const frames = clip.kf?.[name];
     if (!frames?.[index]) return {};
-    const limits = PARAMS[name];
+    const limits = settingOf(name);
     const [before, after] = [frames[index - 1]?.t ?? -Infinity, frames[index + 1]?.t ?? Infinity];
     const moved = { ...frames[index], t: clamp(finite(t, frames[index].t), before + 0.02, after - 0.02), v: limits ? clamp(finite(v, frames[index].v), limits[1], limits[2]) : v };
     return { kf: { ...clip.kf, [name]: frames.map((frame, place) => (place === index ? moved : frame)) } };

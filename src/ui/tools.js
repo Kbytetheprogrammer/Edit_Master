@@ -273,7 +273,7 @@ const videoAt = (project, time, not) => project.clips.filter(clip => clip.type =
 /** The part of the picture inside a square drawn on the monitor, or null over a turned video. */
 function insidePicture(video, box) {
   const place = S.getPlayer().renderer.bounds.get(video.id);
-  if (!place || place.rotation) return null;
+  if (!place || place.rotation || place.pitch || place.yaw) return null;
   return { x: (box.x - place.cx) / place.w + 0.5, y: (box.y - place.cy) / place.h + 0.5, w: box.w / place.w, h: box.h / place.h };
 }
 

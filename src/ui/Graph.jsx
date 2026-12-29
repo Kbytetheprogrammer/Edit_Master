@@ -1,7 +1,7 @@
 // Graph of the keyframes: time from left to right, value from bottom to top. The dots are the
 // keyframes and the handles bend the way between two of them.
 import { useRef, useState } from 'react';
-import { EASINGS, PARAMS } from '../core/catalog.js';
+import { EASINGS, settingOf } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { HANDLES, clamp, keyValue, localAt, sourceAt } from '../core/time.js';
 import * as S from './store.js';
@@ -10,7 +10,7 @@ import { t } from './text.js';
 
 const [W, H, PAD] = [100, 62, 5];
 
-export default function KeyGraph({ clip, labels, time }) {
+export default function KeyGraph({ clip, nameOf, time }) {
   const names = Object.keys(clip.kf);
   const [chosen, setChosen] = useState(names[0]); const [segment, setSegment] = useState(0);
   const box = useRef(null);
@@ -22,7 +22,7 @@ export default function KeyGraph({ clip, labels, time }) {
   const values = [...samples.map(item => item[1]), ...frames.map(frame => frame.v)];
   // The scale stays still while something is dragged, or the point would run from the pointer.
   const held = useRef(null);
-  const [low, high] = held.current || (() => { const [a, b] = [Math.min(...values), Math.max(...values)]; const room = Math.max((b - a) * 0.25, (PARAMS[name] ? PARAMS[name][2] - PARAMS[name][1] : 100) * 0.02); return [a - room, b + room]; })();
+  const [low, high] = held.current || (() => { const [a, b] = [Math.min(...values), Math.max(...values)]; const room = Math.max((b - a) * 0.25, (settingOf(name) ? settingOf(name)[2] - settingOf(name)[1] : 100) * 0.02); return [a - room, b + room]; })();
   const x = moment => PAD + (moment - first) / (last - first) * (W - PAD * 2);
   const y = value => H - PAD - (value - low) / (high - low) * (H - PAD * 2);
   const read = event => { const area = box.current.getBoundingClientRect(); const [px, py] = [(event.clientX - area.left) / area.width * W, (event.clientY - area.top) / area.height * H]; return [first + (px - PAD) / (W - PAD * 2) * (last - first), low + (H - PAD - py) / (H - PAD * 2) * (high - low)]; };
@@ -40,7 +40,7 @@ export default function KeyGraph({ clip, labels, time }) {
   const bend = index => event => drag(event, (base, [moment, value]) => { const next = [...handles]; next[index] = clamp((moment - from.t) / (to.t - from.t), 0, 1); next[index + 1] = clamp((value - from.v) / (to.v - from.v), -2, 3); return P.easeKey(base, clip.id, name, at, next); });
   const clock = clamp(sourceAt(clip, time - clip.start), first, last);
   return <div className="key-graph">
-    {names.length > 1 && <Select label={t('Ajuste')} value={name} onChange={value => { setChosen(value); setSegment(0); }} options={names.map(id => [id, t(labels[id] || id)])}/>}
+    {names.length > 1 && <Select label={t('Ajuste')} value={name} onChange={value => { setChosen(value); setSegment(0); }} options={names.map(id => [id, t(nameOf(id))])}/>}
     <svg ref={box} className="curve graph" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Gráfico do movimento')} onDoubleClick={event => { const [moment] = read(event); S.edit(project => P.toggleKey(project, clip.id, [name], clip.start + localAt(clip, clamp(moment, first, last)))); }}>
       <path d={`M${PAD} ${H / 2}H${W - PAD}M${W / 2} ${PAD}V${H - PAD}`}/><path className="now" d={`M${x(clock)} 0V${H}`}/>
       {to && <polyline className="part" points={samples.filter(([moment]) => moment >= from.t && moment <= to.t).map(([moment, value]) => `${x(moment)},${y(value)}`).join(' ')}/>}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, MicVocal, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
 import { effectName, transitionOptions } from '../core/own.js';
-import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
+import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, settingOf, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { MAX_SPEED, MIN_SPEED, clamp, durationOf, endOf, formatTime, localAt, sourceAt } from '../core/time.js';
 import { curveAt } from '../engine/color.js';
@@ -31,8 +31,13 @@ function useClock(active) {
   return active ? time : S.now();
 }
 
-const LABELS = { x: 'Posição X', y: 'Posição Y', scale: 'Tamanho', rotation: 'Giro', opacity: 'Opacidade', volume: 'Volume', brightness: 'Brilho', contrast: 'Contraste', saturation: 'Saturação', temperature: 'Temperatura', tint: 'Tonalidade', highlights: 'Realces', shadows: 'Sombras', hue: 'Matiz', fade: 'Desbotar', sharpen: 'Nitidez', blur: 'Desfoque', vignette: 'Vinheta', grain: 'Granulado', cropL: 'Esquerda', cropR: 'Direita', cropT: 'Topo', cropB: 'Base' };
-const UNITS = { rotation: '°', scale: '%', opacity: '%', volume: '%' };
+const LABELS = { x: 'Posição X', y: 'Posição Y', scale: 'Tamanho', rotation: 'Giro', pitch: 'Inclinar (Pitch)', yaw: 'Virar (Yaw)', opacity: 'Opacidade', volume: 'Volume', brightness: 'Brilho', contrast: 'Contraste', saturation: 'Saturação', temperature: 'Temperatura', tint: 'Tonalidade', highlights: 'Realces', shadows: 'Sombras', hue: 'Matiz', fade: 'Desbotar', sharpen: 'Nitidez', blur: 'Desfoque', vignette: 'Vinheta', grain: 'Granulado', cropL: 'Esquerda', cropR: 'Direita', cropT: 'Topo', cropB: 'Base',
+  'text.size': 'Tamanho do texto', 'text.width': 'Largura do texto', 'text.spacing': 'Entre letras', 'text.line': 'Entre linhas', 'text.stroke.width': 'Espessura do contorno', 'text.shadow.blur': 'Desfoque da sombra', 'text.shadow.x': 'Sombra: posição X', 'text.shadow.y': 'Sombra: posição Y', 'text.shadow.opacity': 'Sombra: opacidade', 'text.box.opacity': 'Caixa: opacidade', 'text.box.pad': 'Caixa: margem', 'text.box.radius': 'Caixa: cantos',
+  'shape.w': 'Largura da forma', 'shape.h': 'Altura da forma', 'shape.stroke.width': 'Contorno da forma', 'mask.w': 'Máscara: largura', 'mask.h': 'Máscara: altura', 'mask.x': 'Máscara: posição X', 'mask.y': 'Máscara: posição Y', 'mask.rotation': 'Máscara: giro', 'mask.feather': 'Máscara: borda',
+  'chroma.similarity': 'Fundo verde: alcance', 'chroma.smooth': 'Fundo verde: borda', 'chroma.spill': 'Fundo verde: reflexo', 'filter.amount': 'Intensidade do filtro', 'lut.amount': 'Intensidade do LUT' };
+/** The name of a setting as it appears in the list of keyframes and in the graph. */
+const nameOf = name => LABELS[name] || (name.startsWith('fx.') ? effectName(name.slice(3)) : name);
+const UNITS = { rotation: '°', pitch: '°', yaw: '°', 'text.width': '%', 'mask.rotation': '°', 'filter.amount': '%', 'lut.amount': '%', scale: '%', opacity: '%', volume: '%' };
 
 function Keys({ clip, name, time }) {
   const clock = clamp(sourceAt(clip, time - clip.start), clip.in, clip.out);
@@ -43,11 +48,11 @@ function Keys({ clip, name, time }) {
     <button type="button" className={cx('key', frames && 'has', here && 'here')} aria-pressed={Boolean(here)} aria-label={here ? t('Tirar quadro-chave') : t('Criar quadro-chave')} title={here ? t('Tirar quadro-chave') : t('Criar quadro-chave')} onClick={() => S.edit(project => P.toggleKey(project, clip.id, [name], S.now()))}><Diamond size="0.95em" fill={here ? 'currentColor' : 'none'}/></button>
     {frames && <button type="button" aria-label={t('Próximo quadro-chave')} title={t('Próximo quadro-chave')} onClick={() => jump(1)}><ChevronRight size="1em"/></button>}</span>;
 }
-export function Param({ clip, name, simple, min, max }) {
+export function Param({ clip, name, label, unit, simple, min, max, extra }) {
   const time = useClock(Boolean(clip.kf?.[name]));
-  const [base, low, high, step] = PARAMS[name];
+  const [base, low, high, step] = settingOf(name);
   const value = P.paramAt(clip, name, clamp(sourceAt(clip, time - clip.start), clip.in, clip.out));
-  return <Slider label={t(LABELS[name])} value={value} base={base} min={min ?? low} max={max ?? high} step={step} unit={UNITS[name] || ''} onChange={next => S.setParams({ [name]: next })} extra={simple ? null : <Keys clip={clip} name={name} time={time}/>}/>;
+  return <Slider label={label || t(nameOf(name))} value={value} base={base} min={min ?? low} max={max ?? high} step={step} unit={unit || UNITS[name] || ''} onChange={next => S.setParams({ [name]: next })} extra={simple ? null : <><Keys clip={clip} name={name} time={time}/>{extra}</>}/>;
 }
 
 const patch = (field, values, key) => S.update(clip => ({ [field]: { ...clip[field], ...values } }), { key: `${field}:${key || Object.keys(values).join()}` });
@@ -61,20 +66,27 @@ export function Transform({ clip, simple }) {
   return <>
     <div className="buttons icons">{picture && <><Tool icon={Maximize2} label={t('Preencher a tela')} onClick={fill}/><Tool icon={Minimize2} label={t('Caber na tela')} onClick={() => S.setParams({ x: 0, y: 0, scale: 100 })}/></>}
       <Tool icon={FlipHorizontal2} label={t('Espelhar na horizontal')} active={clip.flipH} onClick={() => S.update({ flipH: clip.flipH ? undefined : true })}/><Tool icon={FlipVertical2} label={t('Espelhar na vertical')} active={clip.flipV} onClick={() => S.update({ flipV: clip.flipV ? undefined : true })}/>
-      <Tool icon={RefreshCw} label={t('Voltar ao original')} onClick={cleared(['x', 'y', 'scale', 'rotation', 'opacity'])}/></div>
-    <Param clip={clip} name="scale" simple={simple}/>{!simple && <><Param clip={clip} name="x"/><Param clip={clip} name="y"/></>}<Param clip={clip} name="rotation" simple={simple} min={-180} max={180}/><Param clip={clip} name="opacity" simple={simple}/>
+      <Tool icon={RefreshCw} label={t('Voltar ao original')} onClick={cleared(['x', 'y', 'scale', 'rotation', 'pitch', 'yaw', 'opacity'])}/></div>
+    <Param clip={clip} name="scale" simple={simple}/>{!simple && <><Param clip={clip} name="x"/><Param clip={clip} name="y"/></>}<Param clip={clip} name="rotation" simple={simple} min={-180} max={180}/>{!clip.text && <Param clip={clip} name="opacity" simple={simple}/>}
   </>;
+}
+/** The picture turned in space, seen with perspective. */
+export function Turn3d({ clip, simple }) {
+  const limit = simple ? 75 : 180;
+  return <Section title={t('Giro 3D')} action={<Tool icon={RefreshCw} label={t('Tirar o giro 3D')} onClick={cleared(['pitch', 'yaw'])}/>}>
+    <Param clip={clip} name="pitch" simple={simple} min={-limit} max={limit}/><Param clip={clip} name="yaw" simple={simple} min={-limit} max={limit}/>
+    <p className="hint">{t('Pitch inclina para cima e para baixo. Yaw vira para os lados.')}</p></Section>;
 }
 const CropBox = ({ clip }) => <Section title={t('Recortar')} open={['cropL', 'cropR', 'cropT', 'cropB'].some(name => clip.p[name] || clip.kf?.[name])} action={<Tool icon={Crop} label={t('Tirar o recorte')} onClick={cleared(['cropL', 'cropR', 'cropT', 'cropB'])}/>}>{['cropL', 'cropR', 'cropT', 'cropB'].map(name => <Param key={name} clip={clip} name={name}/>)}</Section>;
 
 const NEW_MASK = { type: 'circle', x: 0, y: 0, w: 60, h: 60, rotation: 0, feather: 8, invert: false };
 function Mask({ clip }) {
   const { mask } = clip;
-  const row = (label, name, min, max, base) => <Slider label={t(label)} value={mask[name]} min={min} max={max} base={base} onChange={value => patch('mask', { [name]: value })}/>;
+  const row = (label, name) => <Param clip={clip} name={`mask.${name}`} label={t(label)}/>;
   return <Section title={t('Máscara')} open={Boolean(mask)} enabled={Boolean(mask)} onEnable={on => S.update({ mask: on ? NEW_MASK : undefined })}>{mask && <>
     <Chips label={t('Forma')} value={mask.type} onChange={type => patch('mask', { type })} options={MASKS.map(([id, name]) => [id, t(name)])}/>
-    {mask.type !== 'linear' && <>{mask.type !== 'mirror' && row('Largura', 'w', 1, 200, 60)}{row('Altura', 'h', 1, 200, 60)}</>}
-    {row('Posição X', 'x', -100, 100, 0)}{row('Posição Y', 'y', -100, 100, 0)}{row('Giro', 'rotation', -180, 180, 0)}{row('Suavizar borda', 'feather', 0, 100, 8)}
+    {mask.type !== 'linear' && <>{mask.type !== 'mirror' && row('Largura', 'w')}{row('Altura', 'h')}</>}
+    {row('Posição X', 'x')}{row('Posição Y', 'y')}{row('Giro', 'rotation')}{row('Suavizar borda', 'feather')}
     <Row label={t('Inverter')}><Toggle label={t('Inverter')} value={mask.invert} onChange={invert => patch('mask', { invert })}/></Row></>}</Section>;
 }
 
@@ -87,7 +99,7 @@ function Background({ clip }) {
   return <Section title={t('Fundo')} open={Boolean(chroma?.on || clip.cutout)}>
     <Row label={t('Tirar uma cor (fundo verde)')}><Tool icon={Pipette} label={t('Escolher a cor na imagem')} onClick={begin}/><Toggle label={t('Tirar uma cor (fundo verde)')} value={Boolean(chroma?.on)} onChange={on => S.update(item => ({ chroma: { similarity: 28, smooth: 12, spill: 60, color: '#00c040', ...item.chroma, on } }))}/></Row>
     {chroma?.on && <><Row label={t('Cor')}><Color label={t('Cor')} value={chroma.color} onChange={color => patch('chroma', { color })}/></Row>
-      <Slider label={t('Alcance')} value={chroma.similarity} base={28} min={0} max={100} onChange={similarity => patch('chroma', { similarity })}/><Slider label={t('Suavizar borda')} value={chroma.smooth} base={12} min={0} max={100} onChange={smooth => patch('chroma', { smooth })}/><Slider label={t('Limpar reflexo')} value={chroma.spill} base={60} min={0} max={100} onChange={spill => patch('chroma', { spill })}/></>}
+      <Param clip={clip} name="chroma.similarity" label={t('Alcance')}/><Param clip={clip} name="chroma.smooth" label={t('Suavizar borda')}/><Param clip={clip} name="chroma.spill" label={t('Limpar reflexo')}/></>}
     {cutout && clip.type !== 'compound' && <Row label={t('Recortar a pessoa')} hint={t('Tira o fundo sem tela verde. Exige mais do computador.')}><Toggle label={t('Recortar a pessoa')} value={Boolean(clip.cutout)} onChange={on => S.update({ cutout: on || undefined })}/></Row>}
   </Section>;
 }
@@ -113,12 +125,13 @@ export function TextStyle({ clip, simple }) {
     <Select label={t('Fonte')} value={text.font || ''} onChange={font => patchText({ font })} options={[['', t('Padrão')], ...(text.font && !fonts.includes(text.font) ? [[text.font, text.font]] : []), ...fonts.map(name => [name, name])]}/>
     <div className="buttons icons"><Tool icon={Bold} label={t('Negrito')} active={text.bold} onClick={() => patchText({ bold: !text.bold })}/><Tool icon={Italic} label={t('Itálico')} active={text.italic} onClick={() => patchText({ italic: !text.italic })}/><Button className={cx('tool', text.upper && 'active')} aria-pressed={Boolean(text.upper)} onClick={() => patchText({ upper: !text.upper })}>AA</Button><i className="gap"/>
       {[['left', AlignLeft, 'Alinhar à esquerda'], ['center', AlignCenter, 'Centralizar'], ['right', AlignRight, 'Alinhar à direita']].map(([id, icon, name]) => <Tool key={id} icon={icon} label={t(name)} active={text.align === id} onClick={() => patchText({ align: id })}/>)}</div>
-    <Slider label={t('Tamanho')} value={text.size} base={9} min={1} max={40} step={0.1} onChange={size => patchText({ size })}/>
+    <Param clip={clip} name="text.size" label={t('Tamanho')} simple={simple}/>
     <Row label={t('Cor')}><Color label={t('Cor')} value={text.color} onChange={color => patchText({ color })}/></Row>
-    {!simple && <><Slider label={t('Largura')} value={text.width || 88} base={88} min={10} max={100} unit="%" onChange={width => patchText({ width })}/><Slider label={t('Entre letras')} value={text.spacing || 0} min={-10} max={80} onChange={spacing => patchText({ spacing })}/><Slider label={t('Entre linhas')} value={text.line || 120} base={120} min={70} max={250} onChange={line => patchText({ line })}/></>}
-    <Section title={t('Contorno')} open={Boolean(text.stroke)} enabled={Boolean(text.stroke)} onEnable={on => patchText({ stroke: on ? { color: '#000000', width: 10 } : null })}>{text.stroke && <><Slider label={t('Espessura')} value={text.stroke.width} base={10} min={1} max={40} onChange={width => part('stroke', { width })}/><Row label={t('Cor')}><Color label={t('Cor do contorno')} value={text.stroke.color} onChange={color => part('stroke', { color })}/></Row></>}</Section>
-    <Section title={t('Sombra')} open={Boolean(text.shadow)} enabled={Boolean(text.shadow)} onEnable={on => patchText({ shadow: on ? { color: '#000000', blur: 14, x: 4, y: 4, opacity: 80 } : null })}>{text.shadow && <><Row label={t('Cor')}><Color label={t('Cor da sombra')} value={text.shadow.color} onChange={color => part('shadow', { color })}/></Row><Slider label={t('Desfoque')} value={text.shadow.blur} base={14} min={0} max={100} onChange={blur => part('shadow', { blur })}/>{!simple && <><Slider label={t('Posição X')} value={text.shadow.x} base={4} min={-60} max={60} onChange={x => part('shadow', { x })}/><Slider label={t('Posição Y')} value={text.shadow.y} base={4} min={-60} max={60} onChange={y => part('shadow', { y })}/><Slider label={t('Opacidade')} value={text.shadow.opacity} base={80} min={0} max={100} onChange={opacity => part('shadow', { opacity })}/></>}</>}</Section>
-    <Section title={t('Caixa')} open={Boolean(text.box)} enabled={Boolean(text.box)} onEnable={on => patchText({ box: on ? { color: '#000000', opacity: 70, pad: 28, radius: 12 } : null })}>{text.box && <><Row label={t('Cor')}><Color label={t('Cor da caixa')} value={text.box.color} onChange={color => part('box', { color })}/></Row><Slider label={t('Opacidade')} value={text.box.opacity} base={70} min={0} max={100} onChange={opacity => part('box', { opacity })}/>{!simple && <><Slider label={t('Margem')} value={text.box.pad} base={28} min={0} max={120} onChange={pad => part('box', { pad })}/><Slider label={t('Cantos')} value={text.box.radius} base={12} min={0} max={100} onChange={radius => part('box', { radius })}/></>}</>}</Section>
+    <Param clip={clip} name="opacity" simple={simple}/>
+    {!simple && <><Param clip={clip} name="text.width" label={t('Largura')} simple={simple}/><Param clip={clip} name="text.spacing" label={t('Entre letras')} simple={simple}/><Param clip={clip} name="text.line" label={t('Entre linhas')} simple={simple}/></>}
+    <Section title={t('Contorno')} open={Boolean(text.stroke)} enabled={Boolean(text.stroke)} onEnable={on => patchText({ stroke: on ? { color: '#000000', width: 10 } : null })}>{text.stroke && <><Param clip={clip} name="text.stroke.width" label={t('Espessura')} simple={simple}/><Row label={t('Cor')}><Color label={t('Cor do contorno')} value={text.stroke.color} onChange={color => part('stroke', { color })}/></Row></>}</Section>
+    <Section title={t('Sombra')} open={Boolean(text.shadow)} enabled={Boolean(text.shadow)} onEnable={on => patchText({ shadow: on ? { color: '#000000', blur: 14, x: 4, y: 4, opacity: 80 } : null })}>{text.shadow && <><Row label={t('Cor')}><Color label={t('Cor da sombra')} value={text.shadow.color} onChange={color => part('shadow', { color })}/></Row><Param clip={clip} name="text.shadow.blur" label={t('Desfoque')} simple={simple}/>{!simple && <><Param clip={clip} name="text.shadow.x" label={t('Posição X')} simple={simple}/><Param clip={clip} name="text.shadow.y" label={t('Posição Y')} simple={simple}/><Param clip={clip} name="text.shadow.opacity" label={t('Opacidade')} simple={simple}/></>}</>}</Section>
+    <Section title={t('Caixa')} open={Boolean(text.box)} enabled={Boolean(text.box)} onEnable={on => patchText({ box: on ? { color: '#000000', opacity: 70, pad: 28, radius: 12 } : null })}>{text.box && <><Row label={t('Cor')}><Color label={t('Cor da caixa')} value={text.box.color} onChange={color => part('box', { color })}/></Row><Param clip={clip} name="text.box.opacity" label={t('Opacidade')} simple={simple}/>{!simple && <><Param clip={clip} name="text.box.pad" label={t('Margem')} simple={simple}/><Param clip={clip} name="text.box.radius" label={t('Cantos')} simple={simple}/></>}</>}</Section>
     {!simple && <Section title={t('Palavra destacada')} open={false} enabled={Boolean(text.mark)} onEnable={on => patchText({ mark: on ? { mode: 'color', color: '#ffd60a' } : null })}>{text.mark && <Row label={t('Destaque')}><Select label={t('Destaque')} value={text.mark.mode} onChange={mode => part('mark', { mode })} options={[['color', t('Cor')], ['box', t('Caixa')], ['reveal', t('Surgir')]]}/><Color label={t('Cor do destaque')} value={text.mark.color} onChange={color => part('mark', { color })}/></Row>}</Section>}
     {!simple && <Section title={t('Segunda linha (outro idioma)')} open={Boolean(text.second)}><textarea rows={2} value={text.second || ''} aria-label={t('Segunda linha (outro idioma)')} onChange={event => patchText({ second: event.target.value || undefined })}/><Row label={t('Cor')}><Color label={t('Cor')} value={text.secondColor || text.color} onChange={secondColor => patchText({ secondColor })}/></Row></Section>}
   </>;
@@ -127,8 +140,8 @@ function ShapeStyle({ clip }) {
   const { shape } = clip;
   const change = values => patch('shape', values);
   return <Section title={t('Forma')}><Row label={t('Cor')}><Color label={t('Cor')} value={shape.color} onChange={color => change({ color })}/></Row><Row label={t('Só o contorno')}><Toggle label={t('Só o contorno')} value={shape.hollow} onChange={hollow => change({ hollow })}/></Row>
-    <Slider label={t('Largura')} value={shape.w} base={36} min={1} max={200} onChange={w => change({ w })}/><Slider label={t('Altura')} value={shape.h} base={36} min={1} max={200} onChange={h => change({ h })}/>
-    <Slider label={t('Contorno')} value={shape.stroke.width} min={0} max={60} onChange={width => change({ stroke: { ...shape.stroke, width } })}/><Row label={t('Cor do contorno')}><Color label={t('Cor do contorno')} value={shape.stroke.color} onChange={color => change({ stroke: { ...shape.stroke, color } })}/></Row></Section>;
+    <Param clip={clip} name="shape.w" label={t('Largura')}/><Param clip={clip} name="shape.h" label={t('Altura')}/>
+    <Param clip={clip} name="shape.stroke.width" label={t('Contorno')}/><Row label={t('Cor do contorno')}><Color label={t('Cor do contorno')} value={shape.stroke.color} onChange={color => change({ stroke: { ...shape.stroke, color } })}/></Row></Section>;
 }
 
 // --- Colour ------------------------------------------------------------------------------
@@ -177,14 +190,14 @@ function ColorTab({ clip }) {
   return <>
     <Section title={t('Medidores')} open={false}><Scopes/></Section>
     {P.PICTURE.has(clip.type) && <Section title={t('Igualar a cor')} open={false}><MatchColor clip={clip}/></Section>}
-    {clip.filter && <Section title={t('Filtro')}><Slider label={t('Intensidade')} value={clip.filter.amount} base={100} min={0} max={100} unit="%" onChange={amount => patch('filter', { amount })}/><Button onClick={() => applyFilter(null)}>{t('Sem filtro')}</Button></Section>}
+    {clip.filter && <Section title={t('Filtro')}><Param clip={clip} name="filter.amount" label={t('Intensidade')}/><Button onClick={() => applyFilter(null)}>{t('Sem filtro')}</Button></Section>}
     <Section title={t('Luz e cor')} action={<Tool icon={RefreshCw} label={t('Voltar ao original')} onClick={cleared(BASIC)}/>}>{BASIC.map(name => <Param key={name} clip={clip} name={name}/>)}</Section>
     <Section title={t('Detalhe')} open={DETAIL.some(name => clip.p[name] || clip.kf?.[name])}>{DETAIL.map(name => <Param key={name} clip={clip} name={name}/>)}</Section>
     <Section title={t('Rodas de cor')} open={Boolean(clip.wheels)}><div className="wheels">{[['lift', 'Sombras'], ['gamma', 'Meios-tons'], ['gain', 'Realces']].map(([id, name]) => <Wheel key={id} label={t(name)} value={clip.wheels?.[id]} onChange={(value, key) => wheel(id, value, key)}/>)}</div></Section>
     <Section title={t('Curvas')} open={Boolean(clip.curves)}><Curves clip={clip}/></Section>
     <Section title={t('Cores separadas (HSL)')} open={Boolean(clip.hsl)}><Hsl clip={clip}/></Section>
     <Section title="LUT" open={Boolean(clip.lut)}>{Object.keys(luts).length > 0 && <Select label="LUT" value={clip.lut?.id || ''} onChange={id => S.update({ lut: id ? { id, amount: clip.lut?.amount ?? 100 } : undefined })} options={[['', t('Nenhuma')], ...Object.entries(luts).map(([id, lut]) => [id, lut.name])]}/>}
-      {clip.lut && <Slider label={t('Intensidade')} value={clip.lut.amount} base={100} min={0} max={100} unit="%" onChange={amount => patch('lut', { amount })}/>}<Button icon={Plus} onClick={Tools.importLut}>{t('Importar arquivo .cube')}</Button></Section>
+      {clip.lut && <Param clip={clip} name="lut.amount" label={t('Intensidade')}/>}<Button icon={Plus} onClick={Tools.importLut}>{t('Importar arquivo .cube')}</Button></Section>
   </>;
 }
 
@@ -264,14 +277,14 @@ function MotionTab({ clip }) {
   return <>
     <Section title={t('Animações')}><Animations clip={clip}/></Section>
     <Section title={t('Quadros-chave')} open={frames.length > 0}><p className="hint">{t('Clique no losango ao lado de um ajuste, ande com o cursor e mude o valor.')}</p>{frames.length > 0 && <>
-      <KeyGraph clip={clip} labels={LABELS} time={time}/>
-      <ul className="plain">{frames.map(([name, list]) => <li key={name}><span>{t(LABELS[name] || name)}</span><small>{list.length}</small><Tool icon={Trash2} label={t('Tirar animação')} onClick={() => S.update(item => { const { [name]: gone, ...kf } = item.kf; return { kf: Object.keys(kf).length ? kf : undefined, p: { ...item.p, [name]: gone[0].v } }; })}/></li>)}</ul></>}</Section>
+      <KeyGraph clip={clip} nameOf={nameOf} time={time}/>
+      <ul className="plain">{frames.map(([name, list]) => <li key={name}><span>{t(nameOf(name))}</span><small>{list.length}</small><Tool icon={Trash2} label={t('Tirar animação')} onClick={() => S.edit(project => P.dropKeys(project, clip.id, name))}/></li>)}</ul></>}</Section>
     {tracking && <Section title={t('Automático')}><Button icon={ScanFace} onClick={Tools.follow}>{t('Seguir algo no vídeo')}</Button>
       {clip.type === 'video' && <><Button onClick={Tools.cutScenes}>{t('Cortar nas trocas de cena')}</Button><Row label={t('Reenquadrar tudo')} hint={t('Mantém as pessoas no quadro.')}><Select label={t('Reenquadrar tudo')} value="" onChange={value => value && Tools.reframe(value)} options={[['', t('Escolher')], ...FORMATS.filter(item => item[0] !== ratio).map(([id, name]) => [id, `${t(name)} ${id}`])]}/></Row></>}</Section>}
   </>;
 }
 function EffectsTab({ clip }) {
-  return clip.fx?.length ? <Section title={t('Efeitos')}>{clip.fx.map((effect, index) => <Slider key={effect.id} label={t(effectName(effect.id))} value={effect.amount} base={60} min={0} max={100} unit="%" onChange={amount => S.update(item => ({ fx: item.fx.map((old, position) => (position === index ? { ...old, amount } : old)) }), { key: `fx:${effect.id}` })}
+  return clip.fx?.length ? <Section title={t('Efeitos')}>{clip.fx.map(effect => <Param key={effect.id} clip={clip} name={`fx.${effect.id}`} unit="%"
     extra={<button type="button" className="key" aria-label={t('Tirar')} title={t('Tirar')} onClick={() => toggleEffect(effect.id)}><Trash2 size="1em"/></button>}/>)}</Section>
     : <Empty title={t('Nenhum efeito')}><Button onClick={() => S.setState({ panel: 'effects' })}>{t('Escolher efeito')}</Button></Empty>;
 }
@@ -337,6 +350,7 @@ export default function Inspector() {
           {clip.text && <Section title={t('Texto')}><TextContent clip={clip}/><TextStyle clip={clip}/></Section>}
           {clip.shape && <ShapeStyle clip={clip}/>}
           {clip.type !== 'audio' && (clip.type !== 'adjust' || clip.mask) && <Section title={t('Posição e tamanho')}><Transform clip={clip}/></Section>}
+          {clip.type !== 'audio' && clip.type !== 'adjust' && <Turn3d clip={clip}/>}
           {clip.type !== 'audio' && <Section title={t('Mesclagem')} open={Boolean(clip.blend)}><Row label={t('Modo')}><Select label={t('Modo')} value={clip.blend || 'normal'} onChange={blend => S.update({ blend: blend === 'normal' ? undefined : blend })} options={BLENDS.map(([id, name]) => [id, t(name)])}/></Row>{clip.type === 'adjust' && <Param clip={clip} name="opacity"/>}</Section>}
           {picture && <><Background clip={clip}/><CropBox clip={clip}/></>}
           {clip.type !== 'audio' && <Mask clip={clip}/>}

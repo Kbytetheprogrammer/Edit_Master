@@ -9,7 +9,7 @@ import { menuItem, run, showKeys } from './commands.js';
 import { setSettings, useSettings } from './settings.js';
 import { Button, Chips, Section, Slider, Splitter, Tool, cx, openMenu } from './kit.jsx';
 import Library, { AudioPanel, CaptionsPanel, EffectsPanel, ElementsPanel, FiltersPanel, MediaPanel, TextPanel, TransitionsPanel } from './Library.jsx';
-import Inspector, { Animations, CanvasSettings, Param, Silences, TextContent, TextStyle, Transform, Volume, setSpeed } from './Inspector.jsx';
+import Inspector, { Animations, CanvasSettings, Param, Silences, TextContent, TextStyle, Transform, Turn3d, Volume, setSpeed } from './Inspector.jsx';
 import Monitor from './Monitor.jsx';
 import Timeline from './Timeline.jsx';
 import { ExportForm } from './Export.jsx';
@@ -90,6 +90,7 @@ function CutStep({ clip }) {
     {!clip && <p className="hint">{t('Clique em um clipe na linha do tempo para ver mais opções.')}</p>}
     {paced && <Section title={t('Velocidade')}><Chips label={t('Velocidade')} value={clip.curve ? '' : clip.speed} onChange={setSpeed} options={[0.5, 1, 1.5, 2, 4].map(value => [value, `${String(value).replace('.', ',')}×`])}/><Slider label={t('Velocidade')} value={clip.curve ? 1 : clip.speed} base={1} min={0.1} max={10} step={0.05} unit="×" onChange={setSpeed}/></Section>}
     {clip && P.PICTURE.has(clip.type) && <Section title={t('Tamanho e giro')}><Transform clip={clip} simple/></Section>}
+    {clip && P.PICTURE.has(clip.type) && <Turn3d clip={clip} simple/>}
     {paced && clip.type !== 'compound' && <Section title={t('Tirar partes em silêncio')} open={false}><Silences {...{ threshold, setThreshold, minimum, setMinimum, busy }}/></Section>}
   </div>;
 }
@@ -103,7 +104,7 @@ function useStepPart(panels, initial) {
 function TextStep({ clip }) {
   const [part, setPart] = useStepPart(['text', 'captions'], clip?.caption ? 'captions' : 'text');
   return <><Chips label={t('Texto')} value={part} onChange={setPart} options={[['text', t('Títulos')], ['captions', t('Legendas')]]}/>
-    {clip?.text && !clip.caption && part === 'text' ? <div className="panel-body"><TextContent clip={clip}/><TextStyle clip={clip} simple/><Section title={t('Animações')}><Animations clip={clip} simple/></Section><Button className="wide" onClick={() => S.select([])}>{t('Criar outro texto')}</Button></div> : part === 'text' ? <TextPanel/> : <CaptionsPanel simple/>}</>;
+    {clip?.text && !clip.caption && part === 'text' ? <div className="panel-body"><TextContent clip={clip}/><TextStyle clip={clip} simple/><Section title={t('Animações')}><Animations clip={clip} simple/></Section><Turn3d clip={clip} simple/><Button className="wide" onClick={() => S.select([])}>{t('Criar outro texto')}</Button></div> : part === 'text' ? <TextPanel/> : <CaptionsPanel simple/>}</>;
 }
 function EffectsStep({ clip }) {
   const [part, setPart] = useStepPart(['transitions', 'filters', 'effects', 'elements'], 'transitions');
