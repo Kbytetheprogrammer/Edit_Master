@@ -3,6 +3,7 @@ import { Component } from 'react';
 import { createRoot } from 'react-dom/client';
 import { errorText } from '../api.js';
 import { FORMATS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
+import { LESSONS } from '../core/lessons.js';
 import { KINDS, forgetOwn, ownItems } from '../core/own.js';
 import * as P from '../core/project.js';
 import { sceneAt } from '../core/scene.js';
@@ -75,7 +76,7 @@ function layoutProblems(host) {
 }
 
 const LANGUAGES = ['pt-BR', 'en', 'es'];
-const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave'];
+const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report'];
 
 /** A project with one clip of each kind, to show every panel. */
 function showcase({ item, projectOf, clipOf }) {
@@ -89,7 +90,7 @@ function showcase({ item, projectOf, clipOf }) {
   const joined = P.makeCompound(project, [project.clips.at(-1).id], 'Composto');
   return { ...(joined.project || project), markers: [{ id: 'm1', time: 1, color: '#ffd60a', name: '' }], words: { [item('video').id]: [{ w: 'Olá', s: 0.1, e: 0.5 }, { w: 'mundo', s: 0.6, e: 1 }] } };
 }
-const load = (tools, media) => S.setState({ screen: 'editor', project: showcase(tools), media, filePath: '', past: [], future: [], selection: [], transition: null, range: null, dialog: null, menu: null, pick: null, drag: null, tasks: [], step: 'media', panel: 'media' });
+const load = (tools, media) => S.setState({ screen: 'editor', project: showcase(tools), media, filePath: '', past: [], future: [], selection: [], transition: null, range: null, dialog: null, menu: null, pick: null, drag: null, tasks: [], nest: [], step: 'media', panel: 'media' });
 
 /** Settings, storage and open project return to what they were, even after a failure. */
 async function* isolated(work) {
@@ -111,7 +112,7 @@ async function* isolated(work) {
 }
 
 export async function* screenChecks({ full }, tools) {
-  const { expect, material, Failure, draw, likeness } = tools;
+  const { expect, material, Failure, Skip, draw, likeness } = tools;
   const media = await material();
   yield* isolated(async function* visit(stage) {
     const clean = (steps = []) => { const errors = stage.take(); if (errors.length) { const failure = new Failure(errors.map(error => error.message).join('\n'), steps); failure.stack = errors[0].stack; throw failure; } };
@@ -193,11 +194,35 @@ export async function* screenChecks({ full }, tools) {
       for (const [name, profile] of Object.entries(PROFILES)) { setSettings('power', { ...profile, profile: name }); await settle(); clean([`Perfil ${name}`]); count += 1; }
       setSettings('power', base.power); return `${count} opções.`;
     })];
+    yield ['Clipe composto por dentro', guarded(['Abrir o composto', 'Dividir dentro dele', 'Voltar'], async () => {
+      await mode('pro'); load(tools, media); await pause(100);
+      const compound = S.getState().project.clips.find(clip => clip.type === 'compound'); const clips = S.getState().project.clips.length;
+      S.openCompound(compound.id); await settle(); expect(stage.host.querySelector('.nest'), 'A barra de voltar não apareceu.');
+      S.getPlayer().seek(1); await settle(); run('split'); await settle(); expect(S.getState().project.clips.length === 2, `Dentro ficaram ${S.getState().project.clips.length} clipes.`);
+      expect(S.wholeProject().clips.length === clips, 'O projeto inteiro mudou de tamanho.'); S.closeCompound(); await settle();
+      const back = S.getState().project; expect(!S.getState().nest.length && P.clipById(back, compound.id)?.inner.clips.length === 2, 'O que foi editado dentro não voltou para o clipe.'); const found = problemsOf(back, media); expect(!found.length, found.join('\n'));
+      run('undo'); await settle(); expect(P.clipById(S.getState().project, compound.id).inner.clips.length === 1, 'Um desfazer não tirou a edição de dentro.');
+    })];
+    yield ['Aulas tocam na Ajuda', guarded(['Abrir a Ajuda', 'Abrir cada aula no assunto dela'], async () => {
+      const files = await S.loadLessons(); if (!files || !Object.keys(files).some(name => files[name] && name.endsWith('.mp4'))) throw new Skip('As aulas não foram instaladas.');
+      let count = 0; const wrong = []; S.setState({ dialog: { name: 'help', props: {} } }); for (let wait = 0; wait < 60 && !stage.host.querySelector('.settings-nav'); wait += 1) await pause(50);
+      const topics = () => [...stage.host.querySelectorAll('.settings-nav [role=tab]')];
+      for (let topic = 0; topic < topics().length; topic += 1) {
+        topics()[topic].click(); await settle(); const total = stage.host.querySelectorAll('.lessons button').length;
+        for (let index = 0; index < total; index += 1) {
+          const button = stage.host.querySelectorAll('.lessons button')[index]; const name = nameOf(button); button.click(); await settle();
+          let video = null; for (let wait = 0; wait < 120; wait += 1) { video = stage.host.querySelector('.lesson video'); if ((video?.currentTime > 0.3 && video.videoWidth > 0) || stage.host.querySelector('.lesson-missing')) break; await pause(50); }
+          if (!(video?.currentTime > 0.3)) wrong.push(`${name}: ${stage.host.querySelector('.lesson-missing')?.innerText || 'não começou a tocar'}`);
+          count += 1; topics()[topic].click(); await settle();
+        }
+      }
+      S.setState({ dialog: null }); expect(!wrong.length, wrong.join('\n')); expect(count === LESSONS.length, `${count} aulas na Ajuda, ${LESSONS.length} gravadas.`); return `${count} aulas tocaram, cada uma no seu assunto.`;
+    })];
     yield ['Atalhos sem repetição', async () => { const seen = new Map(); const twice = []; for (const id of Object.keys(COMMANDS)) { const keys = keysOf(id); if (keys && seen.has(keys)) twice.push(`${keys}: ${COMMANDS[id][0]} e ${COMMANDS[seen.get(keys)][0]}`); seen.set(keys, id); } expect(!twice.length, twice.join('\n')); return `${seen.size} atalhos.`; }];
   });
 }
 
-const AVOID = /^(Ouvir |AI Hub|Media Hub|YouTube|Buscar sons gratuitos|Gravar narração|Tela cheia)/;
+const AVOID = /^(Ouvir |Procurar no navegador|Abrir no GitHub|Abrir no reprodutor|AI Hub|Media Hub|YouTube|Buscar sons gratuitos|Gravar narração|Tela cheia)/;
 
 /** One random step on the interface. Returns what was done, in words. */
 async function randomStep(stage, random) {
@@ -240,7 +265,7 @@ export async function* useChecks({ full, seed }, tools) {
         if (menu && random.chance(0.4)) S.setState({ menu: null });
         if (S.getState().pick && random.chance(0.5)) S.setState({ pick: null });
         errors = [...errors, ...stage.take()];
-        if (!errors.length && screen === 'editor') errors = problemsOf(project, S.getState().media, { times: [S.now()] }).map(message => ({ message }));
+        if (!errors.length && screen === 'editor') errors = problemsOf(project, S.getState().media, { times: [S.now()], inner: S.getState().nest.length > 0 }).map(message => ({ message }));
         if (errors.length) { const failure = new tools.Failure(errors.map(error => error.message).join('\n'), log.length > 26 ? [...log.slice(0, 2), `(${log.length - 26} passos antes)`, ...log.slice(-24)] : log); if (errors[0].stack) failure.stack = errors[0].stack; throw failure; }
         if (S.getState().screen !== 'editor') { S.setState({ dialog: null }); load(tools, media); await pause(60); }
       }

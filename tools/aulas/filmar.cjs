@@ -75,9 +75,9 @@ async function film({ id, prepare, act, cover }, { address, media, out, lab }) {
     frames.forEach(([at, file], index) => { const from = index ? at : first; const to = index + 1 < frames.length ? frames[index + 1][0] : end / 1000; list += `file '${file}'\nduration ${Math.max(0.001, to - from).toFixed(4)}\n`; });
     fs.writeFileSync(path.join(folder, 'lista.txt'), `${list}file '${frames.at(-1)[1]}'\n`);
     const quiet = ['-y', '-v', 'error'];
-    execFileSync('ffmpeg', [...quiet, '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'lista.txt'), '-vf', 'fps=30,scale=1280:720', '-t', length.toFixed(2), '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-crf', '29', '-b:v', '0', '-row-mt', '1', '-cpu-used', '3', '-g', '90', path.join(out, `${id}.webm`)]);
-    execFileSync('ffmpeg', [...quiet, '-ss', (length * (cover ?? 0.5)).toFixed(2), '-i', path.join(out, `${id}.webm`), '-frames:v', '1', '-vf', 'scale=480:-1', '-q:v', '4', path.join(out, `${id}.jpg`)]);
-    console.log(id, `${length.toFixed(1)} s`, `${frames.length} quadros`, `${(fs.statSync(path.join(out, `${id}.webm`)).size / 1e6).toFixed(2)} MB`);
+    execFileSync('ffmpeg', [...quiet, '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'lista.txt'), '-vf', 'fps=30,scale=1280:720', '-t', length.toFixed(2), '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-pix_fmt', 'yuv420p', '-crf', '26', '-preset', 'slow', '-g', '90', '-movflags', '+faststart', path.join(out, `${id}.mp4`)]);
+    execFileSync('ffmpeg', [...quiet, '-ss', (length * (cover ?? 0.5)).toFixed(2), '-i', path.join(out, `${id}.mp4`), '-frames:v', '1', '-vf', 'scale=480:-1', '-q:v', '4', path.join(out, `${id}.jpg`)]);
+    console.log(id, `${length.toFixed(1)} s`, `${frames.length} quadros`, `${(fs.statSync(path.join(out, `${id}.mp4`)).size / 1e6).toFixed(2)} MB`);
     return { steps, length: Math.round(length) };
   } finally { await browser.close(); }
 }

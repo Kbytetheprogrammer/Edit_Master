@@ -11,6 +11,7 @@ import { MUSIC, SOUNDS } from '../core/sounds.js';
 import { durationOf, endOf } from '../core/time.js';
 import { findBeats, findSilences, levelsOf } from '../engine/analysis.js';
 import { parseCube } from '../engine/color.js';
+import { colorOf, matchWheels } from '../engine/scopes.js';
 import { FrameMaker, exportSound, exportStill, exportVideo } from '../engine/exporter.js';
 import { NO_STEPS, process as treat } from '../engine/processing.js';
 import { parseSrt } from '../editing.js';
@@ -68,6 +69,23 @@ const playable = (tag, path, seconds) => new Promise(resolve => {
   player.onloadedmetadata = () => done(Math.abs(player.duration - seconds) > Math.max(1.2, seconds * 0.05) ? `dura ${player.duration.toFixed(1)} s, esperado ${seconds} s` : '');
   player.onerror = () => done('não abriu');
   player.src = fileUrl(path);
+});
+/** Plays a film for real: it must move and show a picture. Knowing the length is not enough, since a player can read the header and refuse the rest. */
+export const plays = (url, seconds) => new Promise(resolve => {
+  const player = document.createElement('video'); player.muted = true; player.playsInline = true; player.preload = 'auto';
+  Object.assign(player.style, { position: 'fixed', left: '0', bottom: '0', width: '160px', height: '90px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
+  document.body.append(player);
+  const done = text => { clearTimeout(timer); player.onerror = null; player.ontimeupdate = null; player.remove(); player.removeAttribute('src'); player.load(); resolve(text); };
+  const timer = setTimeout(() => done(`parou em ${player.currentTime.toFixed(1)} s sem tocar (estado ${player.readyState})`), 15000);
+  player.onerror = () => done(`erro ${player.error?.code}: ${player.error?.message || 'sem explicação'}`);
+  player.onloadedmetadata = () => { if (Math.abs(player.duration - seconds) > Math.max(1.2, seconds * 0.05)) { done(`dura ${player.duration.toFixed(1)} s, esperado ${seconds} s`); return; } player.currentTime = seconds / 2; player.play().catch(error => done(`não tocou: ${error.message}`)); };
+  player.ontimeupdate = () => {
+    if (player.currentTime < seconds / 2 + 0.25 || player.readyState < 2) return;
+    const canvas = new OffscreenCanvas(160, 90); const context = canvas.getContext('2d'); context.drawImage(player, 0, 0, 160, 90);
+    let pixels; try { pixels = context.getImageData(0, 0, 160, 90).data; } catch { done(''); return; }
+    done(player.videoWidth > 0 && !blank(pixels) ? '' : 'toca sem imagem');
+  };
+  player.src = url;
 });
 async function openAll(tag, files) {
   const wrong = []; const list = [...files];
@@ -134,8 +152,22 @@ const checks = {
       return line;
     }];
     yield ['Músicas e efeitos do programa', async () => { const { folder } = await engine('sounds'); return openAll('audio', [...MUSIC.map(([id, , , , length]) => [join(folder, 'sons', 'musicas', `${id}.ogg`), length]), ...SOUNDS.map(([id, , , , length]) => [join(folder, 'sons', 'efeitos', `${id}.ogg`), length])]); }];
-    yield ['Aulas em vídeo', async () => { const { folder } = await engine('sounds'); return openAll('video', LESSONS.map(lesson => [join(folder, 'aulas', `${lesson.id}.webm`), lesson.length])); }];
-    yield ['Conversão pela placa de vídeo', async () => { const list = await engine('encoders'); return list.length ? list.map(entry => `${entry.codec} ${entry.device}`).join(', ') : 'Nenhuma; a conversão usa o processador.'; }];
+    yield ['Componentes', async () => { const list = await engine('components'); expect(list.length === 3, `Vieram ${list.length} componentes.`); return list.map(entry => `${entry.id}: ${entry.installed ? 'instalado' : 'não instalado'}`).join(', '); }];
+    yield ['Aulas em vídeo', async () => {
+      const files = await engine('lessons'); const here = LESSONS.filter(lesson => files[`${lesson.id}.mp4`]);
+      if (!here.length) throw new Skip('As aulas não foram instaladas. Dá para instalar na Ajuda.');
+      expect(here.length === LESSONS.length, `Só ${here.length} de ${LESSONS.length} aulas estão no computador.`);
+      const wrong = [];
+      for (const lesson of here) { const problem = await plays(fileUrl(files[`${lesson.id}.mp4`]), lesson.length); if (problem) wrong.push(`${lesson.id}: ${problem}`); }
+      expect(!wrong.length, wrong.join('\n')); return `${here.length} aulas tocaram, com a imagem conferida.`;
+    }];
+    yield ['Aula pelo segundo caminho', async () => {
+      const files = await engine('lessons'); const lesson = LESSONS.find(entry => files[`${entry.id}.mp4`]); if (!lesson) throw new Skip('As aulas não foram instaladas.');
+      const url = URL.createObjectURL(new Blob([await engine('lesson_bytes', { name: `${lesson.id}.mp4` })], { type: 'video/mp4' }));
+      try { const problem = await plays(url, lesson.length); expect(!problem, problem); } finally { URL.revokeObjectURL(url); }
+    }];
+    yield ['Placas do computador', async () => { const known = await engine('graphics'); return known.cards.length ? `${known.cards.map(card => `${card.name}${card.dedicated ? ' (dedicada)' : ''}`).join(', ')}; escolha: ${known.choice}.` : 'O Windows não listou nenhuma placa.'; }];
+    yield ['Conversão pela placa de vídeo', async () => { const list = await engine('encoders'); return list.map(entry => `${entry.codec} ${entry.device}: ${entry.works ? 'funciona' : `${entry.problem} (${entry.detail})`}`).join('; '); }];
   },
 
   async* project({ saved }) {
@@ -167,7 +199,7 @@ const checks = {
     }];
     yield ['Arquivo que não existe', async () => { let answer = ''; try { await engine('probe', { path: `${samples.folder}/nao-existe.mp4` }); } catch (error) { answer = errorText(error); } expect(answer.length > 5, 'O motor não avisou que o arquivo não existe.'); return answer; }];
     const video = () => ({ ...P.clipFromMedia(item('video')), in: 0.5, out: 2 });
-    const steps = [['Reverso', { reverse: true }], ['Estabilizar', { stabilize: 45 }], ['Câmera lenta suave', { smooth: 60 }], ['Reduzir ruído', { denoise: true }], ['Igualar volume', { normalize: true }], ...VOICES.slice(1).map(([id, name]) => [`Voz ${name}`, { voice: id }]), ['Todos os tratamentos juntos', { reverse: true, stabilize: 20, smooth: 60, denoise: true, normalize: true, voice: 'eco' }]];
+    const steps = [['Reverso', { reverse: true }], ['Estabilizar', { stabilize: 45 }], ['Câmera lenta suave', { smooth: 60 }], ['Reduzir ruído', { denoise: true }], ['Reduzir ruído da imagem', { clean: 50 }], ['Igualar volume', { normalize: true }], ...VOICES.slice(1).map(([id, name]) => [`Voz ${name}`, { voice: id }]), ['Todos os tratamentos juntos', { reverse: true, stabilize: 20, smooth: 60, denoise: true, normalize: true, voice: 'eco' }]];
     for (const [name, change] of steps) yield [`Tratamento: ${name}`, async () => {
       const { media: made, change: apply } = await treat(video(), media, { ...NO_STEPS, ...change });
       near(made.duration, 1.5, 0.25, 'Duração'); expect(made.hasAudio, 'O som sumiu.');
@@ -322,11 +354,18 @@ const checks = {
       return `${info.codec || ''} ${info.width || ''}×${info.height || ''}, ${info.duration.toFixed(2)} s`;
     };
     const cards = await engine('encoders').catch(() => []);
-    const devices = codec => ['cpu', ...cards.filter(entry => entry.codec === codec).map(entry => entry.device)];
+    const devices = codec => ['cpu', ...cards.filter(entry => entry.codec === codec && entry.works).map(entry => entry.device)];
     for (const format of ['mp4', 'mov']) for (const codec of ['h264', 'h265']) for (const device of devices(codec)) yield [`${format.toUpperCase()} ${codec} (${device})`, async () => {
       const project = montage(); const path = file(`saida-${codec}-${device}.${format}`);
       await exportVideo(project, media, { path, format, codec, device, quality: 22, shorter: 240, fps: 30 });
       return verify(path, { length: 2, ...P.frameSize(project.canvas, 240), fps: 30, sound: true });
+    }];
+    yield ['MOV ProRes', async () => { const project = montage(); const path = file('saida-prores.mov'); await exportVideo(project, media, { path, format: 'mov', codec: 'prores', shorter: 240, fps: 30 }); return verify(path, { length: 2, ...P.frameSize(project.canvas, 240), fps: 30, sound: true }); }];
+    yield ['Taxa de bits', async () => {
+      const project = projectOf([clipOf('video')]); const sizes = [];
+      for (const rate of [1, 6]) { const path = file(`taxa-${rate}.mp4`); const result = await exportVideo(project, media, { path, format: 'mp4', codec: 'h264', device: 'cpu', rate, shorter: 360, fps: 30 }); await verify(path, { length: 3, sound: true }); sizes.push(result.bytes * 8 / 3 / 1e6); }
+      expect(sizes[1] > sizes[0] * 1.8, `As duas taxas deram arquivos parecidos: ${sizes.map(value => value.toFixed(2)).join(' e ')} Mbps.`); expect(sizes[0] < 2.2, `Pedidos 1 Mbps, vieram ${sizes[0].toFixed(2)}.`);
+      return `Pedidos 1 e 6 Mbps, vieram ${sizes.map(value => value.toFixed(2)).join(' e ')}.`;
     }];
     yield ['GIF', async () => { const project = montage(); const path = file('saida.gif'); await exportVideo(project, media, { path, format: 'gif', shorter: 240, fps: 10 }); return verify(path, { length: 2, ...P.frameSize(project.canvas, 240) }); }];
     for (const format of ['mp3', 'wav', 'flac', 'm4a', 'ogg']) yield [`Som ${format.toUpperCase()}`, async () => { const path = file(`saida.${format}`); await exportSound(montage(), media, { path }); return verify(path, { length: 2, sound: true }); }];
@@ -366,6 +405,18 @@ const checks = {
     yield ['Seguir objeto', async () => { const { track } = await import('../engine/vision.js'); const result = await track(item('video'), { x: 0.3, y: 0.3, w: 0.2, h: 0.2 }, 0, 1, null, null); expect(result.points.length > 0 && result.points.every(point => Number.isFinite(point.x) && point.x >= 0 && point.x <= 1), 'O rastreamento devolveu posições inválidas.'); return `${result.points.length} posições${result.lost ? ', perdeu o objeto' : ''}.`; }];
     yield ['Recorte de pessoas', async () => { const { exactCutout } = await import('../engine/vision.js'); const cutout = await exactCutout(); const project = projectOf([clipOf('foto', { cutout: true })]); const maker = new FrameMaker(project, media, 160, 90, { cutout }); try { await maker.pixels(1); expect(!maker.renderer.gl.getError(), 'Erro da placa de vídeo no recorte.'); } finally { maker.close(); } }];
     yield ['Reenquadrar', async () => { const { followSubject } = await import('../engine/vision.js'); const result = await followSubject(item('video'), 0, 1, null, null); expect(result.points.length >= 4 && result.points.every(point => point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1), `Pontos: ${JSON.stringify(result.points.slice(0, 3))}`); }];
+    yield ['Igualar a cor', async () => {
+      const seen = projectOf([clipOf('foto')]); const other = projectOf([clipOf('foto', { p: { temperature: 60, brightness: 15 } })]);
+      const [goal, now] = [colorOf(await draw(seen, 1)), colorOf(await draw(other, 1))]; const { wheels } = matchWheels(now, goal);
+      const after = colorOf(await draw(projectOf([clipOf('foto', { p: { temperature: 60, brightness: 15 }, wheels })]), 1)); const far = value => value.mean.reduce((sum, part, index) => sum + Math.abs(part - goal.mean[index]), 0);
+      expect(far(after) < far(now) * 0.5, `A cor quase não se aproximou: ${far(now).toFixed(3)} antes, ${far(after).toFixed(3)} depois.`); return `Distância de ${far(now).toFixed(3)} para ${far(after).toFixed(3)}.`;
+    }];
+    yield ['Separar voz e música', async () => {
+      if (!(await engine('models')).separation?.here) throw new Skip('O modelo é baixado no primeiro uso.');
+      const { separateSound } = await import('../engine/separate.js'); const began = performance.now();
+      const made = await separateSound({ path: item('video').path, start: 0, duration: 3 }); near(made.voice.duration, 3, 0.1, 'Duração da voz'); near(made.music.duration, 3, 0.1, 'Duração da música');
+      return `3 s de som em ${((performance.now() - began) / 1000).toFixed(1)} s.`;
+    }];
     let spoken = null;
     yield ['Texto para fala', async () => { const voices = await engine('voices'); if (!voices.length) throw new Skip('O Windows não tem vozes instaladas.'); const voice = voices.find(entry => entry.language.startsWith('pt')) || voices[0]; spoken = { ...await engine('speak', { text: voice.language.startsWith('pt') ? 'Um, dois, três, testando o editor.' : 'One, two, three, testing the editor.', voice: voice.name, rate: 0 }), language: voice.language.slice(0, 2) }; expect(spoken.duration > 0.8, `A fala durou ${spoken.duration} s.`); return `${voice.name}, ${spoken.duration.toFixed(1)} s.`; }];
     yield ['Legendas automáticas (Whisper)', async () => {
@@ -376,7 +427,7 @@ const checks = {
     }];
   },
 
-  async* screens(context) { yield* (await import('./screens.jsx')).screenChecks(context, { expect, material, item, draw, likeness, projectOf, clipOf, Failure }); },
+  async* screens(context) { yield* (await import('./screens.jsx')).screenChecks(context, { expect, material, item, draw, likeness, projectOf, clipOf, Failure, Skip }); },
   async* use(context) { yield* (await import('./screens.jsx')).useChecks(context, { expect, material, item, projectOf, clipOf, Failure }); },
 };
 

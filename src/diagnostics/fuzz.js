@@ -2,6 +2,7 @@
 // action that the project is still sound. A failure is reduced to the shortest list of
 // actions that still causes it, so the bug can be repeated by hand.
 import { ANIMATIONS, BLENDS, EFFECTS, FILTERS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TRANSITIONS } from '../core/catalog.js';
+import { changeSound, makeMulticam, switchAngle } from '../core/multicam.js';
 import * as P from '../core/project.js';
 import { audioPlan, sceneAt } from '../core/scene.js';
 import { MAX_SPEED, MIN_CLIP, MIN_SPEED, durationOf, endOf, localAt, sourceAt } from '../core/time.js';
@@ -97,6 +98,17 @@ export const ACTIONS = {
   compound: ['clipe composto', (project, random) => { const ids = some(project, random); return ids.length ? [P.makeCompound(project, ids, 'Composto').project, `${ids.length} clipe(s)`] : [project]; }],
   uncompound: ['desfazer composto', (project, random) => { const clip = any(project, random, item => item.type === 'compound'); return clip ? [P.breakCompound(project, clip.id), clip.name] : [project]; }],
   silence: ['cortar trechos da fala', (project, random) => { const clip = any(project, random, item => (item.type === 'video' || item.type === 'audio') && item.freeze === undefined); if (!clip) return [project]; const from = random.real(clip.in, clip.out); const ranges = [[from, Math.min(clip.out, from + random.real(0.1, 2))]]; return [P.removeSourceRanges(project, clip.id, ranges), `${clip.name}: ${ranges[0].map(at => at.toFixed(2)).join(' a ')}`]; }],
+  slip: ['deslizar o conteúdo', (project, random, media) => { const clip = any(project, random, item => P.TIMED.has(item.type)); if (!clip) return [project]; const delta = random.real(-3, 3); return [P.slipClip(project, clip.id, delta, limitOf(clip, media)), `${clip.name} ${delta.toFixed(2)} s`]; }],
+  graph: ['gráfico de animação', (project, random) => { const clip = any(project, random, item => item.kf && Object.keys(item.kf).length); if (!clip) return [project]; const name = random.pick(Object.keys(clip.kf)); const index = random.int(0, clip.kf[name].length - 1); return random.chance(0.5) ? [P.moveKey(project, clip.id, name, index, { t: random.real(clip.in, clip.out), v: random.real(-400, 400) }), `${name} ponto ${index}`] : [P.easeKey(project, clip.id, name, index, [random.next(), random.real(-0.5, 1.5), random.next(), random.real(-0.5, 1.5)]), `curva de ${name}`]; }],
+  inside: ['editar dentro do composto', (project, random, media) => { const clip = any(project, random, item => item.type === 'compound'); if (!clip) return [project]; const [name, action] = ACTIONS[random.pick(['add', 'split', 'trim', 'move', 'remove', 'text', 'speed'])]; const [inner] = action(P.innerProject(project, clip.id), random, media); return [P.foldInner(project, clip.id, inner), name]; }],
+  cameras: ['trocar de câmera', (project, random, media) => {
+    const clip = any(project, random, item => item.multi);
+    if (clip) { const index = random.int(0, clip.multi.angles.length - 1); if (random.chance(0.2)) return [changeSound(project, clip.multi.id, index), `som da câmera ${index + 1}`]; const time = clip.start + random.real(0, durationOf(clip)); return [switchAngle(project, clip.id, time, index), `câmera ${index + 1} em ${time.toFixed(2)} s`]; }
+    const videos = [media.find(item => item.type === 'video'), media.find((item, index) => item.type === 'video' && index > 0)];
+    const seen = videos.map(item => ({ ...P.clipFromMedia(item) })); const time = P.projectEnd(project); const next = P.addClips(project, seen, { time });
+    if (P.trackOf(next, P.clipById(next, seen[0].id))?.locked) return [project];
+    return [makeMulticam(next, seen.map(item => item.id), videos.map((item, index) => ({ mediaId: item.id, name: item.name, offset: index * 0.4, duration: item.duration })), 0).project, 'juntar duas'];
+  }],
   magnet: ['ligar ou desligar o ímã', project => [P.tidy(null, { ...project, magnet: !project.magnet }), '']],
   track: ['travar, ocultar ou silenciar faixa', (project, random) => { const row = random.pick(project.tracks); const field = random.pick(['locked', 'hidden', 'muted']); return [{ ...project, tracks: project.tracks.map(item => (item.id === row.id ? { ...item, [field]: !item[field] } : item)) }, `${field} na faixa ${project.tracks.indexOf(row)}`]; }],
   group: ['agrupar', (project, random) => { const ids = some(project, random); return [P.updateClips(project, ids, { group: `grupo-${random.int(1, 1e6)}` }), `${ids.length} clipe(s)`]; }],
