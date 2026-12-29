@@ -159,7 +159,7 @@ export const remove = (ripple = false) => {
 };
 
 let clipboard = [];
-export const copy = () => { const clips = selectedClips(); if (clips.length) clipboard = structuredClone(clips); return clips.length; };
+export const copy = () => { const clips = selectedClips(); if (clips.length) { clipboard = structuredClone(clips); if (!lab.on) navigator.clipboard?.writeText(clips.map(clip => clip.name).join('\n')).catch(() => {}); } return clips.length; };
 export const cut = () => { if (copy()) remove(); };
 export const hasCopied = () => clipboard.length > 0;
 function put(clips, time) {

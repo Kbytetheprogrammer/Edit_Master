@@ -9,7 +9,7 @@ import * as C from './core/captions.js';
 import * as P from './core/project.js';
 import * as S from './ui/store.js';
 import * as Tools from './ui/tools.js';
-import { onKey } from './ui/commands.js';
+import { onKey, onPaste } from './ui/commands.js';
 import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSettings } from './ui/settings.js';
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
@@ -166,8 +166,9 @@ export default function App() {
     const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.
     const context = event => { if (!event.target.closest('input, textarea')) event.preventDefault(); };
-    window.addEventListener('keydown', keys); window.addEventListener('contextmenu', context);
-    return () => { window.removeEventListener('keydown', keys); window.removeEventListener('contextmenu', context); };
+    const paste = event => { if (!S.getState().testing) onPaste(event); };
+    window.addEventListener('keydown', keys); window.addEventListener('contextmenu', context); window.addEventListener('paste', paste);
+    return () => { window.removeEventListener('keydown', keys); window.removeEventListener('contextmenu', context); window.removeEventListener('paste', paste); };
   }, []);
   useEffect(() => {
     if (!desktop) return undefined;

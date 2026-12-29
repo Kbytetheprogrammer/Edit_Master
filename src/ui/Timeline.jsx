@@ -40,7 +40,7 @@ const ClipArt = memo(function ClipArt({ clip, media, width, height, top, from, t
     target.width = Math.round((right - left) * ratio); target.height = Math.round(height * ratio);
     const context = target.getContext('2d');
     context.scale(ratio, ratio);
-    const visual = pictures && media && media.type !== 'audio';
+    const visual = pictures && media && media.type !== 'audio' && clip.type !== 'audio';
     const waveHeight = !sound ? 0 : visual ? height * 0.36 : height;
     if (visual) {
       const area = height;

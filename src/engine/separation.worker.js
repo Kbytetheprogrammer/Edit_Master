@@ -1,5 +1,6 @@
 // The heavy part of telling voice from music, away from the interface.
 import * as ort from 'onnxruntime-web/wasm';
+import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { separateVoice } from './separation.js';
 
 let voice; let music;
@@ -8,7 +9,7 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.start) {
       // One thread: several would need a page header that the program does not send, and the rest of the PC stays free.
-      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = { wasm: new URL(wasm, self.location.href).href };
       [voice, music] = [await ort.InferenceSession.create(new Uint8Array(data.start.voice)), await ort.InferenceSession.create(new Uint8Array(data.start.music))];
       self.postMessage({ id: data.id, result: true });
       return;

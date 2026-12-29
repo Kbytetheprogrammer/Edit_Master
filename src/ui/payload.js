@@ -89,6 +89,12 @@ export function applyLayout(id) {
 
 export const newText = style => { const mine = ownItem(style); if (mine) return { ...P.textClip(t('Seu texto'), ['', '', { size: 9, color: '#ffffff', ...mine.text }]), animIn: mine.animIn, animOut: mine.animOut, loop: mine.loop, out: 4 }; const preset = TEXT_STYLES.find(item => item[0] === style) || TEXT_STYLES[0]; return { ...P.textClip(t('Seu texto'), preset), out: 4 }; };
 export const newShape = kind => P.newClip('shape', { name: t(SHAPES.find(item => item[0] === kind)[1]), shape: { kind, color: '#ffd60a', stroke: { color: '#111111', width: 0 }, w: kind === 'line' || kind.startsWith('arrow') ? 50 : 36, h: kind === 'line' ? 6 : kind.startsWith('arrow') ? 22 : 36 } });
+/** A line that fills up as the film goes by. It is as long as the montage is now. */
+export function newProgressBar() {
+  const { project } = S.getState(); const { width, height } = P.frameSize(project.canvas, 1080);
+  const out = Math.max(1, P.projectEnd(project)); const thick = 1.6 * Math.max(1, height / width);
+  return P.newClip('shape', { name: t('Barra de progresso'), out, shape: { kind: 'rect', color: '#ff7a00', stroke: { color: '#111111', width: 0 }, w: width / height * 100, h: thick }, p: { x: -100, y: 50 - thick / 2 }, kf: { x: [{ t: 0, v: -100, e: 'linear' }, { t: out, v: 0, e: 'linear' }] } });
+}
 export const newSticker = symbol => P.newClip('sticker', { name: symbol, symbol, out: 4 });
 
 /** Something from the library arrives at the timeline. Without `place`, goes to the playhead. */

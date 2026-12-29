@@ -117,7 +117,18 @@ export function onKey(event) {
   // Space on a button would press it twice.
   if (combo === 'Space' && event.target.closest?.('button')) event.target.blur();
   const id = Object.keys(COMMANDS).find(name => keysOf(name) === combo);
+  // The browser hands over what was copied outside; `onPaste` decides between that and the copied clips.
+  if (id === 'paste' && combo === 'Ctrl+V' && screen === 'editor') return;
   if (!id || (screen !== 'editor' && !['new', 'open', 'settings', 'help', 'window'].includes(id))) return;
   event.preventDefault();
   run(id);
+}
+
+/** Ctrl+V: a picture copied in the browser enters the montage; otherwise, the clips copied here. */
+export async function onPaste(event) {
+  const { screen, dialog, menu } = S.getState();
+  if (dialog || menu || screen !== 'editor' || keysOf('paste') !== 'Ctrl+V' || event.target.closest?.('input, textarea, [contenteditable=true]')) return;
+  event.preventDefault();
+  const picture = [...event.clipboardData?.files || []].find(file => file.type.startsWith('image/'));
+  if (picture) await (await import('./Memes.jsx')).pastePicture(picture); else run('paste');
 }

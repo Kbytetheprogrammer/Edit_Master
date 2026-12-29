@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, Pencil, Plus, Search, X } from 'lucide-react';
 import { command, engine, errorText, fileUrl, longJob } from '../api.js';
 import { openDialog } from '../lab.js';
-import * as P from '../core/project.js';
 import * as S from './store.js';
 import { getSettings } from './settings.js';
 import { Button, Chips, Empty, Tool } from './kit.jsx';
@@ -15,9 +14,22 @@ export async function loadPictures() { try { S.setState({ pictures: await engine
 export async function keepPictures(paths) {
   try { S.setState({ pictures: await engine('pictures_add', { paths }) }); S.notify(t('Guardado em Meus memes.'), 'ok'); } catch (error) { S.fail(t('Não foi possível guardar a imagem.'), error); }
 }
-async function use(path, place) {
+async function use(path) {
   const [media] = await S.importPaths([path]);
-  if (media) insertPayload({ kind: 'media', ids: [media.id] }, place);
+  if (media) insertPayload({ kind: 'media', ids: [media.id] });
+}
+/** A picture copied in the browser, kept and put in the montage. */
+export async function pastePicture(file) {
+  try {
+    const bitmap = await createImageBitmap(file); const fit = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
+    const size = { width: Math.max(1, Math.round(bitmap.width * fit)), height: Math.max(1, Math.round(bitmap.height * fit)) };
+    const context = new OffscreenCanvas(size.width, size.height).getContext('2d');
+    context.drawImage(bitmap, 0, 0, size.width, size.height); bitmap.close();
+    const saved = await engine('pictures_save', { name: t('Imagem colada'), ...size }, new Uint8Array(context.getImageData(0, 0, size.width, size.height).data.buffer));
+    S.setState({ pictures: await engine('pictures') });
+    await use(saved.path);
+    S.notify(t('A imagem copiada entrou na montagem e em Meus memes.'), 'ok');
+  } catch (error) { S.fail(t('Não foi possível colar a imagem.'), error); }
 }
 export const drawOver = (path, name) => S.openPanel('draw', { path, name });
 
@@ -62,6 +74,7 @@ function Web() {
   };
   return <><form className="meme-search" onSubmit={event => { event.preventDefault(); search(); }}><label className="search"><Search size="1em" aria-hidden/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('homem com quadro, gato, susto')} aria-label={t('Procurar memes')}/></label><Button disabled={busy} onClick={() => search()}>{busy ? t('Procurando…') : t('Procurar')}</Button></form>
     <Button icon={ExternalLink} className="wide" onClick={browser}>{t('Procurar no navegador')}</Button>
+    <p className="hint">{t('No navegador, clique com o botão direito na imagem, escolha Copiar imagem e aperte Ctrl+V aqui.')}</p>
     {problem && <p className="hint" role="status">{problem}</p>}{found.problems.map(item => <p className="hint" key={item.source}>{item.source}: {t(item.error)}</p>)}
     <ul className="memes">{found.items.map(item => <Tile key={item.id} picture={item.previewUrl} name={item.name || t('Sem nome')} note={[item.author, item.license && t(item.license), item.source].filter(Boolean).join(', ')} busy={Boolean(getting)} onUse={() => get(item, file => use(file.path))}>
       <Tool icon={Pencil} label={t('Desenhar em {name}', { name: item.name })} disabled={Boolean(getting)} onClick={() => get(item, file => drawOver(file.path, item.name))}/></Tile>)}</ul>
@@ -73,4 +86,3 @@ export default function Memes() {
   const [part, setPart] = useState('web');
   return <><Chips label={t('Memes')} value={part} onChange={setPart} options={[['web', t('Procurar na internet')], ['own', t('Meus memes')]]}/>{part === 'web' ? <Web/> : <Own/>}</>;
 }
-export const canDraw = clip => clip?.type === 'image' || (clip && P.PICTURE.has(clip.type) && S.mediaOf(clip.mediaId)?.type === 'image');

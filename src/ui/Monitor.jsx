@@ -172,6 +172,7 @@ export default function Monitor({ simple }) {
   return <section className="monitor panel" aria-label={t('Monitor')}>
     <div className="stage"><div className="stage-room" ref={holder}><div className="stage-frame" style={size} ref={place} onPointerDown={pickClip}>
       {guides && <div className="guides" aria-hidden><i/><i/><i/><i/><b/><em/></div>}
+      {guides && size.height > size.width * 1.5 && <div className="covered" aria-hidden><i/><i/><i/><span>{t('Aqui ficam os botões e o texto do TikTok, Reels e Shorts')}</span></div>}
       {!playing && <Handles frame={size}/>}
       <PickLayer/>
       {problem && <p className="stage-problem">{t(problem)}</p>}
