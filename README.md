@@ -9,6 +9,10 @@ Construído com **Tauri, React e Rust**, o projeto tem como objetivo oferecer um
 
 Nossa proposta é criar uma alternativa aberta, sem mensalidades obrigatórias e com liberdade para que a comunidade participe do desenvolvimento.
 
+**[⬇️ Baixar para Windows](https://github.com/Kbytetheprogrammer/Edit_Master/releases)** (Windows 10 e 11, 64 bits)
+
+![Edit Master no modo Profissional](docs/imagens/profissional.webp)
+
 ## ✨ Nossa visão
 
 Queremos que o Edit Master seja mais do que um simples editor de vídeos.
@@ -17,46 +21,72 @@ Um ambiente criativo no qual o usuário possa importar seus arquivos, editar, ad
 
 Tudo isso em uma interface moderna, com identidade visual própria em preto, branco e laranja.
 
+| Menu principal | Modo Iniciante |
+|---|---|
+| ![Menu principal](docs/imagens/menu.webp) | ![Modo Iniciante](docs/imagens/iniciante.webp) |
+
+| Gravar tela | Criar miniatura |
+|---|---|
+| ![Gravar tela](docs/imagens/gravador.webp) | ![Criar miniatura](docs/imagens/miniatura.webp) |
+
 ## 🎬 Recursos e funcionalidades
 
 ### Edição de vídeo
-- Timeline com múltiplas faixas.
-- Recorte e divisão de clipes.
+- Dois modos: Iniciante, com um passo por vez em abas, e Profissional, com tudo na tela. Dá para trocar a qualquer momento.
+- Timeline com múltiplas faixas, encaixe automático, grupos, marcadores e clipes compostos.
+- Recorte e divisão de clipes, corte pela fala e várias câmeras alinhadas pelo som.
 - Organização de vídeos, imagens e áudios.
-- Ferramentas de texto e sobreposição.
-- Controles de volume e áudio.
-- Transições e efeitos visuais.
+- Ferramentas de texto e sobreposição, com opacidade, animações, máscaras e fundo verde.
+- Controles de volume e áudio, narração, equalizador e redução de ruído.
+- 46 músicas e 148 efeitos sonoros prontos, de domínio público.
+- Transições, filtros e efeitos visuais, com opção de importar os seus.
+- Giro em 3D de vídeos, imagens e textos, com Pitch e Yaw.
+- Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
 - Projetos salvos e reutilizáveis.
 
+### Gravação de tela
+- Tela inteira, uma janela, uma área ou só a webcam.
+- Som do computador e microfone.
+- Zoom automático nos cliques e teleprompter.
+
 ### Inteligência artificial — AI Hub
-Integrações planejadas e em desenvolvimento com:
+Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
+- Legendas automáticas com Whisper.cpp, com a palavra falada em destaque.
+- Tradução de legendas e legendas em dois idiomas.
+- Recorte de pessoas sem fundo verde e reenquadramento para vertical.
+- Desfoque que acompanha rostos e placas.
+- Separação de voz e música.
+- Sugestão de cortes curtos a partir da fala de um vídeo longo.
+
+O Claude edita por você:
+- Integração opcional, desligada por padrão, com o Claude instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
+
+Integrações opcionais, para quem tem a própria chave:
 - OpenAI GPT.
 - Google Gemini.
 - Anthropic Claude.
-- Whisper.cpp para processamento local.
-
-O objetivo é oferecer geração automática, revisão e tradução de legendas, além de outras ferramentas assistidas por IA.
 
 ### Media Hub
-Biblioteca integrada para pesquisar e utilizar:
+Biblioteca integrada para pesquisar e utilizar, sem precisar de chave, no Openverse, na Wikimedia Commons e na NASA:
 - Fotografias.
 - Vídeos de stock.
 - Efeitos sonoros.
 - Recursos de áudio.
 
-As integrações respeitarão as licenças e condições de utilização de cada fornecedor.
+As integrações respeitam as licenças e condições de utilização de cada fornecedor. O autor e a licença ficam guardados junto do arquivo. Pexels, Pixabay e Freesound funcionam com a chave de quem usa.
 
 ### Exportação e publicação
-Nosso objetivo é oferecer:
-- Exportação MP4.
-- H.264 e AAC.
-- Full HD 1080p a 60 FPS.
+- Exportação em MP4 e MOV, com H.264, H.265 ou ProRes.
+- Até 4K a 60 FPS.
+- GIF, foto do quadro e só o áudio.
+- O mesmo vídeo em vários formatos de uma vez: horizontal, vertical e quadrado.
 - Aceleração por hardware quando compatível.
-- Publicação direta no YouTube.
+- Criação de miniaturas.
+- Publicação direta no YouTube, com as credenciais de quem publica.
 
 ## ⚡ Desempenho
 
-O Edit Master está sendo desenvolvido com atenção especial à otimização.
+O Edit Master está sendo desenvolvido com atenção especial à otimização. Três perfis, Ultra leve, Equilibrado e Completo, ajustam o programa ao computador, e o que pesa pode ser desligado.
 
 Entre nossos objetivos estão:
 - Consumo de memória controlado.
@@ -76,13 +106,18 @@ Entre nossos objetivos estão:
 | Rust | Backend e integração com o sistema |
 | FFmpeg | Processamento e exportação de mídia |
 | Whisper.cpp | Transcrição local |
+| Bergamot (Mozilla) | Tradução local de legendas |
+| MediaPipe | Recorte de pessoas e rostos |
+| ONNX Runtime e Spleeter | Separação de voz e música |
 | GitHub Actions | Automação de compilação |
 
 ## 🔓 Código aberto
 
-O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**.
+O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**. O texto completo está em [LICENSE](LICENSE).
 
 Isso significa que a comunidade poderá estudar, modificar e redistribuir o software respeitando as condições da licença.
+
+As partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md), e as músicas e os efeitos em [docs/SONS.md](docs/SONS.md).
 
 Queremos incentivar contribuições, melhorias, correções e novas ideias.
 
@@ -92,21 +127,28 @@ O Edit Master ainda está em desenvolvimento.
 
 As funcionalidades passam por implementação, testes e aperfeiçoamento antes de serem consideradas estáveis.
 
-Nossa meta é:
-- Ferramentas essenciais de edição completas.
-- Motor de renderização funcional.
-- Exportação confiável em 1080p e 60 FPS.
-- AI Hub integrado.
-- Media Hub integrado.
-- Publicação no YouTube.
-- Instalador Windows simplificado.
-- Auditoria de segurança e estabilidade.
+O que já alcançamos:
+- ✅ Ferramentas essenciais de edição completas.
+- ✅ Motor de renderização próprio, igual no monitor e no arquivo exportado.
+- ✅ Exportação confiável até 4K e 60 FPS.
+- ✅ AI Hub e Media Hub integrados, funcionando sem chave.
+- ✅ Gravação de tela e webcam.
+- ✅ Publicação no YouTube.
+- ✅ Instalador Windows simplificado, com escolha do que instalar.
+- ✅ Interface em português, inglês e espanhol, com aulas em vídeo na Ajuda.
+- ✅ Diagnóstico completo dentro do programa, para achar defeitos.
+
+O que vem pela frente:
+- 🎯 Atualizações automáticas pelo GitHub.
+- 🎯 Assinatura digital do instalador, para o Windows não mostrar aviso.
+- 🎯 Mais testes em computadores diferentes, até a versão estável.
+- 🎯 Auditoria de segurança e estabilidade.
 
 ## 🤝 Contribua
 
 Você pode acompanhar o desenvolvimento, relatar problemas, sugerir melhorias e participar da evolução do projeto.
 
-Toda contribuição construtiva é bem-vinda. 
+Toda contribuição construtiva é bem-vinda. O [CONTRIBUTING.md](CONTRIBUTING.md) mostra quem já fez parte do projeto e como participar.
 
 pode me mandar mensagem nesse discord:@kbyte_thebeast
 futuramente seremos abertos a doações

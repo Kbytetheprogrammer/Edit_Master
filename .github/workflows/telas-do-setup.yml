@@ -1,0 +1,31 @@
+name: Telas do setup
+
+# Rápido: compila só as janelas do instalador e do desinstalador, confere e fotografa cada tela.
+on:
+  push:
+    paths: ["installer/**", ".github/workflows/telas-do-setup.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  telas:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Conferir as telas
+        shell: powershell
+        run: ./installer/test-screens.ps1
+      - name: Guardar as fotos
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: telas-do-setup
+          path: installer/out/telas
+          retention-days: 7
