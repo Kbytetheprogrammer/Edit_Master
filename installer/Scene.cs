@@ -104,7 +104,9 @@ namespace EditMaster
         private Action beat;
         private double cost, period = 1 / 60.0;
         private int every = 1, heavy;
-        private bool simple;
+        private bool simple, clocked;
+        private int late;
+        private double tick;
 
         public Scene(bool removing)
         {
@@ -129,6 +131,7 @@ namespace EditMaster
             born = last = Motion.Now;
             period = 1.0 / NativeMethods.RefreshRate(Handle);
             running = true;
+            NativeMethods.FineClock(true);
             IntPtr window = Handle;
             worker = new Thread(delegate() { Live(window); }) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "Cena" };
             worker.Start();
@@ -136,6 +139,7 @@ namespace EditMaster
 
         public void Stop()
         {
+            if (running) NativeMethods.FineClock(false);
             running = false;
             if (worker != null && worker != Thread.CurrentThread) worker.Join(1000);
             worker = null;
@@ -167,14 +171,29 @@ namespace EditMaster
             }
         }
 
-        /// <summary>Espera a tela ser atualizada, para nunca mostrar meio quadro nem pular um.</summary>
+        /// <summary>
+        /// Espera a tela ser atualizada, para nunca mostrar meio quadro nem pular um. Em alguns computadores
+        /// (duas placas, acesso remoto, tela desenhada pelo processador) o Windows segura essa espera por duas
+        /// ou três atualizações, e a cena travava com o desenho pronto. Aí quem marca o ritmo é o relógio.
+        /// </summary>
         private void NextRefresh()
         {
             double start = Motion.Now;
-            if (NativeMethods.WaitRefresh() && Motion.Now - start > 0.001) return;
-            // Sem o compositor do Windows (acesso remoto, por exemplo) o relógio faz o mesmo papel.
-            double left = period - (Motion.Now - last);
-            if (left > 0.001) Thread.Sleep((int)(left * 1000));
+            if (!clocked)
+            {
+                if (NativeMethods.WaitRefresh())
+                {
+                    double waited = Motion.Now - start;
+                    if (waited > 0.001)
+                    {
+                        late = waited > period * 1.5 ? late + 1 : Math.Max(0, late - 1);
+                        if (late >= 6) { clocked = true; tick = Motion.Now; }
+                        return;
+                    }
+                }
+            }
+            tick = Math.Max(tick + period, Motion.Now - period);
+            for (double left = tick - Motion.Now; left > 0.0005; left = tick - Motion.Now) Thread.Sleep(Math.Max(1, (int)(left * 1000)));
         }
 
         /// <summary>
@@ -207,7 +226,7 @@ namespace EditMaster
             List<double> gaps = new List<double>();
             for (int i = 1; i < seen.Count; i++) gaps.Add((seen[i] - seen[i - 1]) * 1000);
             gaps.Sort();
-            return new double[] { (seen.Count - 1) / (seen[seen.Count - 1] - seen[0]), total * 1000 / seen.Count, gaps[gaps.Count / 2], gaps[(int)(gaps.Count * 0.95)], gaps[gaps.Count - 1], shown * 1000 / seen.Count, every };
+            return new double[] { (seen.Count - 1) / (seen[seen.Count - 1] - seen[0]), total * 1000 / seen.Count, gaps[gaps.Count / 2], gaps[(int)(gaps.Count * 0.95)], gaps[gaps.Count - 1], shown * 1000 / seen.Count, every, clocked ? 1 : 0 };
         }
 
         /// <summary>De 0 a 1. A cena vai até lá suavemente.</summary>

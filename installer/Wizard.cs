@@ -1035,7 +1035,7 @@ namespace EditMaster
                 double[] seen = Picture.Measured();
                 string place = page < 0 ? "abertura" : "tela " + (page + 1);
                 if (seen == null) { lines.Add(place + ": a cena parou"); bad = true; continue; }
-                lines.Add(place + String.Format(CultureInfo.InvariantCulture, ": {0:0} quadros por segundo, desenho {1:0.00} ms, intervalo comum {2:0.0} ms, 95% até {3:0.0} ms, maior {4:0.0} ms, copiar para a tela {5:0.00} ms, a cada {6:0} atualizações", seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6]));
+                lines.Add(place + String.Format(CultureInfo.InvariantCulture, ": {0:0} quadros por segundo, desenho {1:0.00} ms, intervalo comum {2:0.0} ms, 95% até {3:0.0} ms, maior {4:0.0} ms, copiar para a tela {5:0.00} ms, a cada {6:0} atualizações, ritmo {7}", seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], seen[7] > 0 ? "do relógio" : "da tela"));
                 bad |= seen[1] > 10 || seen[0] < Math.Min(24, ceiling * 0.8);
             }
             File.WriteAllText(report, String.Join(Environment.NewLine, lines.ToArray()) + Environment.NewLine);
@@ -1383,6 +1383,11 @@ namespace EditMaster
 
         /// <summary>Espera o Windows terminar de montar a tela. Falso quando ele não oferece isso.</summary>
         public static bool WaitRefresh() { try { return DwmFlush() == 0; } catch { return false; } }
+
+        [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint milliseconds);
+        [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint milliseconds);
+        /// <summary>Relógio de 1 ms em vez de 15, só enquanto a cena anima.</summary>
+        public static void FineClock(bool on) { try { if (on) timeBeginPeriod(1); else timeEndPeriod(1); } catch (EntryPointNotFoundException) { } catch (DllNotFoundException) { } }
 
         /// <summary>Atualizações por segundo do monitor.</summary>
         public static int RefreshRate(IntPtr window)
