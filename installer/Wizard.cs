@@ -499,6 +499,18 @@ namespace EditMaster
         public bool HasFfmpeg { get { return File.Exists(Path.Combine(MediaRoot, "ffmpeg", "ffmpeg.exe")); } }
         public bool HasWhisper { get { return File.Exists(Path.Combine(MediaRoot, "whisper", "whisper-cli.exe")); } }
 
+        /// <summary>A escolha feita da última vez. Instalações antigas não a guardavam: vale o que está no disco.</summary>
+        public bool Had(string part, bool usual)
+        {
+            try
+            {
+                foreach (string line in File.ReadAllLines(Path.Combine(Folder, "componentes.ini")))
+                    if (line.StartsWith(part + "=", StringComparison.OrdinalIgnoreCase)) return line.Substring(part.Length + 1).Trim() != "0";
+            }
+            catch { }
+            return usual;
+        }
+
         /// <summary>Processos deste aplicativo abertos a partir da pasta instalada.</summary>
         public static bool IsRunning(string folder)
         {
@@ -508,12 +520,31 @@ namespace EditMaster
                 {
                     try
                     {
-                        if (process.MainModule.FileName.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+                        if (!process.MainModule.FileName.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!CloseWaiting(process)) return true;
                     }
                     catch { return true; }
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Encerra o editor que só espera em segundo plano, sem janela e sem projeto aberto.
+        /// Com uma janela na tela ele nunca é fechado à força.
+        /// </summary>
+        private static bool CloseWaiting(Process process)
+        {
+            // Quem acabou de abrir ainda não mostrou a janela: olha de novo antes de decidir.
+            for (int look = 0; look < 4; look++)
+            {
+                process.Refresh();
+                if (process.HasExited) return true;
+                if (process.MainWindowHandle != IntPtr.Zero) return false;
+                Thread.Sleep(700);
+            }
+            process.Kill();
+            return process.WaitForExit(8000);
         }
     }
 

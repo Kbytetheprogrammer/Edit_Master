@@ -4,7 +4,7 @@ import { lab, openDialog, saveDialog } from '../lab.js';
 import { command, desktop, engine, errorText, isCancelled, longJob } from '../api.js';
 import { safeStorageGet, safeStorageSet } from '../storage.js';
 import * as P from '../core/project.js';
-import { graphicsName, recommend } from '../core/machine.js';
+import { chosenCard, graphicsName, recommend, strongEnough } from '../core/machine.js';
 import { receive } from '../core/own.js';
 import { durationOf, endOf, finite, localAt, sourceAt, clamp } from '../core/time.js';
 import { process as runSteps, stepsOf } from '../engine/processing.js';
@@ -15,7 +15,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, machine: null, own: 0, ownFonts: [], testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, own: 0, ownFonts: [], testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -496,27 +496,72 @@ export async function leave() {
   if (!lab.on) discardRecovery();
   return true;
 }
+/** The main menu with nothing open. */
+export const emptyHome = () => ({ ...fresh(), screen: 'home', dialog: null });
 export const goHome = async () => { if (await leave()) setState({ ...fresh(), screen: 'home' }); };
 
 /** Models of captions and translation that are on this computer. */
 export async function loadModels() { try { setState({ models: await engine('models') }); } catch { /* the list stays unknown */ } return state.models; }
 
-/** Paths of Whisper and FFmpeg that came with the setup. */
-/** Processor, memory and graphics card, to recommend a profile. Asked once, answered on this computer. */
+/** Name of the card that draws, as the browser inside the program sees it. */
+function drawingCard() {
+  const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  const name = graphicsName(gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'software');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
+}
+export async function loadGraphics() { try { setState({ graphics: await engine('graphics') }); } catch { /* the list stays unknown */ } return state.graphics; }
+export async function chooseGraphics(choice) { try { setState({ graphics: await engine('graphics_choose', { choice }) }); looking = null; await lookAtMachine(); notify(t('A escolha vale na próxima vez que o programa abrir.')); } catch (error) { fail(t('Não foi possível trocar a placa.'), error); } }
+
+/** Processor, memory and graphics cards, to recommend a profile. Asked once, answered on this computer. */
 let looking = null;
 export const lookAtMachine = () => (looking ||= (async () => {
   try {
-    const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
-    const info = gl?.getExtension('WEBGL_debug_renderer_info');
-    const graphics = graphicsName(gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'software');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    const machine = { ...await engine('machine'), graphics };
-    setState({ machine: { ...machine, profile: recommend(machine) } });
+    const drawing = drawingCard();
+    const graphics = await loadGraphics();
+    const machine = { ...await engine('machine'), ...chosenCard(graphics, drawing), drawing };
+    setState({ machine: { ...machine, profile: recommend(machine), strong: strongEnough(machine) } });
   } catch { looking = null; }
   return state.machine;
 })());
 export const describeMachine = ({ threads, memory, graphics }) => [graphics, memory > 0 && t('{n} GB de memória', { n: Math.round(memory) }), threads > 0 && t('{n} threads', { n: threads })].filter(Boolean).join(' · ');
 
-export async function loadTools() { try { setState({ tools: await command('get_bundled_media_tools') || {} }); } catch { /* not installed */ } }
+/** The interface is drawing: the graphics card chosen for this start works. Then, once, how fast it is. */
+export async function tryGraphics() {
+  if (!desktop) return;
+  await new Promise(resolve => { let left = 30; const step = () => { left -= 1; if (left) requestAnimationFrame(step); else resolve(); }; requestAnimationFrame(step); });
+  try {
+    const known = await engine('graphics_measured', { name: '' });
+    if (known.cards.length < 2 || (known.forced ? known.strong : known.usual)) { setState({ graphics: known }); return; }
+    await new Promise(resolve => { setTimeout(resolve, 4000); });
+    if (state.playing || state.testing || document.hidden) return;
+    const { measureCard } = await import('../engine/measure.js');
+    const ms = await measureCard();
+    if (ms) setState({ graphics: await engine('graphics_measured', { name: drawingCard(), ms }) });
+  } catch { /* the usual card goes on */ }
+}
+
+export async function loadTools() { try { setState({ tools: await engine('tools') || {} }); } catch { /* not installed */ } return state.tools; }
+
+// --- FFmpeg, Whisper and the lessons, installed or removed at any time ---------------------
+
+export async function loadComponents() { try { setState({ components: await engine('components') }); } catch { /* the list stays unknown */ } return state.components; }
+export async function loadLessons() { try { setState({ lessons: await engine('lessons') }); } catch { /* the list stays unknown */ } return state.lessons; }
+const stops = {};
+export const stopInstalling = id => stops[id]?.cancel?.();
+const refresh = async () => { await Promise.all([loadTools(), loadComponents(), loadLessons()]); };
+export async function installComponent(id) {
+  if (state.installing[id] !== undefined) return false;
+  const mark = share => setState(s => ({ installing: { ...s.installing, [id]: finite(share) } }));
+  mark(0); stops[id] = {};
+  try { await longJob('component_install', { name: id }, mark, stops[id]); await refresh(); notify(t('Instalado e pronto para usar.'), 'ok'); return true; } catch (error) { fail(t('Não foi possível instalar.'), error); return false; } finally { setState(s => { const { [id]: gone, ...installing } = s.installing; return { installing }; }); delete stops[id]; }
+}
+export async function removeComponent(id) { try { await engine('component_remove', { name: id }); } catch (error) { fail(t('Não foi possível remover.'), error); } await refresh(); }
+/** Without FFmpeg nothing opens: offer it as soon as the program starts. */
+export async function offerFfmpeg() {
+  const { ffmpegPath } = await loadTools();
+  if (desktop && !ffmpegPath && !state.testing) notify(t('Falta o FFmpeg, que abre e exporta os vídeos.'), 'error', { label: t('Instalar'), run: () => { openPanel('settings', { page: 'components' }); installComponent('ffmpeg'); } });
+}
 
 export { clamp, desktop, durationOf, endOf, localAt, sourceAt, setSettings };

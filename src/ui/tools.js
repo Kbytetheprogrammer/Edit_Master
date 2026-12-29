@@ -52,7 +52,7 @@ export async function removeModel(kind, name) { try { await engine('model_remove
 async function transcribe(targets, language) {
   await fetchWhisper(getSettings().captions.quality);
   const { whisper, model } = whisperPaths();
-  if (!whisper || !model) throw new Error('O Whisper não está instalado. Abra o setup do Edit Master e marque o Whisper.');
+  if (!whisper || !model) throw new Error('O Whisper não está instalado. Instale em Configurações, Componentes.');
   const found = {};
   for (const { media, from, to } of targets) {
     const srt = await S.runTask(t('Transcrevendo “{name}”', { name: media.name }), (report, watch) => longJob('words', { path: media.path, start: from, duration: to - from, whisper, model, language }, report, watch));

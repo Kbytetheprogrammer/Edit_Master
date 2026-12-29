@@ -1,7 +1,7 @@
 ; Personalização do instalador padrão do Tauri. A janela que a pessoa vê é installer/Setup.cs;
 ; este pacote roda em silêncio com as opções abaixo:
 ;
-;   /EMFFMPEG=1|0  /EMWHISPER=1|0  /EMDESKTOP=1|0   o que instalar (padrão: tudo)
+;   /EMFFMPEG=1|0  /EMWHISPER=1|0  /EMAULAS=1|0  /EMDESKTOP=1|0   o que instalar (padrão: tudo)
 ;   /EMMEDIA="<pasta>"                              onde ficam FFmpeg e Whisper
 ;   /EMRESULT="<arquivo.ini>"                       recebe Status=ok quando tudo terminou
 ;   /EMDELETEAPPDATA=1                              (desinstalador) apaga também as preferências
@@ -19,6 +19,7 @@ AllowSkipFiles off
 
 Var EM_Ffmpeg
 Var EM_Whisper
+Var EM_Aulas
 Var EM_Desktop
 Var EM_MediaRoot
 Var EM_OldMediaRoot
@@ -78,6 +79,7 @@ Var EM_Result
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro EM_ReadOption $EM_Ffmpeg "/EMFFMPEG=" "1"
   !insertmacro EM_ReadOption $EM_Whisper "/EMWHISPER=" "1"
+  !insertmacro EM_ReadOption $EM_Aulas "/EMAULAS=" "1"
   !insertmacro EM_ReadOption $EM_Desktop "/EMDESKTOP=" "1"
   !insertmacro EM_ReadOption $EM_MediaRoot "/EMMEDIA=" "$INSTDIR\resources"
   !insertmacro EM_ReadOption $EM_Result "/EMRESULT=" ""
@@ -104,7 +106,20 @@ Var EM_Result
       SetOutPath "$EM_MediaRoot\whisper"
       File "${EM_RESOURCES}\whisper\*.*"
     ${EndIf}
+    ; O programa do Whisper é pequeno e vai sempre: assim o editor instala o Whisper depois
+    ; baixando só o modelo.
+    SetOutPath "$INSTDIR\componentes"
+    File "${EM_RESOURCES}\whisper\whisper-cli.exe"
   !endif
+  ; As aulas chegam com o editor. Quem não quer fica sem elas e pode instalar pela Ajuda.
+  Delete "$INSTDIR\aulas\*.webm"
+  ${If} $EM_Aulas != "1"
+    RMDir /r "$INSTDIR\aulas"
+  ${EndIf}
+  ; O que a pessoa escolheu, para uma atualização não trazer de volta o que ela recusou.
+  WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Ffmpeg" "$EM_Ffmpeg"
+  WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Whisper" "$EM_Whisper"
+  WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Aulas" "$EM_Aulas"
   SetOutPath "$INSTDIR"
   Delete "$INSTDIR\media-tools.ini"
   ${If} $EM_MediaRoot != "$INSTDIR\resources"
@@ -168,6 +183,9 @@ Var EM_Result
     !insertmacro EM_RemoveMediaTools "$EM_OldMediaRoot"
     !insertmacro EM_RemoveLegacyData
     Delete "$INSTDIR\media-tools.ini"
+    Delete "$INSTDIR\componentes.ini"
+    RMDir /r "$INSTDIR\componentes"
+    RMDir /r "$INSTDIR\aulas"
     Delete "$INSTDIR\EditMasterUninstaller.exe"
     RMDir "$INSTDIR\resources"
     RMDir "$INSTDIR"

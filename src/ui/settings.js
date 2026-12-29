@@ -22,7 +22,7 @@ export const DEFAULTS = {
     ratio: '16:9', height: 1080, fps: 30, confirmClose: true, seekOnClick: true,
   },
   power: {
-    profile: 'balanced', quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, motion: 'normal', undo: 80,
+    profile: 'balanced', quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, motion: 'normal', undo: 80, background: 'auto', opening: 'auto',
   },
   video: { format: 'mp4', codec: 'h264', device: 'cpu', quality: 20, height: 1080, fps: 30, volume: 1, microphone: '' },
   captions: { quality: 'tiny', from: 'pt', to: 'en', second: true },

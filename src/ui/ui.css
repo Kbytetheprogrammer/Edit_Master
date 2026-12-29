@@ -375,3 +375,10 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .lesson-art small { place-self: end; margin: 5px; padding: 0 6px; background: rgb(0 0 0 / .75); color: #fff; font-variant-numeric: tabular-nums; }
 .lesson > header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .lesson h3 { flex: 1; } .lesson video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); }
 .lesson-now { margin: 12px 0 14px; font-size: 1.18rem; line-height: 1.4; min-height: 2.8em; } .lesson ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-1); } .lesson ol button { display: flex; gap: 14px; width: 100%; padding: 6px 8px; text-align: left; color: var(--text-3); border-radius: var(--radius); } .lesson ol button:hover { background: var(--raised); } .lesson ol .active { color: var(--text); } .lesson time { font-variant-numeric: tabular-nums; }
+
+/* Lessons beside the help of their subject, and the parts installed later */
+.help-page .lessons { grid-template-columns: 1fr; gap: 12px; margin-bottom: 18px; } .help-page .lessons button { display: grid; grid-template-columns: minmax(200px, 34%) 1fr; gap: 18px; align-items: center; padding: 10px; border-radius: var(--radius); background: var(--inset); } .help-page .lessons button:hover { background: var(--raised); }
+.lesson-about small { display: block; margin-top: 4px; color: var(--text-3); } .lesson-about b { margin: 0; }
+.lesson-missing { display: grid; align-content: center; justify-items: center; gap: 14px; aspect-ratio: 16 / 9; padding: 24px; text-align: center; background: var(--inset); border-radius: var(--radius); } .lesson-missing small { color: var(--text-3); }
+.installing { display: inline-flex; align-items: center; gap: 10px; min-width: 210px; } .installing .bar { flex: 1; }
+.cards { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; } .cards li { padding: 8px 12px; background: var(--inset); border-left: 3px solid transparent; } .cards li.active { border-color: var(--accent); } .cards small { display: block; color: var(--text-3); }

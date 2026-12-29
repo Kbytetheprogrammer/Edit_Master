@@ -78,6 +78,16 @@ pub fn find_media_tool(roots: &[PathBuf], relative: &str) -> Option<PathBuf> {
 /// administrator rights, which `CreateProcess` (`Command::spawn`) refuses to do.
 #[cfg(target_os = "windows")]
 pub fn shell_execute(program: &Path) -> Result<(), String> {
+    let program = plain_path(program.to_path_buf());
+    shell_run(program.as_os_str(), program.parent().unwrap_or(Path::new("")).as_os_str())
+}
+
+/// Open an address in the browser of the person, or a file in the program they use for it.
+#[cfg(target_os = "windows")]
+pub fn shell_open(target: &str) -> Result<(), String> { shell_run(OsStr::new(target), OsStr::new("")) }
+
+#[cfg(target_os = "windows")]
+fn shell_run(target: &OsStr, folder: &OsStr) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "shell32")]
@@ -93,9 +103,8 @@ pub fn shell_execute(program: &Path) -> Result<(), String> {
     }
 
     let wide = |value: &OsStr| value.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
-    let program = plain_path(program.to_path_buf());
-    let file = wide(program.as_os_str());
-    let folder = wide(program.parent().unwrap_or(Path::new("")).as_os_str());
+    let file = wide(target);
+    let folder = wide(folder);
     let operation = wide(OsStr::new("open"));
     const SW_SHOWNORMAL: i32 = 1;
     // SAFETY: every pointer refers to a NUL-terminated buffer that outlives the call.
@@ -105,7 +114,7 @@ pub fn shell_execute(program: &Path) -> Result<(), String> {
     match code {
         code if code > 32 => Ok(()),
         5 => Err("A permissão de administrador foi recusada.".into()),
-        code => Err(format!("O Windows não conseguiu abrir {} (código {code}).", program.display())),
+        code => Err(format!("O Windows não conseguiu abrir {} (código {code}).", target.to_string_lossy())),
     }
 }
 

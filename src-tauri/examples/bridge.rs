@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 
+use edit_master_lib::components::set_program;
 use edit_master_lib::engine::{call, configure, set_library, Reply};
 
 fn answer(stream: &mut TcpStream, status: &str, kind: &str, extra: &str, body: &[u8]) {
@@ -71,6 +72,7 @@ fn main() {
     let folder = PathBuf::from(std::env::args().nth(2).unwrap_or("/tmp/edit-master-ponte".into()));
     configure(None, folder.join("derivados"), folder.join("dados"));
     set_library(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    set_program(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("porta ocupada");
     println!("Ponte em http://127.0.0.1:{port}");
     for stream in listener.incoming().flatten() { std::thread::spawn(move || serve(stream)); }

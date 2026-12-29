@@ -13,6 +13,7 @@ import { onKey } from './ui/commands.js';
 import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSettings } from './ui/settings.js';
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
+import { stopSound } from './ui/Sounds.jsx';
 import { t } from './ui/text.js';
 
 // Loaded on first use, so the program opens quickly.
@@ -85,12 +86,13 @@ function Dialogs() {
   if (!dialog) return null;
   const { name, props } = dialog; const onClose = answer => S.closeDialog(answer);
   if (name === 'leave') return <LeaveDialog onClose={onClose}/>;
+  if (name === 'background') return <BackgroundDialog onClose={onClose}/>;
   if (name === 'export') return <ExportDialog onClose={() => onClose()}/>;
   if (name === 'settings') return <Settings onClose={() => onClose()} {...props}/>;
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
   if (name === 'advice') return <AdviceDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
-  if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter/></Dialog>;
+  if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter {...props}/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
 }
 
@@ -102,6 +104,24 @@ function Toast({ id, text, kind, action }) {
 function Toasts() {
   const toasts = S.useStore(s => s.toasts);
   return <div className="toasts" aria-live="polite">{toasts.map(item => <Toast key={item.id} {...item}/>)}</div>;
+}
+
+/** Close for good, or wait beside the clock. The first time, the person is asked. */
+async function closeProgram() {
+  const { background } = getSettings().power;
+  let wait = background === 'on' || (background === 'auto' && Boolean((await S.lookAtMachine())?.strong));
+  if (wait && background === 'auto') {
+    const answer = await S.ask('background');
+    if (!answer) return;
+    setSettings('power', { background: answer }); wait = answer === 'on';
+  }
+  S.getPlayer()?.pause(); stopSound();
+  if (wait) S.setState({ ...S.emptyHome() });
+  await command('close_program', { request: { background: wait, open: t('Abrir o Edit Master'), quit: t('Sair de vez') } }).catch(() => getCurrentWindow().destroy());
+}
+function BackgroundDialog({ onClose }) {
+  return <Dialog title={t('Deixar o Edit Master pronto?')} size="small" onClose={() => onClose(null)} footer={<><Button onClick={() => onClose('off')}>{t('Fechar de vez')}</Button><Button kind="primary" autoFocus onClick={() => onClose('on')}>{t('Deixar pronto')}</Button></>}>
+    <p>{t('Ele fica parado perto do relógio, usando pouca memória, e abre quase na hora da próxima vez.')}</p><p className="hint">{t('Dá para trocar depois em Configurações, Otimização.')}</p></Dialog>;
 }
 
 /** Everything that is seen. The complete diagnostic opens a second one, out of sight, to use it. */
@@ -134,7 +154,7 @@ export default function App() {
   const testing = S.useStore(s => s.testing);
   const ready = Boolean(useSettings().editor.mode) && !testing;
   useEffect(() => { if (!ready) return undefined; const timer = setTimeout(advise, 700); return () => clearTimeout(timer); }, [ready]);
-  useEffect(() => { startSettings(); S.loadTools(); testAlone(); return S.startKeeping(); }, []);
+  useEffect(() => { startSettings(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); return S.startKeeping(); }, []);
   useEffect(() => {
     const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.
@@ -151,7 +171,7 @@ export default function App() {
         else document.documentElement.classList.remove('dropping');
         if (payload.type === 'drop' && inside) S.importPaths(payload.paths);
       }),
-      getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); if (S.getState().dialog?.name === 'leave') return; if (await S.leave()) getCurrentWindow().destroy(); }),
+      getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); if (S.getState().dialog?.name === 'leave') return; if (await S.leave()) await closeProgram(); }),
     ];
     return () => stops.forEach(stop => stop.then(end => end()).catch(() => {}));
   }, []);

@@ -1,4 +1,6 @@
+pub mod components;
 pub mod engine;
+pub mod graphics;
 mod online;
 mod system;
 
@@ -21,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 
-use system::{find_media_tool, media_tool_roots, quiet_command, real_path};
+use system::{quiet_command, real_path};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -513,6 +515,28 @@ fn launch_uninstaller(app: tauri::AppHandle) -> Result<(), String> {
         let _ = app;
         Err("A desinstalação pelo aplicativo está disponível apenas no Windows.".into())
     }
+}
+
+/// Pages that the interface may open in the browser of the person.
+#[tauri::command(async)]
+fn open_page(address: String) -> Result<(), String> {
+    const ALLOWED: [&str; 3] = ["https://github.com/Kbytetheprogrammer/Edit_Master/", "https://www.google.com/search?", "https://duckduckgo.com/?"];
+    let url = reqwest::Url::parse(&address).map_err(|_| "Endereço inválido.".to_string())?;
+    if !ALLOWED.iter().any(|start| url.as_str().starts_with(start)) { return Err("O programa não abre este endereço.".into()); }
+    #[cfg(target_os = "windows")]
+    { system::shell_open(url.as_str()) }
+    #[cfg(not(target_os = "windows"))]
+    { Err("Só abre páginas no Windows.".into()) }
+}
+
+/// A lesson in the video player of Windows, for when the one inside the program refuses it.
+#[tauri::command(async)]
+fn open_lesson(name: String) -> Result<(), String> {
+    let path = components::lesson_file(&name).ok_or("Esta aula não está neste computador.")?;
+    #[cfg(target_os = "windows")]
+    { system::shell_open(&path.to_string_lossy()) }
+    #[cfg(not(target_os = "windows"))]
+    { Err(format!("Abra {} no seu reprodutor.", path.display())) }
 }
 
 /// Leave time for the reply to reach the interface before the window closes.
@@ -1633,18 +1657,6 @@ fn finish_self_test(app: tauri::AppHandle, report: String, failures: u32) -> Res
     Ok(())
 }
 
-#[tauri::command(async)]
-fn get_bundled_media_tools(app: tauri::AppHandle) -> serde_json::Value {
-    let roots = media_tool_roots(app.path().resource_dir().ok());
-    let tool = |relative: &str| find_media_tool(&roots, relative).map(|path| path.to_string_lossy().into_owned());
-    json!({
-        "ffmpegPath": tool("ffmpeg/ffmpeg.exe"),
-        "ffprobePath": tool("ffmpeg/ffprobe.exe"),
-        "whisperExecutable": tool("whisper/whisper-cli.exe"),
-        "whisperModelPath": tool("whisper/ggml-tiny.bin"),
-    })
-}
-
 /// How the program sits on the screen, kept in a small file so that it already opens that way.
 fn window_mode_file(app: &tauri::AppHandle) -> Option<PathBuf> { app.path().app_local_data_dir().ok().map(|folder| folder.join("janela.txt")) }
 
@@ -1683,15 +1695,97 @@ fn window_action(window: tauri::WebviewWindow, action: String) -> Result<(), Str
     }.map_err(|error| format!("Não foi possível mexer na janela: {error}"))
 }
 
+// ---------------------------------------------------------------------------
+// Waiting in the background
+// ---------------------------------------------------------------------------
+
+const TRAY: &str = "segundo-plano";
+
+/// Hidden, the browser of the program stops and gives memory back; shown, it goes on from where it was.
+#[cfg(target_os = "windows")]
+fn rest(window: &tauri::WebviewWindow, resting: bool) {
+    let _ = window.with_webview(move |webview| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+        use windows::core::Interface;
+        // SAFETY: runs on the thread of the window, with the controller that Tauri keeps alive.
+        unsafe {
+            let controller = webview.controller();
+            let _ = controller.SetIsVisible(!resting);
+            let Ok(view) = controller.CoreWebView2() else { return };
+            if let Ok(view) = view.cast::<ICoreWebView2_19>() {
+                let _ = view.SetMemoryUsageTargetLevel(if resting { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
+            }
+            let Ok(view) = view.cast::<ICoreWebView2_3>() else { return };
+            if resting { let _ = view.TrySuspend(&webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())))); } else { let _ = view.Resume(); }
+        }
+    });
+}
+#[cfg(not(target_os = "windows"))]
+fn rest(_window: &tauri::WebviewWindow, _resting: bool) {}
+
+/// Bring the window back from the background, or to the front.
+fn come_back(app: &tauri::AppHandle) {
+    let _ = app.remove_tray_by_id(TRAY);
+    let Some(window) = app.get_webview_window("main") else { return };
+    rest(&window, false);
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CloseRequest { background: bool, open: String, quit: String }
+
+/// Close the program or, when the person wants it, leave it ready beside the clock.
+/// The interface only calls this after the project was saved or let go.
+#[tauri::command]
+fn close_program(app: tauri::AppHandle, window: tauri::WebviewWindow, request: CloseRequest) -> Result<(), String> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+    if !request.background { app.exit(0); return Ok(()); }
+    let ready = (|| -> tauri::Result<()> {
+        let open = MenuItem::with_id(&app, "abrir", &request.open, true, None::<&str>)?;
+        let quit = MenuItem::with_id(&app, "sair", &request.quit, true, None::<&str>)?;
+        let _ = app.remove_tray_by_id(TRAY);
+        let mut tray = TrayIconBuilder::with_id(TRAY).tooltip("Edit Master").menu(&Menu::with_items(&app, &[&open, &quit])?).show_menu_on_left_click(false)
+            .on_menu_event(|app, event| if event.id() == "sair" { app.exit(0); } else { come_back(app); })
+            .on_tray_icon_event(|tray, event| if let TrayIconEvent::Click { button: MouseButton::Left, .. } = event { come_back(tray.app_handle()); });
+        if let Some(icon) = app.default_window_icon() { tray = tray.icon(icon.clone()); }
+        tray.build(&app)?;
+        window.hide()
+    })();
+    // Without the icon there would be no way out: close for good.
+    if ready.is_err() { app.exit(0); return Ok(()); }
+    rest(&window, true);
+    Ok(())
+}
+
 /// The folder with the music, the sounds and the lessons of the setup.
 fn library_folder(app: &tauri::AppHandle) -> PathBuf {
     let installed = app.path().resource_dir().map(system::plain_path).unwrap_or_default();
     if cfg!(debug_assertions) && !installed.join("sons").is_dir() { PathBuf::from(env!("CARGO_MANIFEST_DIR")) } else { installed }
 }
 
+/// The window is described in `tauri.conf.json` and opened here, because only now is it known
+/// which graphics card its browser should ask for.
+fn open_window(app: &tauri::App, options: &str) -> tauri::Result<()> {
+    let about = app.config().app.windows.first().cloned().unwrap_or_default();
+    #[allow(unused_mut)]
+    let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &about)?;
+    #[cfg(target_os = "windows")]
+    // Giving any option replaces the usual ones of Tauri, so they are repeated here.
+    if !options.is_empty() { window = window.additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required {options}")); }
+    #[cfg(not(target_os = "windows"))]
+    let _ = options;
+    window.build().map(|_| ())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // A second start brings the first one back, also from the background.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| come_back(app)))
         .setup(|app| {
             let app_handle = app.handle();
             let version = app.package_info().version.to_string();
@@ -1708,19 +1802,19 @@ pub fn run() {
                 eprintln!("[Edit Master] Não foi possível iniciar o arquivo de diagnóstico: {error}");
             }
 
-            let roots = media_tool_roots(app.path().resource_dir().ok());
             let data = app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Edit Master"));
             let derived = data.join("processados");
-            engine::configure(find_media_tool(&roots, if cfg!(windows) { "ffmpeg/ffmpeg.exe" } else { "ffmpeg/ffmpeg" }), derived.clone(), data.join("dados"));
+            engine::configure(None, derived.clone(), data.join("dados"));
             let library = library_folder(app_handle);
-            for folder in [&derived, &library.join("sons"), &library.join("aulas"), &engine::own_sounds(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            components::set_program(library.clone());
+            engine::set_ffmpeg(components::ffmpeg());
+            let own_lessons = components::folder().join("aulas");
+            for folder in [&derived, &library.join("sons"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
-            let present = |relative: &str| find_media_tool(&roots, relative).is_some();
-            let resource_status = format!(
-                "Recursos: FFmpeg={}, FFprobe={}, WhisperCLI={}, ModeloWhisper={}.",
-                present("ffmpeg/ffmpeg.exe"), present("ffmpeg/ffprobe.exe"), present("whisper/whisper-cli.exe"), present("whisper/ggml-tiny.bin")
-            );
-            let _ = append_diagnostic_log(app_handle, &resource_status);
+            let _ = append_diagnostic_log(app_handle, &format!("Recursos: {}", components::tools()));
+            let options = graphics::prepare(data.join("placa.json"));
+            let _ = append_diagnostic_log(app_handle, &format!("Placas de vídeo: {}; opção do navegador: {}", graphics::call("graphics", &Value::Null).and_then(Result::ok).unwrap_or_default(), if options.is_empty() { "nenhuma" } else { options }));
+            open_window(app, options)?;
 
             if let Some(window) = app.get_webview_window("main") {
                 let _ = append_diagnostic_log(app_handle, "Etapa: janela principal encontrada; carregando ícone.");
@@ -1759,6 +1853,9 @@ pub fn run() {
             allow_font,
             set_window_mode,
             window_action,
+            close_program,
+            open_page,
+            open_lesson,
             register_media_paths,
             copy_media_to_folder,
             save_project_bundle,
@@ -1781,7 +1878,6 @@ pub fn run() {
             get_app_version,
             self_test,
             finish_self_test,
-            get_bundled_media_tools,
             write_runtime_diagnostic,
         ])
         .run(tauri::generate_context!())

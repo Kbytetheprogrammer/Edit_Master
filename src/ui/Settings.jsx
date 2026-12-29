@@ -1,6 +1,6 @@
 // Settings window: categories on the left, one short page at a time, and a search over all of them.
 import { useEffect, useRef, useState } from 'react';
-import { AppWindow, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
+import { AppWindow, Blocks, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
 import { openDialog, saveDialog } from '../lab.js';
 import { FORMATS } from '../core/catalog.js';
 import { uid } from '../core/project.js';
@@ -10,6 +10,7 @@ import * as S from './store.js';
 import { COMMANDS, comboOf, keysOf, showKeys } from './commands.js';
 import { PROFILES, PROFILE_NAMES, SHAPES, allThemes, currentTheme, getSettings, loadFontFile, resetSettings, setSettings, useSettings } from './settings.js';
 import { contrast } from './themes.js';
+import { COMPONENTS, Component } from './Components.jsx';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
 
@@ -110,11 +111,20 @@ function Copies() {
   };
   return <><span className="value">{space ? size(space.bytes) : '…'}</span><Button icon={Trash2} disabled={!space?.count} onClick={clear}>{t('Apagar')}</Button></>;
 }
-/** FFmpeg and Whisper come with the setup and are used by themselves. */
-function Included({ tool }) {
-  const tools = S.useStore(state => state.tools);
-  return <span className="value">{tools[tool] ? t('Incluído, já em uso') : t('Não instalado. Abra o setup e marque esta parte.')}</span>;
+/** Every card that Windows knows, and which one draws the monitor. */
+function Cards() {
+  const graphics = S.useStore(state => state.graphics);
+  useEffect(() => { S.loadGraphics(); }, []);
+  if (!graphics?.cards.length) return null;
+  const drawing = S.getState().machine?.drawing || '';
+  return <ul className="cards">{graphics.cards.map(card => <li key={card.name} className={cx(drawing.includes(card.name) && 'active')}><b>{card.name}</b><small>{[card.dedicated ? t('Dedicada') : t('Integrada'), card.memory > 0 && t('{n} MB de memória própria', { n: card.memory }), drawing.includes(card.name) && t('em uso no monitor')].filter(Boolean).join(' · ')}</small></li>)}</ul>;
 }
+function CardChoice() {
+  const graphics = S.useStore(state => state.graphics);
+  if (!graphics) return null;
+  return <Select label={t('Placa do monitor')} value={graphics.choice} onChange={S.chooseGraphics} options={[['auto', t('Automática: a mais rápida')], ['dedicated', t('Dedicada')], ['integrated', t('Integrada')]]}/>;
+}
+const refusal = graphics => ({ silent: 'O programa não abriu bem com a dedicada e voltou para a integrada.', ignored: 'O Windows não entregou a dedicada para o monitor. Atualize o WebView2 ou escolha alto desempenho para o Edit Master nas configurações de elementos gráficos do Windows.' })[graphics?.refused] || 'A troca vale na próxima vez que o programa abrir.';
 function Computer() {
   const machine = S.useStore(state => state.machine); const { profile } = useSettings().power;
   useEffect(() => { S.lookAtMachine(); }, []);
@@ -123,7 +133,13 @@ function Computer() {
   return <><span className="value">{t('Recomendado: {name}', { name })}</span>{profile !== machine.profile && <Button onClick={() => setSettings('power', { ...PROFILES[machine.profile], profile: machine.profile })}>{t('Usar')}</Button>}</>;
 }
 const machineText = () => { const machine = S.getState().machine; return machine ? S.describeMachine(machine) : ''; };
-function Version() { const [version, setVersion] = useState(''); useEffect(() => { command('get_app_version').then(setVersion).catch(() => {}); }, []); return <span className="value">{version}</span>; }
+/** Two setups may carry the same version: the number and the date of the build tell them apart. */
+function Version() {
+  const [about, setAbout] = useState(null);
+  useEffect(() => { engine('about').then(setAbout).catch(() => {}); }, []);
+  const date = about?.date && new Date(about.date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+  return about && <span className="value">{about.version}{about.build && ` · ${t('compilação {n}', { n: about.build })}`}{date && ` · ${date}`}</span>;
+}
 const update = async () => {
   const path = await pickFile(t('Escolher o setup da nova versão'), t('Setup do Edit Master'), ['exe']);
   if (!path || !(await S.leave())) return;
@@ -135,7 +151,7 @@ const uninstall = async () => { if (!(await S.leave())) return; try { await comm
 
 /** Each page: [id, name, icon, what "voltar ao padrão" clears, sections]. A section is [title, rows]. */
 function pages(settings, search) {
-  const { look, editor, power, video, storage } = settings;
+  const { look, editor, power, video, storage } = settings; const { graphics } = S.getState();
   const set = group => values => setSettings(group, values);
   const [L, E, V] = [set('look'), set('editor'), set('video')];
   const W = values => setSettings('power', { ...values, profile: 'custom' });
@@ -181,6 +197,8 @@ function pages(settings, search) {
     ['shortcuts', 'Atalhos', Keyboard, ['shortcuts'], [['Atalhos do teclado', [{ label: t('Atalhos do teclado'), full: <Shortcuts search={search}/>, always: true }]]]],
     ['power', 'Otimização', Gauge, ['power'], [
       ['Perfil', [{ label: t('Perfil'), full: <div className="profiles">{[['light', PROFILE_NAMES.light, 'Computador fraco. Desliga o que pesa.'], ['balanced', PROFILE_NAMES.balanced, 'Diminui a qualidade só quando precisa.'], ['full', PROFILE_NAMES.full, 'Computador forte. Prévia inteira e todas as animações.']].map(([id, name, about]) => <button type="button" key={id} aria-pressed={power.profile === id} className={cx(power.profile === id && 'active')} onClick={() => setSettings('power', { ...PROFILES[id], profile: id })}><b>{t(name)}</b><small>{t(about)}</small></button>)}</div> }, { label: t('Este computador'), hint: machineText(), control: <Computer/> }]],
+      ['Placa de vídeo', [graphics?.cards.length > 0 && { label: t('Placa de vídeo'), full: <Cards/> }, graphics?.cards.length > 1 && row('Placa do monitor', refusal(graphics), <CardChoice/>)]],
+      ['Ao fechar', [choose('Ficar em segundo plano', 'Abre quase na hora da próxima vez. O ícone perto do relógio mostra que o programa está ali e deixa sair de vez.', power.background, [['auto', S.getState().machine?.strong ? 'Automático: ligado neste computador' : 'Automático: desligado neste computador'], ['on', 'Ligado'], ['off', 'Desligado: fecha de vez']], background => setSettings('power', { background }))]],
       ['Interface', [choose('Animações', 'As completas são as mais fluidas e usam mais a placa de vídeo.', look.animations ? power.motion : 'off', [['full', 'Completas'], ['normal', 'Normais'], ['light', 'Só o essencial'], ['off', 'Desligadas']], motion => { if (motion === 'off') L({ animations: false }); else { L({ animations: true }); W({ motion }); } })]],
       ['Prévia', [choose('Qualidade da prévia', 'Só muda o monitor. A exportação sai sempre inteira.', power.quality, [['auto', 'Automática'], ['full', 'Total'], ['half', 'Metade'], ['quarter', 'Um quarto']], quality => W({ quality })), choose('Limite de quadros da prévia', '', power.fps, [[0, 'Igual ao projeto'], [30, '30'], [24, '24'], [15, '15']], fps => W({ fps: Number(fps) })), choose('Cópias leves de vídeos pesados', 'Usadas só na prévia, para 4K e formatos pesados.', power.proxies, [['auto', 'Quando precisar'], ['always', 'Sempre'], ['off', 'Nunca']], proxies => W({ proxies })), toggle('Efeitos na prévia', 'Desligados, eles aparecem só no arquivo exportado.', power.effects, effects => W({ effects }))]],
       ['Recursos pesados', [toggle('Remover fundo sem tela verde', 'Usa inteligência artificial neste computador.', power.cutout, cutout => W({ cutout })), toggle('Seguir objetos e reenquadrar', '', power.tracking, tracking => W({ tracking })), toggle('Estabilizar imagem', '', power.stabilize, stabilize => W({ stabilize })), toggle('Câmera lenta suave', '', power.smooth, smooth => W({ smooth }))]],
@@ -189,7 +207,9 @@ function pages(settings, search) {
     ['video', 'Vídeo e som', Monitor, ['video'], [
       ['Exportação', [choose('Compressão', '', video.codec, [['h264', 'H.264'], ['h265', 'H.265']], codec => V({ codec })), choose('Qualidade', '', video.quality, [[17, 'Máxima'], [20, 'Alta'], [24, 'Equilibrada'], [29, 'Arquivo pequeno']], quality => V({ quality: Number(quality) }))]],
       ['Som', [row('Microfone', '', <Microphones value={video.microphone} onChange={microphone => V({ microphone })}/>), slide('Volume do monitor', { value: Math.round(video.volume * 100), base: 100, min: 0, max: 100, unit: '%', onChange: value => { V({ volume: value / 100 }); S.getPlayer()?.setVolume(value / 100); } })]],
-      ['Conversão e legendas', [row('FFmpeg', 'Converte os vídeos.', <Included tool="ffmpegPath"/>), row('Whisper', 'Ouve a fala e cria as legendas.', <Included tool="whisperExecutable"/>)]],
+    ]],
+    ['components', 'Componentes', Blocks, null, [
+      ['Partes que podem ser instaladas a qualquer momento', Object.entries(COMPONENTS).map(([id, [name, about]]) => row(name, about, <Component id={id}/>))],
     ]],
     ['storage', 'Armazenamento', HardDrive, ['storage'], [
       ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Cópias leves e tratadas', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],
@@ -205,7 +225,8 @@ function pages(settings, search) {
 }
 
 export default function Settings({ onClose, page = 'look' }) {
-  const settings = useSettings();
+  const settings = useSettings(); S.useStore(state => state.graphics); S.useStore(state => state.machine);
+  useEffect(() => { S.lookAtMachine(); }, []);
   const [active, setActive] = useState(page); const [search, setSearch] = useState('');
   const body = useRef(null);
   const list = pages(settings, search);
@@ -218,7 +239,7 @@ export default function Settings({ onClose, page = 'look' }) {
     <nav className="settings-nav"><label className="search"><Search size="1.1em" aria-hidden/><input value={search} placeholder={t('Procurar')} aria-label={t('Procurar nas configurações')} onChange={event => setSearch(event.target.value)}/></label>
       <div role="tablist" aria-orientation="vertical">{list.map(([id, name, Icon]) => <button type="button" role="tab" key={id} aria-selected={!words && active === id} className={cx(!words && active === id && 'active')} onClick={() => { setActive(id); setSearch(''); }}><Icon size="1.15em" aria-hidden/><span>{t(name)}</span></button>)}</div></nav>
     <div className="settings-page" ref={body}>
-      {shown.map(([id, name, , group, sections]) => <div key={id}><h3>{t(name)}{!words && group && <Button icon={RotateCcw} onClick={() => resetSettings(...group)}>{t('Voltar ao padrão')}</Button>}</h3>{sections.map(([title, rows]) => <section key={title} className="settings-group"><h4>{t(title)}</h4><div>{rows.filter(Boolean).map(line)}</div></section>)}</div>)}
+      {shown.map(([id, name, , group, sections]) => <div key={id}><h3>{t(name)}{!words && group && <Button icon={RotateCcw} onClick={() => resetSettings(...group)}>{t('Voltar ao padrão')}</Button>}</h3>{sections.filter(([, rows]) => rows.some(Boolean)).map(([title, rows]) => <section key={title} className="settings-group"><h4>{t(title)}</h4><div>{rows.filter(Boolean).map(line)}</div></section>)}</div>)}
       {!shown.length && <p className="hint">{t('Nada encontrado.')}</p>}
     </div>
   </Dialog>;

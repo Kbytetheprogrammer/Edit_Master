@@ -4,8 +4,8 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 
 export const lab = { on: false, blocked: [] };
 
-const HARMLESS = new Set(['get_app_version', 'get_bundled_media_tools', 'register_media_paths', 'write_runtime_diagnostic', 'finish_self_test']);
-const PROTECTED = new Set(['derived', 'sounds_add', 'own_font_add', 'sounds_remove', 'store_write', 'store_delete', 'write_text', 'save_still', 'save_recording', 'words', 'speak', 'bake', 'proxy', 'free_search', 'free_download', 'model_fetch', 'model_remove']);
+const HARMLESS = new Set(['get_app_version', 'register_media_paths', 'write_runtime_diagnostic', 'finish_self_test']);
+const PROTECTED = new Set(['derived', 'sounds_add', 'own_font_add', 'sounds_remove', 'store_write', 'store_delete', 'write_text', 'save_still', 'save_recording', 'words', 'speak', 'bake', 'proxy', 'free_search', 'free_download', 'model_fetch', 'model_remove', 'component_install', 'component_remove', 'graphics_choose', 'graphics_measured']);
 
 const note = name => { lab.blocked.push(name); return true; };
 /** Should this call stay inside the diagnostic? */

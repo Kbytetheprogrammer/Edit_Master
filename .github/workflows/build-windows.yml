@@ -21,9 +21,17 @@ jobs:
     name: Gerar e testar o setup
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      # Aparecem em Sobre, para distinguir dois setups da mesma versão.
+      EDIT_MASTER_BUILD: ${{ github.run_number }}
+      EDIT_MASTER_COMMIT: ${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Data desta compilação
+        shell: pwsh
+        run: '"EDIT_MASTER_DATE=$((Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:00Z"))" >> $env:GITHUB_ENV'
 
       - uses: actions/setup-node@v7
         with:

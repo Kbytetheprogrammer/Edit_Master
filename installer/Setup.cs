@@ -1,6 +1,8 @@
 // Instalador do Edit Master: leva o pacote NSIS embutido e o executa em silêncio com as opções escolhidas.
 //
-// Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NODESKTOP]
+// Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NOLESSONS] [/NODESKTOP]
+// Sem dizer nada, uma atualização mantém o que já estava instalado e o que tinha sido recusado.
+// /FFMPEG, /WHISPER e /LESSONS trazem de volta uma parte recusada.
 // Saída: 0 instalado, 1 falhou, 2 o Edit Master está aberto.
 // O que aconteceu fica em %TEMP%\EditMaster-Setup.log.
 using System;
@@ -22,8 +24,8 @@ namespace EditMaster
     /// <summary>Tamanho de cada parte, gravado por build-installer.ps1 (payload.ini).</summary>
     internal sealed class PayloadInfo
     {
-        public string Version = "";
-        public long App, Ffmpeg, Whisper;
+        public string Version = "", Build = "";
+        public long App, Ffmpeg, Whisper, Lessons;
 
         public static PayloadInfo Read()
         {
@@ -40,11 +42,13 @@ namespace EditMaster
                         if (split < 1) continue;
                         string key = line.Substring(0, split).Trim(), value = line.Substring(split + 1).Trim();
                         if (key == "Version") { info.Version = value; continue; }
+                        if (key == "Build") { info.Build = value; continue; }
                         long bytes;
                         if (!Int64.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out bytes)) continue;
                         if (key == "App") info.App = bytes;
                         else if (key == "Ffmpeg") info.Ffmpeg = bytes;
                         else if (key == "Whisper") info.Whisper = bytes;
+                        else if (key == "Lessons") info.Lessons = bytes;
                     }
                 }
             }
@@ -59,13 +63,17 @@ namespace EditMaster
         public readonly Installation Existing = Installation.Find();
         public string Folder;
         public string MediaDrive;
-        public bool Ffmpeg = true, Whisper = true, Desktop = true;
+        public bool Ffmpeg = true, Whisper = true, Lessons = true, Desktop = true;
 
         public InstallPlan()
         {
             Folder = Existing == null ? Installation.DefaultFolder() : Existing.Folder;
             MediaDrive = Path.GetPathRoot(Existing == null ? Folder : Existing.MediaRoot);
-            if (Existing != null) Desktop = HasDesktopShortcut();
+            if (Existing == null) return;
+            Desktop = HasDesktopShortcut();
+            Ffmpeg = Existing.Had("Ffmpeg", Existing.HasFfmpeg);
+            Whisper = Existing.Had("Whisper", Existing.HasWhisper);
+            Lessons = Existing.Had("Aulas", true);
         }
 
         public bool Updating { get { return Existing != null; } }
@@ -88,7 +96,7 @@ namespace EditMaster
         }
 
         private long MediaBytes { get { return (Ffmpeg ? Payload.Ffmpeg : 0) + (Whisper ? Payload.Whisper : 0); } }
-        public long SelectedBytes { get { return Payload.App + MediaBytes; } }
+        public long SelectedBytes { get { return Payload.App + (Lessons ? Payload.Lessons : 0) + MediaBytes; } }
 
         /// <summary>Devolve a pasta final ou null quando o caminho não serve.</summary>
         public static string NormalizeFolder(string typed)
@@ -114,10 +122,10 @@ namespace EditMaster
             const long margin = 100L * 1024 * 1024;
             Dictionary<string, long> needs = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             // A pasta temporária recebe o pacote e o conteúdo aberto durante a instalação.
-            Add(needs, Path.GetTempPath(), Payload.App + Payload.Ffmpeg + Payload.Whisper + new FileInfo(Application.ExecutablePath).Length);
+            Add(needs, Path.GetTempPath(), Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + new FileInfo(Application.ExecutablePath).Length);
             if (!Updating)
             {
-                Add(needs, Folder, Payload.App);
+                Add(needs, Folder, Payload.App + Payload.Lessons);
                 Add(needs, MediaDrive, MediaBytes);
             }
             foreach (KeyValuePair<string, long> need in needs)
@@ -169,10 +177,10 @@ namespace EditMaster
                     }
                 }
                 // O NSIS exige /D por último e sem aspas.
-                string arguments = String.Format("/S /EMFFMPEG={0} /EMWHISPER={1} /EMDESKTOP={2} /EMMEDIA=\"{3}\" /EMRESULT=\"{4}\" /D={5}",
-                    Ffmpeg ? 1 : 0, Whisper ? 1 : 0, Desktop ? 1 : 0, MediaRoot, result, Folder);
+                string arguments = String.Format("/S /EMFFMPEG={0} /EMWHISPER={1} /EMAULAS={2} /EMDESKTOP={3} /EMMEDIA=\"{4}\" /EMRESULT=\"{5}\" /D={6}",
+                    Ffmpeg ? 1 : 0, Whisper ? 1 : 0, Lessons ? 1 : 0, Desktop ? 1 : 0, MediaRoot, result, Folder);
                 // O pacote abre tudo num arquivo temporário e depois copia só o que foi escolhido.
-                double expected = Math.Max(1, Payload.App + Payload.Ffmpeg + Payload.Whisper + SelectedBytes);
+                double expected = Math.Max(1, Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + SelectedBytes);
                 int code = Tools.Run(package, arguments, delegate(long bytes) { progress(10 + Math.Min(89, 89.0 * bytes / expected)); });
                 Tools.Log("Pacote: código " + code + ", argumentos " + arguments);
                 bool confirmed = File.Exists(result) && File.ReadAllText(result).IndexOf("Status=ok", StringComparison.Ordinal) >= 0;
@@ -266,7 +274,7 @@ namespace EditMaster
                 AddLabel(rows[i, 0], Theme.Text, 11f, true, R(48, y, 690, 24));
                 AddLabel(rows[i, 1], Theme.Muted, 9.5f, false, R(48, y + 24, 690, 22));
             }
-            string versions = T("Versão ", "Version ", "Versión ") + version;
+            string versions = T("Versão ", "Version ", "Versión ") + version + (plan.Payload.Build.Length > 0 ? T(", compilação ", ", build ", ", compilación ") + plan.Payload.Build : "");
             if (plan.Updating && plan.Existing.Version.Length > 0) versions += T("  •  instalada: ", "  •  installed: ", "  •  instalada: ") + plan.Existing.Version;
             AddLabel(versions, Theme.Muted, 9f, false, R(32, 376, ContentWidth, 22));
             Buttons(false, true, T("CONTINUAR", "CONTINUE", "CONTINUAR"));
@@ -329,18 +337,21 @@ namespace EditMaster
         {
             Headline(T("O que instalar", "What to install", "Qué instalar"),
                 T("O editor é sempre instalado. O resto você escolhe.", "The editor is always installed. The rest is up to you.", "El editor siempre se instala. Lo demás lo eliges tú."),
-                T("Para mudar depois, abra este instalador de novo.", "To change this later, open this installer again.", "Para cambiarlo después, abre de nuevo este instalador."));
+                T("Tudo aqui também pode ser instalado depois, dentro do programa.", "Everything here can also be installed later, inside the program.", "Todo esto también se puede instalar después, dentro del programa."));
             AddOption("FFmpeg  (" + Tools.Size(plan.Payload.Ffmpeg) + ")",
                 T("Abre, mostra e exporta os vídeos. Sem ele o editor não trabalha com mídia.", "Opens, shows and exports videos. Without it the editor cannot use media.", "Abre, muestra y exporta los videos. Sin él, el editor no trabaja con medios."),
-                plan.Ffmpeg, true, R(32, 134, ContentWidth, 62), delegate(bool on) { plan.Ffmpeg = on; });
+                plan.Ffmpeg, true, R(32, 122, ContentWidth, 54), delegate(bool on) { plan.Ffmpeg = on; });
             AddOption("Whisper  (" + Tools.Size(plan.Payload.Whisper) + ")",
                 T("Cria legendas automáticas sem internet. Usa também o FFmpeg.", "Creates automatic captions offline. It also uses FFmpeg.", "Crea subtítulos automáticos sin internet. También usa FFmpeg."),
-                plan.Whisper, true, R(32, 204, ContentWidth, 62), delegate(bool on) { plan.Whisper = on; });
+                plan.Whisper, true, R(32, 182, ContentWidth, 54), delegate(bool on) { plan.Whisper = on; });
+            AddOption(T("Aulas em vídeo", "Video lessons", "Lecciones en video") + "  (" + Tools.Size(plan.Payload.Lessons) + ")",
+                T("Mostram na Ajuda como usar cada parte do programa.", "They show in Help how to use each part of the program.", "Muestran en la Ayuda cómo usar cada parte del programa."),
+                plan.Lessons, true, R(32, 242, ContentWidth, 54), delegate(bool on) { plan.Lessons = on; });
             AddOption(T("Atalho na área de trabalho", "Desktop shortcut", "Acceso directo en el escritorio"), "",
-                plan.Desktop, false, R(32, 280, 500, 30), delegate(bool on) { plan.Desktop = on; });
+                plan.Desktop, false, R(32, 302, 500, 28), delegate(bool on) { plan.Desktop = on; });
 
-            AddLabel(T("Guardar FFmpeg e Whisper em:", "Store FFmpeg and Whisper on:", "Guardar FFmpeg y Whisper en:"), Theme.Text, 9.5f, false, R(32, 330, 230, 24));
-            ComboBox drives = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Theme.Text, Font = Theme.Ui(9.5f, false), Bounds = R(266, 326, 290, 28) };
+            AddLabel(T("Guardar FFmpeg e Whisper em:", "Store FFmpeg and Whisper on:", "Guardar FFmpeg y Whisper en:"), Theme.Text, 9.5f, false, R(32, 344, 230, 24));
+            ComboBox drives = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Theme.Text, Font = Theme.Ui(9.5f, false), Bounds = R(266, 340, 290, 28) };
             drives.AccessibleName = T("Disco das ferramentas", "Tools drive", "Disco de las herramientas");
             List<string> roots = new List<string>();
             foreach (DriveInfo drive in DriveInfo.GetDrives())
@@ -351,7 +362,7 @@ namespace EditMaster
                 drives.Items.Add(drive.Name.Substring(0, 2) + "  " + Tools.Size(drive.AvailableFreeSpace) + T(" livres", " free", " libres") + (same ? T("  (junto do editor)", "  (with the editor)", "  (junto al editor)") : ""));
                 if (String.Equals(drive.Name, plan.MediaDrive, StringComparison.OrdinalIgnoreCase)) drives.SelectedIndex = roots.Count - 1;
             }
-            Label target = AddLabel("", Theme.Muted, 9f, false, R(32, 366, ContentWidth, 40));
+            Label target = AddLabel("", Theme.Muted, 9f, false, R(32, 374, ContentWidth, 36));
             Action describe = delegate { target.Text = T("Editor: ", "Editor: ", "Editor: ") + plan.Folder + "\n" + T("Ferramentas: ", "Tools: ", "Herramientas: ") + plan.MediaRoot; };
             drives.SelectedIndexChanged += delegate { if (drives.SelectedIndex >= 0) { plan.MediaDrive = roots[drives.SelectedIndex]; describe(); } };
             describe();
@@ -493,6 +504,11 @@ namespace EditMaster
             }
         }
 
+        private static bool Wanted(string[] args, string part, bool usual)
+        {
+            return Tools.HasFlag(args, "/" + part) || (usual && !Tools.HasFlag(args, "/NO" + part));
+        }
+
         private static int InstallSilently(string[] args)
         {
             InstallPlan plan = new InstallPlan();
@@ -503,8 +519,9 @@ namespace EditMaster
                 if (plan.Folder == null) return 1;
                 plan.MediaDrive = Path.GetPathRoot(plan.Folder);
             }
-            plan.Ffmpeg = !Tools.HasFlag(args, "/NOFFMPEG");
-            plan.Whisper = !Tools.HasFlag(args, "/NOWHISPER");
+            plan.Ffmpeg = Wanted(args, "FFMPEG", plan.Ffmpeg);
+            plan.Whisper = Wanted(args, "WHISPER", plan.Whisper);
+            plan.Lessons = Wanted(args, "LESSONS", plan.Lessons);
             if (Tools.HasFlag(args, "/NODESKTOP")) plan.Desktop = false;
             if (Installation.IsRunning(plan.Folder)) return 2;
             if (plan.DriveWithoutSpace() != null) return 1;

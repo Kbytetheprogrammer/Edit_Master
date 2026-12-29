@@ -66,6 +66,9 @@ pub fn configure(ffmpeg: Option<PathBuf>, derived: PathBuf, data: PathBuf) {
     *lock(&PATHS) = Paths { ffmpeg, derived, data };
 }
 
+/// FFmpeg may arrive, or leave, while the program is open.
+pub fn set_ffmpeg(program: Option<PathBuf>) { lock(&PATHS).ffmpeg = program.unwrap_or_default(); }
+
 fn paths() -> Paths { lock(&PATHS).clone() }
 
 /// Where the music, the sounds and the lessons that come with the program are.
@@ -90,7 +93,7 @@ fn ffmpeg() -> Outcome<PathBuf> {
     let path = paths().ffmpeg;
     if path.is_file() { return Ok(path); }
     if cfg!(not(target_os = "windows")) { return Ok("ffmpeg".into()); }
-    Err("O FFmpeg não está instalado. Abra o setup do Edit Master e marque o FFmpeg.".into())
+    Err("O FFmpeg não está instalado. Instale em Configurações, Componentes.".into())
 }
 
 fn ffprobe() -> Outcome<PathBuf> {
@@ -816,7 +819,7 @@ fn plain_model(model: PathBuf, folder: &Path) -> Outcome<PathBuf> {
 fn words(request: WordsRequest) -> Outcome<Value> {
     let (whisper, model) = (PathBuf::from(&request.whisper), PathBuf::from(&request.model));
     if !whisper.is_file() || !model.is_file() {
-        return Err("O Whisper não está instalado. Abra o setup do Edit Master e marque o Whisper, ou escolha os arquivos no AI Hub.".into());
+        return Err("O Whisper não está instalado. Instale em Configurações, Componentes.".into());
     }
     let scratch = Scratch::new()?;
     let mut command = base_command(Some(&scratch.0))?;
@@ -1061,7 +1064,8 @@ fn samples(clear: bool) -> Outcome<Value> {
 pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     let text = |key: &str| input[key].as_str().unwrap_or_default().to_string();
     let id = input["id"].as_u64().unwrap_or(0) as u32;
-    if let Some(answer) = crate::online::call(operation, &input) { return answer; }
+    if let Some(answer) = crate::online::call(operation, &input).or_else(|| crate::components::call(operation, &input)) { return answer; }
+    if let Some(answer) = crate::graphics::call(operation, &input) { return answer.map(Reply::Json); }
     let job = input["job"].as_str().map(String::from);
     let result = match operation {
         "probe" => probe(&text("path"))?,

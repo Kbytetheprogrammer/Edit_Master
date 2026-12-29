@@ -29,7 +29,7 @@ fn public(url: &Url) -> bool {
         && url.domain().is_some_and(|host| host.contains('.') && !host.ends_with(".local") && !host.ends_with(".internal"))
 }
 
-fn client(limit: Duration) -> Outcome<Client> {
+pub(crate) fn client(limit: Duration) -> Outcome<Client> {
     Client::builder().user_agent(AGENT).connect_timeout(Duration::from_secs(15)).timeout(limit)
         .redirect(Policy::custom(|attempt| if attempt.previous().len() < 6 && public(attempt.url()) { attempt.follow() } else { attempt.stop() }))
         .build().map_err(|error| format!("Não foi possível iniciar a conexão: {error}"))
@@ -272,6 +272,23 @@ fn receive(mut from: impl Read, target: &Path, job: Option<&str>, mut done: impl
     if result.is_err() { let _ = fs::remove_file(&partial); return result; }
     fs::rename(&partial, target).map_err(|error| { let _ = fs::remove_file(&partial); format!("Não foi possível guardar o arquivo: {error}") })?;
     result
+}
+
+/// Bring one file and accept it only if its SHA-256 is the expected one. `share`: start and size of this file in the progress of the job.
+pub(crate) fn fetch(address: &str, target: &Path, expected: Option<&str>, job: Option<&str>, largest: u64, share: (f64, f64)) -> Outcome<()> {
+    let response = send(&client(Duration::from_secs(3 * 3600))?, Url::parse(address).map_err(|error| error.to_string())?)?;
+    let total = response.content_length().unwrap_or(0).max(1) as f64;
+    let (_, sum) = receive(response, target, job, |size| share.0 + share.1 * (size as f64 / total).min(1.0), largest)?;
+    if expected.is_some_and(|expected| !expected.eq_ignore_ascii_case(&sum)) {
+        let _ = fs::remove_file(target);
+        return Err("O arquivo chegou diferente do original e foi descartado. Tente de novo.".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn sum_of(path: &Path) -> std::io::Result<String> {
+    let (mut file, mut sum, mut buffer) = (File::open(path)?, Sha256::new(), vec![0_u8; 256 * 1024]);
+    loop { let count = file.read(&mut buffer)?; if count == 0 { return Ok(format!("{:x}", sum.finalize())); } sum.update(&buffer[..count]); }
 }
 
 #[derive(Deserialize)]

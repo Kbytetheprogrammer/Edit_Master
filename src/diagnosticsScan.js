@@ -78,7 +78,7 @@ export async function buildDiagnosticReport({ invoke, environment } = {}) {
       checks.push(status('Backend Rust/Tauri', 'falha', sanitize(error?.message || error)));
     }
     try {
-      const tools = await withTimeout(invoke('get_bundled_media_tools'));
+      const tools = await withTimeout(invoke('engine_call', { operation: 'tools' }));
       const flags = [
         ['FFmpeg', Boolean(tools?.ffmpegPath)],
         ['FFprobe', Boolean(tools?.ffprobePath)],
