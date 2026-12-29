@@ -76,7 +76,7 @@ function layoutProblems(host) {
 }
 
 const LANGUAGES = ['pt-BR', 'en', 'es'];
-const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report'];
+const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report', 'search', 'recorder', 'thumbnail', 'advice'];
 
 /** A project with one clip of each kind, to show every panel. */
 function showcase({ item, projectOf, clipOf }) {
@@ -157,6 +157,19 @@ export async function* screenChecks({ full }, tools) {
         for (let index = 0; index < total; index += 1) { stage.host.querySelectorAll('.inspector .tabs button')[index]?.click(); await settle(); stage.host.querySelectorAll('.inspector .section.closed .section-title').forEach(button => button.click()); await settle(); count += 1; clean([`Selecionar ${clip.type}`, `Aba ${tabs[index]}`, 'Abrir todas as seções']); }
       }
       return `${count} abas abertas.`;
+    })];
+    yield ['Animação de abertura', guarded(['Tocar a abertura curta', 'Pular com uma tecla'], async () => {
+      const { playOpening } = await import('../ui/opening.js'); const had = document.documentElement.dataset.opened;
+      try {
+        const began = performance.now(); await Promise.race([playOpening({ kind: 'short', loud: false }), pause(6000).then(() => { throw new Failure('A abertura não terminou em 6 s.'); })]); const whole = performance.now() - began;
+        const again = performance.now(); const playing = playOpening({ kind: 'full', loud: false }); await pause(300); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await Promise.race([playing, pause(2000).then(() => { throw new Failure('A tecla não pulou a abertura.'); })]); const skipped = performance.now() - again;
+        expect(!document.querySelector('.opening') && !document.documentElement.dataset.opening, 'Sobrou algo da abertura na tela.'); return `Inteira em ${(whole / 1000).toFixed(1)} s; pulada em ${(skipped / 1000).toFixed(1)} s.`;
+      } finally { if (had === undefined) delete document.documentElement.dataset.opened; }
+    })];
+    yield ['Buscar um comando', guarded(['Abrir a busca', 'Digitar “legenda”'], async () => {
+      const { find } = await import('../ui/Palette.jsx'); expect(typeof find === 'function', 'A busca não carregou.');
+      S.setState({ dialog: { name: 'search', props: {} } }); for (let wait = 0; wait < 40 && !stage.host.querySelector('.palette li'); wait += 1) await pause(50);
+      const count = stage.host.querySelectorAll('.palette li').length; expect(count > 5, `Só ${count} itens na busca.`); S.setState({ dialog: null }); return `${count} itens.`;
     })];
     for (const name of DIALOGS) yield [`Janela ${name}`, guarded([`Abrir a janela ${name}`], async () => { S.setState({ dialog: { name, props: {} } }); for (let wait = 0; wait < 40 && !stage.host.querySelector('.dialog'); wait += 1) await pause(50); expect(stage.host.querySelector('.dialog'), 'A janela não abriu.'); await pause(80); if (name === 'settings') { const list = () => stage.host.querySelectorAll('.settings-nav [role=tab]'); for (let index = 0; index < list().length; index += 1) { const tab = list()[index]; tab.click(); await settle(); clean(['Abrir Configurações', `Aba ${nameOf(tab)}`]); } } S.setState({ dialog: null }); })];
     for (const [w, h] of full ? [[1920, 1080], [1366, 728], [1100, 680], [960, 620]] : [[1366, 728], [1100, 680]]) for (const textSize of full ? [100, 125] : [100]) yield [`Encaixe em ${w}×${h}, texto ${textSize}%`, guarded([`Janela de ${w}×${h}`, `Texto em ${textSize}%`], async () => {

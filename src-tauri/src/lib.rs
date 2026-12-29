@@ -1761,6 +1761,8 @@ fn come_back(app: &tauri::AppHandle) {
     let _ = app.remove_tray_by_id(TRAY);
     let Some(window) = app.get_webview_window("main") else { return };
     rest(&window, false);
+    // Something outside may have hidden it, and the window library would think there is nothing to do.
+    if !window.is_visible().unwrap_or(true) { let _ = window.hide(); }
     let _ = window.show();
     let _ = window.unminimize();
     let _ = window.set_focus();

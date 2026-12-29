@@ -6,6 +6,11 @@ import * as C from '../core/captions.js';
 import { LESSONS } from '../core/lessons.js';
 import { clean, forgetOwn, registerOwn } from '../core/own.js';
 import * as P from '../core/project.js';
+import { dress, EMPTY_BRAND } from '../core/brand.js';
+import { addCovers, coverClips } from '../core/censor.js';
+import { suggestCuts } from '../core/highlights.js';
+import { lineUp, zoomKeys } from '../core/recording.js';
+import { shaped } from '../core/shapes.js';
 import { audioPlan } from '../core/scene.js';
 import { MUSIC, SOUNDS } from '../core/sounds.js';
 import { durationOf, endOf } from '../core/time.js';
@@ -152,7 +157,7 @@ const checks = {
       return line;
     }];
     yield ['Músicas e efeitos do programa', async () => { const { folder } = await engine('sounds'); return openAll('audio', [...MUSIC.map(([id, , , , length]) => [join(folder, 'sons', 'musicas', `${id}.ogg`), length]), ...SOUNDS.map(([id, , , , length]) => [join(folder, 'sons', 'efeitos', `${id}.ogg`), length])]); }];
-    yield ['Componentes', async () => { const list = await engine('components'); expect(list.length === 3, `Vieram ${list.length} componentes.`); return list.map(entry => `${entry.id}: ${entry.installed ? 'instalado' : 'não instalado'}`).join(', '); }];
+    yield ['Componentes', async () => { const list = await engine('components'); expect(list.length === 4, `Vieram ${list.length} componentes.`); return list.map(entry => `${entry.id}: ${entry.installed ? 'instalado' : 'não instalado'}`).join(', '); }];
     yield ['Aulas em vídeo', async () => {
       const files = await engine('lessons'); const here = LESSONS.filter(lesson => files[`${lesson.id}.mp4`]);
       if (!here.length) throw new Skip('As aulas não foram instaladas. Dá para instalar na Ajuda.');
@@ -207,6 +212,7 @@ const checks = {
     }];
     yield ['Tratar só o som', async () => { const { media: made } = await treat({ ...P.clipFromMedia(item('som')), out: 2 }, media, { ...NO_STEPS, denoise: true, reverse: true }); near(made.duration, 2, 0.2, 'Duração'); }];
     yield ['Prévia leve', async () => { const made = await engine('proxy', { path: item('video').path, start: 0, duration: 3, job: 'diagnostico' }); near(made.duration, 3, 0.15, 'Duração'); }];
+    yield ['Gravador de tela', async () => { const state = await engine('components'); const wanted = state.find?.(part => part.id === 'gravador'); if (wanted && !wanted.installed) throw new Skip('O gravador está desligado neste computador.'); const found = await engine('recorder_sources'); expect(found.screens?.length > 0, `Nenhuma tela foi encontrada: ${JSON.stringify(found).slice(0, 300)}`); return `${found.screens.length} tela(s), ${found.windows?.length || 0} janela(s).`; }];
     yield ['Fontes do computador', async () => { const list = await engine('fonts'); expect(list.length > 3, `Só ${list.length} fontes encontradas.`); return `${list.length} famílias.`; }];
     yield ['Guardar e apagar cópias', async () => {
       const text = `{"acento":"ação ${Date.now()}"}`;
@@ -403,6 +409,43 @@ const checks = {
       expect(made.length === 2, `${made.length} legendas na linha do tempo.`); near(made[1].start, 0.6, 0.02, 'Legenda em clipe acelerado'); near(endOf(made[1]) - made[1].start, durationOf(made[1]), 0.001, 'Duração');
     }];
     yield ['Seguir objeto', async () => { const { trackBox } = await import('../engine/vision.js'); const result = await trackBox(item('video'), { x: 0.3, y: 0.3, w: 0.2, h: 0.2 }, 0.5, 0, 1, null, null); expect(result.points.length > 0 && result.points.every(point => Number.isFinite(point.x) && point.x >= 0 && point.x <= 1), 'O rastreamento devolveu posições inválidas.'); return `${result.points.length} posições${result.lost ? ', perdeu o objeto' : ''}.`; }];
+    yield ['Achar rostos', async () => { const { followFaces } = await import('../engine/vision.js'); const found = await followFaces(item('video'), 0, 1, null, null); expect(Array.isArray(found) && !found.length, `Achou ${found.length} rosto(s) em barras coloridas.`); return 'O detector abriu e não viu rosto onde não há.'; }];
+    yield ['Camada que esconde e acompanha', async () => {
+      for (const look of ['blur', 'pixel']) {
+        const plain = projectOf([clipOf('foto')]); const clip = plain.clips[0]; const points = [0, 1, 2].map(time => ({ time, x: 0.25 + time * 0.25, y: 0.5, w: 0.2, h: 0.4 }));
+        const covered = addCovers(plain, clip.id, coverClips(plain, clip, item('foto'), [{ points }], { look, amount: 100, shape: 'rect' }));
+        const changed = async (time, from, to) => { const [a, b] = [await draw(plain, time), await draw(covered, time)]; let [sum, count] = [0, 0]; for (let y = 38; y < 52; y += 1) for (let x = Math.round(from * 160); x < to * 160; x += 1) for (let c = 0; c < 3; c += 1) { sum += Math.abs(a[(y * 160 + x) * 4 + c] - b[(y * 160 + x) * 4 + c]); count += 1; } return sum / count; };
+        const [under, away, later] = [await changed(0.02, 0.17, 0.33), await changed(0.02, 0.6, 0.95), await changed(1.98, 0.67, 0.83)];
+        expect(under > 0.2 && later > 0.2, `${look}: a área não mudou (${under.toFixed(2)} no começo, ${later.toFixed(2)} no fim).`); expect(away < 1, `${look}: mudou fora da área (${away.toFixed(2)}).`);
+      }
+    }];
+    yield ['Cortes curtos', async () => {
+      const words = []; let time = 0; for (let line = 0; line < 14; line += 1) { for (const w of (line === 6 ? 'Você sabia que o maior erro é esse?' : 'hoje a gente fala mais um pouco sobre isso aqui.').split(' ')) { words.push({ w, s: time, e: time + 0.3 }); time += 0.36; } time += 0.5; }
+      const list = suggestCuts(words, { range: [10, 30] }); expect(list.length > 0 && list[0].title.startsWith('Você sabia'), `Primeira sugestão: ${list[0]?.title}`);
+      const part = P.excerpt(projectOf([clipOf('video'), { ...P.textClip('oi'), start: 0.5, out: 2 }]), 1, 2); expect(!problemsOf(part, media).length, problemsOf(part, media).join('\n')); near(P.projectEnd(part), 1, 0.01, 'Duração do trecho');
+    }];
+    yield ['Minha marca', async () => {
+      const brand = { ...EMPTY_BRAND, colors: ['#22b455', '#1f8fff'], font: 'Arial' }; const files = { logo: item('vidro'), opening: item('cenas'), closing: item('foto') }; const all = { logo: true, ends: true, texts: true };
+      const once = dress({ ...projectOf([clipOf('video'), { ...P.textClip('oi'), start: 1, out: 1 }]), magnet: true }, brand, files, all); const twice = dress(once, brand, files, all);
+      for (const project of [once, twice]) { const wrong = problemsOf(project, media); expect(!wrong.length, wrong.join('\n')); expect(project.clips.filter(clip => clip.brand).length === 3, `${project.clips.filter(clip => clip.brand).length} partes da marca, esperado 3.`); }
+      const time = item('cenas').duration + 1; expect(difference(await draw(once, time), await draw({ ...once, clips: once.clips.filter(clip => clip.brand !== 'logo') }, time)) > 0.05, 'A logo não apareceu.');
+    }];
+    yield ['O mesmo vídeo em outros formatos', async () => {
+      for (const ratio of ['9:16', '1:1', '4:5']) for (const fit of ['fill', 'blur']) { const project = shaped(projectOf([clipOf('foto')]), media, ratio, fit); const { width, height } = P.frameSize(project.canvas, 90); const pixels = await draw(project, 1, { width, height }); const corner = [0, 1, 2].reduce((sum, c) => sum + pixels[(2 * width + 2) * 4 + c], 0); expect(!blank(pixels) && corner > 6, `${ratio}, ${fit}: sobrou borda preta.`); }
+    }];
+    yield ['Zoom nos cliques e peças da gravação', async () => {
+      const parts = lineUp([{ began: 1000, duration: 5 }, { began: 1200, duration: 5 }]); near(parts[0].in, 0.2, 1e-6, 'Começo da tela'); near(parts[1].in, 0, 1e-6, 'Começo da webcam');
+      const kf = zoomKeys([[1.5, 0.9, 0.1]], { from: 0, to: 3, media: item('foto'), canvas: P.createProject().canvas }); expect(kf && difference(await draw(projectOf([clipOf('foto')]), 1.8), await draw(projectOf([clipOf('foto', { kf })]), 1.8)) > 0.3, 'O zoom não mudou a imagem.');
+    }];
+    yield ['Miniatura', async () => {
+      const { RECIPES, SHAPES_OF_COVER, pack, paintCover } = await import('../ui/thumbnail.js'); const pixels = await draw(projectOf([clipOf('foto')]), 1, { width: 640, height: 360 }); const picture = new OffscreenCanvas(640, 360); picture.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels), 640, 360), 0, 0);
+      let biggest = 0;
+      for (const [, , width, height] of SHAPES_OF_COVER) for (const [id, , look, words] of RECIPES) {
+        const canvas = new OffscreenCanvas(width, height); const boxes = paintCover(canvas.getContext('2d'), { picture, cut: null, look: { rim: 0, ...look }, items: [{ id: 't', ...words, text: { ...words.text, content: 'Título de teste' } }] });
+        expect(boxes[0].w > 20 && boxes[0].w < width * 1.3, `${id} em ${width}×${height}: título com ${Math.round(boxes[0].w)} px.`); const file = await pack(canvas, 'jpg'); biggest = Math.max(biggest, file.size); expect(file.size < 2e6, `${id}: ${file.size} bytes, acima do limite do YouTube.`);
+      }
+      return `Até ${Math.round(biggest / 1000)} KB.`;
+    }];
     yield ['Recorte de pessoas', async () => { const { exactCutout } = await import('../engine/vision.js'); const cutout = await exactCutout(); const project = projectOf([clipOf('foto', { cutout: true })]); const maker = new FrameMaker(project, media, 160, 90, { cutout }); try { await maker.pixels(1); expect(!maker.renderer.gl.getError(), 'Erro da placa de vídeo no recorte.'); } finally { maker.close(); } }];
     yield ['Reenquadrar', async () => { const { followSubject } = await import('../engine/vision.js'); const result = await followSubject(item('video'), 0, 1, null, null); expect(result.points.length >= 4 && result.points.every(point => point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1), `Pontos: ${JSON.stringify(result.points.slice(0, 3))}`); }];
     yield ['Igualar a cor', async () => {
@@ -471,7 +514,8 @@ export const LIMITS = [
   'Combina os recursos dois a dois. Um defeito que só aparece com três ou mais recursos juntos pode escapar; as sessões ao acaso acham parte deles.',
   'Usa arquivos de teste curtos, feitos pelo próprio programa. Um arquivo seu com formato raro só é testado se estiver no projeto aberto.',
   'Confere se algo quebra, some, trava ou sai com medida errada. Não julga se o resultado ficou bonito.',
-  'Não usa AI Hub, Media Hub, YouTube, microfone, instalador nem desinstalador.',
+  'Não usa AI Hub, Media Hub, YouTube, microfone, webcam, instalador nem desinstalador. A gravação de tela só é listada, nunca iniciada.',
+  'Não tem rostos de verdade para testar: confere se o detector abre, não se ele acha todo mundo.',
 ];
 
 /** Text to hand over to whoever is going to fix the program. */
