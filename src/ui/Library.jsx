@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Blend, BookmarkPlus, Captions, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Volume2 } from 'lucide-react';
+import { Blend, BookmarkPlus, Captions, Eraser, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Volume2 } from 'lucide-react';
 import { CAPTION_STYLES, EFFECTS, FILTERS, LAYOUTS, SHAPES, STICKERS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
@@ -17,8 +17,10 @@ import { Button, Color, Empty, Select, Slider, Toggle, Row, Tool, cx, dragOut, o
 import { applyFilter, applyLayout, applyTransition, insertPayload, longest, playAround, toggleEffect } from './payload.js';
 import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';
+import Memes, { drawOver, keepPictures } from './Memes.jsx';
 import { SoundLibrary } from './Sounds.jsx';
-import { t } from './text.js';
+import { FILLER_PROMPT, findFillers } from '../core/fillers.js';
+import { getLanguage, t } from './text.js';
 
 /** A panel with its own index on the left: the parts of the subject, one at a time. */
 function Split({ options, value, onChange, foot = [], label, children }) {
@@ -53,6 +55,8 @@ function MediaCard({ media, used }) {
     [media.missing ? t('Localizar arquivo') : t('Trocar arquivo'), () => S.replaceMedia(media.id)],
     media.type === 'video' && !media.proxyPath ? [t('Criar prévia leve'), () => S.lighten(media, true), { disabled: media.missing }] : undefined,
     media.type === 'audio' ? [t('Guardar em Meus sons'), () => S.keepSounds([media.path]), { disabled: media.missing }] : undefined,
+    media.type === 'image' ? [t('Desenhar por cima'), () => drawOver(media.path, media.name.replace(/\.\w+$/, '')), { disabled: media.missing }] : undefined,
+    media.type === 'image' ? [t('Guardar em Meus memes'), () => keepPictures([media.path]), { disabled: media.missing }] : undefined,
     null, [t('Tirar da biblioteca'), () => S.removeMedia([media.id]), { danger: true }],
   ]);
   const details = [media.duration > 0 && formatTime(media.duration), media.width && media.type !== 'audio' && `${media.width}×${media.height}`].filter(Boolean).join(' · ');
@@ -99,10 +103,11 @@ const firstText = s => P.clipById(s.project, s.selection.find(id => P.clipById(s
 export function TextPanel() {
   const clip = S.useStore(firstText); const mine = useOwn('text');
   const [part, setPart] = useState('');
-  return <Split label={t('Texto')} value={part} onChange={setPart} options={[['', 'Modelos'], ['own', 'Meus textos']]}>
+  return <Split label={t('Texto')} value={part} onChange={setPart} options={[['', 'Modelos'], ['own', 'Meus textos'], ['memes', 'Memes']]}>
+    {part === 'memes' && <Memes/>}
     {part === 'own' ? <><OwnActions kind="text" clip={clip} hint="Aceita estilos do Edit Master e fontes TTF, OTF ou WOFF. As fontes aparecem na lista de fontes do texto."/>
       <div className="tiles">{mine.map(item => <TextTile key={item.id} style={item.text} name={item.name} menu={ownMenu(item)} payload={{ kind: 'text', style: item.id }} onAdd={() => insertPayload({ kind: 'text', style: item.id })}/>)}</div></>
-      : <><Button className="wide" icon={Plus} onClick={() => insertPayload({ kind: 'text', style: 'simples' })}>{t('Adicionar texto')}</Button>
+      : part === '' && <><Button className="wide" icon={Plus} onClick={() => insertPayload({ kind: 'text', style: 'simples' })}>{t('Adicionar texto')}</Button>
     <div className="tiles">{TEXT_STYLES.map(([id, name, style]) => <TextTile key={id} style={style} name={name} payload={{ kind: 'text', style: id }} onAdd={() => insertPayload({ kind: 'text', style: id })}/>)}</div></>}</Split>;
 }
 
@@ -222,16 +227,25 @@ export function FiltersPanel() {
 // --- Captions ----------------------------------------------------------------------------
 
 /** Edit the video by editing what was said. */
-function Transcript({ project }) {
-  const [marked, setMarked] = useState(null);
+function Transcript({ project, language, busy }) {
+  const [marked, setMarked] = useState(null); const [extra, setExtra] = useState(null);
   const clips = project.clips.filter(clip => (clip.type === 'video' || clip.type === 'audio') && !clip.muted && !clip.original?.steps.reverse && project.words[clip.original?.mediaId || clip.mediaId]).sort((a, b) => a.start - b.start);
   const parts = clips.map(clip => { const id = clip.original?.mediaId || clip.mediaId; const clock = C.originalClock(clip, id); return { clip, clock, words: project.words[id].filter(word => clock.from((word.s + word.e) / 2) > clip.in && clock.from((word.s + word.e) / 2) < clip.out) }; });
   const span = marked && [Math.min(marked.from, marked.to), Math.max(marked.from, marked.to)];
   const seek = (part, word) => S.getPlayer()?.seek(part.clip.start + S.localAt(part.clip, S.clamp(part.clock.from(word.s), part.clip.in, part.clip.out)) + 0.01);
-  if (!parts.some(part => part.words.length)) return <p className="hint">{t('Transcreva primeiro para cortar o vídeo pelo texto.')}</p>;
-  const cutMarked = () => { const words = parts.find(part => part.clip.id === marked.clip).words; Tools.cutWords(marked.clip, [[words[span[0]].s, words[span[1]].e]]); setMarked(null); };
-  return <div className="transcript">{parts.map(part => <p key={part.clip.id}>{part.words.map((word, index) => <span key={index} className={cx(marked?.clip === part.clip.id && index >= span[0] && index <= span[1] && 'marked')}
-    onPointerDown={() => { setMarked({ clip: part.clip.id, from: index, to: index }); seek(part, word); }} onPointerEnter={event => { if (event.buttons === 1 && marked?.clip === part.clip.id) setMarked({ ...marked, to: index }); }}>{word.w} </span>)}</p>)}
+  const speech = language === 'auto' ? getLanguage().slice(0, 2) : language;
+  // Transcribed again, this time asking for what is usually left out.
+  const look = async () => { if (await Tools.autoCaptions(language, { onlyWords: true, prompt: FILLER_PROMPT[speech] || FILLER_PROMPT.pt })) setExtra(new Set()); };
+  const spoken = new Map(parts.map(part => [part.clip.id, extra ? findFillers(part.words, speech).filter(index => !extra.has(`${part.clip.id}:${index}`)) : []]));
+  const count = [...spoken.values()].reduce((sum, list) => sum + list.length, 0);
+  const keep = key => setExtra(old => new Set([...old, key]));
+  const cutFillers = () => { Tools.cutWords(parts.map(part => [part.clip.id, spoken.get(part.clip.id).map(index => [part.words[index].s, part.words[index].e])]).filter(([, ranges]) => ranges.length)); setExtra(null); };
+  const hesitations = <><Button icon={Eraser} disabled={busy} onClick={look}>{t('Marcar hesitações')}</Button>
+    {extra && (count ? <div className="fillers"><span>{t('{n} hesitação(ões) marcada(s). Clique em uma para deixar no vídeo.', { n: count })}</span><Button kind="danger" icon={Trash2} onClick={cutFillers}>{t('Cortar as hesitações')}</Button></div> : <p className="hint">{t('Nenhuma hesitação foi encontrada. O Whisper às vezes deixa de escrever um “é…” mais curto.')}</p>)}</>;
+  if (!parts.some(part => part.words.length)) return <>{hesitations}<p className="hint">{t('Transcreva primeiro para cortar o vídeo pelo texto.')}</p></>;
+  const cutMarked = () => { const words = parts.find(part => part.clip.id === marked.clip).words; Tools.cutWords([[marked.clip, [[words[span[0]].s, words[span[1]].e]]]]); setMarked(null); };
+  return <div className="transcript">{hesitations}{parts.map(part => <p key={part.clip.id}>{part.words.map((word, index) => <span key={index} className={cx(spoken.get(part.clip.id).includes(index) && 'filler', marked?.clip === part.clip.id && index >= span[0] && index <= span[1] && 'marked')}
+    onPointerDown={() => { seek(part, word); if (spoken.get(part.clip.id).includes(index)) keep(`${part.clip.id}:${index}`); else setMarked({ clip: part.clip.id, from: index, to: index }); }} onPointerEnter={event => { if (event.buttons === 1 && marked?.clip === part.clip.id) setMarked({ ...marked, to: index }); }}>{word.w} </span>)}</p>)}
     <Button kind="danger" icon={Trash2} disabled={!marked} onClick={cutMarked}>{t('Cortar o trecho marcado')}</Button></div>;
 }
 
@@ -252,7 +266,7 @@ export function CaptionsPanel({ simple }) {
       <Row label={t('Destacar a palavra falada')}><Toggle label={t('Destacar a palavra falada')} value={Boolean(mark)} onChange={on => Tools.setCaptionLook({ mark: on ? { mode: 'color', color: '#ffd60a' } : null })}/></Row>
       {mark && <Row label={t('Destaque')}><Select label={t('Destaque')} value={mark.mode} onChange={mode => Tools.setCaptionLook({ mark: { ...mark, mode } })} options={[['color', t('Cor')], ['box', t('Caixa')], ['reveal', t('Surgir')]]}/><Color label={t('Cor do destaque')} value={mark.color} onChange={color => Tools.setCaptionLook({ mark: { ...mark, color } })}/></Row>}</>}
     {part === 'second' && <><Translator/><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button></div></>}
-    {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project}/></>}
+    {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project} language={language} busy={busy}/></>}
     {part === 'list' && (captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>
       <div><textarea rows={1} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>
       <Tool icon={Trash2} label={t('Excluir')} onClick={() => S.edit(current => P.removeClips(current, [clip.id]))}/></li>)}</ul> : <p className="hint">{t('Nenhuma legenda ainda.')}</p>)}

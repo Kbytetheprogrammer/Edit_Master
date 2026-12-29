@@ -1091,6 +1091,17 @@ fn pictures_add(files: &[String]) -> Outcome<Value> {
     }
     pictures()
 }
+/// A picture made in the program, drawn or written over another one.
+fn pictures_save(name: &str, width: u32, height: u32, pixels: &[u8]) -> Outcome<Value> {
+    if width == 0 || height == 0 || width > 4096 || height > 4096 { return Err("Imagem de tamanho inválido.".into()); }
+    let folder = own_pictures();
+    fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta: {error}"))?;
+    let clean: String = name.chars().map(|letter| if letter.is_alphanumeric() || " -_()".contains(letter) { letter } else { ' ' }).take(60).collect();
+    let stem = if clean.trim().is_empty() { "meme" } else { clean.trim() };
+    let mut place = folder.join(format!("{stem}.png")); let mut number = 2;
+    while place.exists() { place = folder.join(format!("{stem} {number}.png")); number += 1; }
+    save_still(&place.to_string_lossy(), width, height, pixels)
+}
 fn pictures_remove(path: &str) -> Outcome<Value> {
     let target = real_path(Path::new(path)).map_err(|_| "Arquivo não encontrado.")?;
     if real_path(&own_pictures()).ok().as_deref() != target.parent() { return Err("Este arquivo não é de Meus memes.".into()); }
@@ -1229,6 +1240,7 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "sound_done" => sound_done(&text("name"), input["rate"].as_u64().unwrap_or(44_100) as u32, input["keep"].as_bool().unwrap_or(true))?,
         "pictures" => pictures()?,
         "pictures_add" => pictures_add(&args::<Vec<String>>(input["paths"].clone())?)?,
+        "pictures_save" => pictures_save(&text("name"), input["width"].as_u64().unwrap_or(0) as u32, input["height"].as_u64().unwrap_or(0) as u32, body)?,
         "pictures_remove" => pictures_remove(&text("path"))?,
         "samples" => samples(input["clear"].as_bool().unwrap_or(false))?,
         "derived" => derived_files(args(input["keep"].clone())?)?,

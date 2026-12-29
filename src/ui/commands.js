@@ -51,7 +51,7 @@ export const COMMANDS = {
   ungroup: ['Desagrupar', 'Ctrl+Shift+G', S.ungroup, has],
   compound: ['Criar clipe composto', 'Alt+G', S.compound, has],
   openCompound: ['Editar dentro do clipe composto', 'Alt+Enter', () => S.openCompound(S.selectedClips().find(clip => clip.type === 'compound').id), s => S.selectedClips().some(clip => clip.type === 'compound') && Boolean(s)],
-  closeCompound: ['Sair do clipe composto', 'Alt+Backspace', () => S.closeCompound(), s => s.nest.length > 0],
+  closeCompound: ['Sair do clipe composto', 'Alt+Delete', () => S.closeCompound(), s => s.nest.length > 0],
   cameras: ['Juntar câmeras', 'Alt+C', () => joinCameras(), s => s.selection.length > 1],
   ...Object.fromEntries([1, 2, 3, 4].map(number => [`camera${number}`, [`Câmera ${number}`, String(number), () => chooseCamera(number - 1), s => (cameraClip(s.project, S.now())?.multi.angles.length || 0) >= number]])),
   split: ['Dividir', 'S', S.split],

@@ -14,6 +14,7 @@ import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSe
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
 import { stopSound } from './ui/Sounds.jsx';
+import { lineBusy } from './ui/exportJobs.js';
 import { t } from './ui/text.js';
 
 // Loaded on first use, so the program opens quickly.
@@ -25,6 +26,9 @@ const StockHub = lazy(() => import('./StockHub.jsx'));
 const YouTubePublish = lazy(() => import('./YouTubePublish.jsx'));
 const Diagnostics = lazy(() => import('./diagnostics/Diagnostics.jsx'));
 const HelpCenter = lazy(() => import('./HelpCenter.jsx'));
+const QueueDialog = lazy(() => import('./ui/Export.jsx').then(module => ({ default: module.QueueDialog })));
+const DrawDialog = lazy(() => import('./ui/Draw.jsx'));
+const ReportDialog = lazy(() => import('./ui/Report.jsx'));
 
 /** First opening: which mode to use. */
 function Welcome() {
@@ -92,6 +96,9 @@ function Dialogs() {
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
   if (name === 'advice') return <AdviceDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
+  if (name === 'queue') return <QueueDialog onClose={() => onClose()}/>;
+  if (name === 'draw') return <DrawDialog onClose={() => onClose()} {...props}/>;
+  if (name === 'report') return <ReportDialog onClose={() => onClose()}/>;
   if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter {...props}/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
 }
@@ -120,7 +127,7 @@ async function closeProgram() {
   await command('close_program', { request: { background: wait, open: t('Abrir o Edit Master'), quit: t('Sair de vez') } }).catch(() => getCurrentWindow().destroy());
 }
 function BackgroundDialog({ onClose }) {
-  return <Dialog title={t('Deixar o Edit Master pronto?')} size="small" onClose={() => onClose(null)} footer={<><Button onClick={() => onClose('off')}>{t('Fechar de vez')}</Button><Button kind="primary" autoFocus onClick={() => onClose('on')}>{t('Deixar pronto')}</Button></>}>
+  return <Dialog title={t('O Edit Master vai ficar pronto para a próxima vez')} size="small" onClose={() => onClose(null)} footer={<><Button onClick={() => onClose('off')}>{t('Prefiro fechar de vez')}</Button><Button kind="primary" autoFocus onClick={() => onClose('on')}>{t('Entendi')}</Button></>}>
     <p>{t('Ele fica parado perto do relógio, usando pouca memória, e abre quase na hora da próxima vez.')}</p><p className="hint">{t('Dá para trocar depois em Configurações, Otimização.')}</p></Dialog>;
 }
 
@@ -171,7 +178,7 @@ export default function App() {
         else document.documentElement.classList.remove('dropping');
         if (payload.type === 'drop' && inside) S.importPaths(payload.paths);
       }),
-      getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); if (S.getState().dialog?.name === 'leave') return; if (await S.leave()) await closeProgram(); }),
+      getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); if (S.getState().dialog?.name === 'leave') return; if (lineBusy()) { S.openPanel('queue'); S.notify(t('Ainda há vídeo na fila. Espere terminar ou cancele para fechar.')); return; } if (await S.leave()) await closeProgram(); }),
     ];
     return () => stops.forEach(stop => stop.then(end => end()).catch(() => {}));
   }, []);

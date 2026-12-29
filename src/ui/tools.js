@@ -49,25 +49,25 @@ export async function fetchWhisper(id) {
 export async function removeModel(kind, name) { try { await engine('model_remove', { kind, name }); } catch (error) { S.fail(t('Não foi possível remover o modelo.'), error); } await S.loadModels(); }
 
 /** Transcribe on this computer, with the time of each word. Returns the words by file. */
-async function transcribe(targets, language) {
+async function transcribe(targets, language, prompt = '') {
   await fetchWhisper(getSettings().captions.quality);
   const { whisper, model } = whisperPaths();
   if (!whisper || !model) throw new Error('O Whisper não está instalado. Instale em Configurações, Componentes.');
   const found = {};
   for (const { media, from, to } of targets) {
-    const srt = await S.runTask(t('Transcrevendo “{name}”', { name: media.name }), (report, watch) => longJob('words', { path: media.path, start: from, duration: to - from, whisper, model, language }, report, watch));
+    const srt = await S.runTask(t('Transcrevendo “{name}”', { name: media.name }), (report, watch) => longJob('words', { path: media.path, start: from, duration: to - from, whisper, model, language, prompt }, report, watch));
     const words = C.wordsFromSrt(parseSrt(srt, media.id)).map(word => ({ w: word.w, s: +(word.s + from).toFixed(3), e: +(word.e + from).toFixed(3) })).filter(word => !/^\[.*\]?$|^\(.*\)$|^♪/.test(word.w));
     found[media.id] = [...(S.getState().project.words[media.id] || []).filter(word => word.e <= from || word.s >= to), ...words].sort((a, b) => a.s - b.s);
   }
   return found;
 }
 
-export async function autoCaptions(language = 'auto', { onlyWords = false } = {}) {
+export async function autoCaptions(language = 'auto', { onlyWords = false, prompt = '' } = {}) {
   const { project, selection } = S.getState();
   const all = project.clips.filter(clip => (clip.type === 'video' || clip.type === 'audio') && soundOf(clip) && !clip.muted && !P.trackOf(project, clip)?.muted && !clip.original?.steps.reverse);
   const chosen = all.filter(clip => selection.includes(clip.id));
   const speaking = chosen.length ? chosen : all.filter(clip => clip.type === 'video').length ? all.filter(clip => clip.type === 'video') : all;
-  if (!speaking.length) { S.notify(t('Coloque na linha do tempo um vídeo ou áudio com fala.')); return; }
+  if (!speaking.length) { S.notify(t('Coloque na linha do tempo um vídeo ou áudio com fala.')); return false; }
   const ranges = new Map();
   for (const clip of speaking) {
     const id = clip.original?.mediaId || clip.mediaId;
@@ -77,16 +77,17 @@ export async function autoCaptions(language = 'auto', { onlyWords = false } = {}
     ranges.set(id, { media: S.mediaOf(id), from: Math.min(from, known?.from ?? from), to: Math.max(to, known?.to ?? to) });
   }
   try {
-    const found = await transcribe([...ranges.values()], language);
-    if (!Object.values(found).some(words => words.length)) { S.notify(t('Nenhuma fala foi encontrada.')); return; }
+    const found = await transcribe([...ranges.values()], language, prompt);
+    if (!Object.values(found).some(words => words.length)) { S.notify(t('Nenhuma fala foi encontrada.')); return false; }
     S.edit(current => {
       let next = { ...current, words: { ...current.words, ...found } };
       if (onlyWords) return next;
       for (const [mediaId, words] of Object.entries(found)) next = C.replaceCaptions(next, C.placeCues(next, mediaId, C.groupWords(words), captionLook(), captionPlace()), mediaId);
       return next;
     });
-    S.notify(t('Transcrição pronta. Confira os nomes próprios.'), 'ok');
-  } catch (error) { S.fail(t('A transcrição não terminou.'), error); }
+    if (!prompt) S.notify(t('Transcrição pronta. Confira os nomes próprios.'), 'ok');
+    return true;
+  } catch (error) { S.fail(t('A transcrição não terminou.'), error); return false; }
 }
 
 /** Captions that came from the AI Hub, in the time of the file. */
@@ -135,13 +136,14 @@ export async function exportSrt(second = false) {
   try { await engine('write_text', { path: /\.srt$/i.test(path) ? path : `${path}.srt`, text: `${C.makeSrt(cues)}\n` }); S.notify(t('Legenda salva.'), 'ok'); } catch (error) { S.fail(t('Não foi possível salvar a legenda.'), error); }
 }
 
-/** Cut the montage by removing words of the speech. */
-export function cutWords(clipId, ranges) {
-  S.edit(project => {
-    const clip = P.clipById(project, clipId);
+/** Cut the montage by removing words of the speech. `cuts`: [[clipId, [[from, to]]]], all in one step to undo. */
+export function cutWords(cuts) {
+  S.edit(project => cuts.reduce((next, [clipId, ranges]) => {
+    const clip = P.clipById(next, clipId);
+    if (!clip) return next;
     const clock = C.originalClock(clip, clip.original?.mediaId || clip.mediaId);
-    return P.removeSourceRanges(project, clipId, ranges.map(([from, to]) => [clock.from(from), clock.from(to)]));
-  });
+    return P.removeSourceRanges(next, clipId, ranges.map(([from, to]) => [clock.from(from), clock.from(to)]));
+  }, project));
 }
 
 // --- Sound -------------------------------------------------------------------------------
@@ -219,6 +221,37 @@ function addSound(file, name, at) {
 export async function speak(text, voice, rate) {
   try { addSound(await S.runTask(t('Gerando a fala'), () => engine('speak', { text, voice, rate })), text.slice(0, 30), S.now()); return true; }
   catch (error) { S.fail(t('Não foi possível gerar a fala.'), error); return false; }
+}
+
+/** The voice in one clip and everything else in another. The first time, the network that does it is downloaded. */
+export async function splitVoice() {
+  const clip = S.selectedClips().find(soundOf);
+  if (!clip) { S.notify(t('Selecione um clipe com som.')); return; }
+  const media = S.mediaOf(clip.mediaId);
+  try {
+    if (!(S.getState().models || await S.loadModels())?.separation?.here) {
+      await S.runTask(t('Baixando a separação de voz ({n} MB)', { n: 35 }), (report, watch) => longJob('model_fetch', { kind: 'separation', name: '' }, report, watch));
+      await S.loadModels();
+    }
+    const { separateSound } = await import('../engine/separate.js');
+    const { treated } = await import('../engine/processing.js');
+    const found = await S.runTask(t('Separando voz e música de “{name}”', { name: clip.name }), (report, watch) => separateSound({ path: media.path, start: clip.in, duration: clip.out - clip.in }, report, watch.signal));
+    const parts = [[t('Voz'), found.voice], [t('Música e fundo'), found.music]].map(([name, file]) => ({ id: P.uid(), name: `${name}: ${clip.name}`, type: 'audio', path: file.path, size: file.bytes, duration: file.duration, hasAudio: true, derived: true }));
+    S.setState(s => ({ media: [...s.media, ...parts] }));
+    S.edit(project => {
+      const current = P.clipById(project, clip.id);
+      if (!current) return project;
+      const { volume } = current.p || {};
+      const clips = parts.map(part => {
+        const { in: from, out, kf } = treated({ ...current, original: undefined }, part.id, {}, part.duration);
+        return { ...P.newClip('audio'), mediaId: part.id, name: part.name, in: from, out, speed: current.speed, curve: current.curve, p: volume === undefined ? {} : { volume }, kf: kf?.volume ? { volume: kf.volume } : undefined, eq: current.eq, fadeIn: current.fadeIn, fadeOut: current.fadeOut };
+      });
+      let next = current.type === 'audio' ? { ...project, clips: project.clips.filter(item => item.id !== clip.id) } : P.updateClips(project, [clip.id], { muted: true });
+      for (const [index, item] of clips.entries()) next = P.addClips(next, [item], { time: current.start, trackId: index ? null : current.type === 'audio' ? current.track : null });
+      return next;
+    });
+    S.notify(t('Voz e música estão em clipes separados.'), 'ok');
+  } catch (error) { S.fail(t('Não foi possível separar o som.'), error); }
 }
 
 // --- Picture -----------------------------------------------------------------------------

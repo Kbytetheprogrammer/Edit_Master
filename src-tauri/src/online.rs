@@ -195,6 +195,8 @@ fn search_one(source: &str, kind: &str, words: &str, page: u64, open_use: bool) 
             }
             Ok(found)
         }
+        // Everything comes in the first page.
+        "imgflip" => if page > 1 { Ok(Vec::new()) } else { Ok(from_imgflip(&read_json(&client, "https://api.imgflip.com/get_memes", &[])?, words)) },
         _ => Ok(from_nasa(&read_json(&client, "https://images-api.nasa.gov/search", &[("q", words), ("media_type", kind), ("page_size", "20"), ("page", &number)])?, kind)),
     }
 }
@@ -206,22 +208,26 @@ struct SearchRequest { query: String, kind: String, #[serde(default)] page: u64,
 /// Ask every free source at the same time. One that fails does not hide what the others found.
 fn search(request: SearchRequest) -> Outcome<Value> {
     let words = request.query.trim().to_string();
-    if words.is_empty() || words.chars().count() > 100 { return Err("Digite uma busca entre 1 e 100 letras.".into()); }
+    let memes = request.kind == "meme";
+    if (words.is_empty() && !memes) || words.chars().count() > 100 { return Err("Digite uma busca entre 1 e 100 letras.".into()); }
     let sources: &[&str] = match request.kind.as_str() {
         "image" => &["openverse", "commons", "nasa"],
+        // Without words, what is popular now.
+        "meme" => if words.is_empty() { &["imgflip"] } else { &["imgflip", "openverse", "commons"] },
         "video" => &["commons", "nasa"],
         "audio" => &["openverse", "commons"],
         _ => return Err("Tipo de mídia desconhecido.".into()),
     };
+    let kind = if memes { "image" } else { request.kind.as_str() };
     let page = request.page.clamp(1, 12);
     let answers: Vec<Outcome<Vec<Found>>> = std::thread::scope(|scope| {
-        let running: Vec<_> = sources.iter().map(|source| scope.spawn(|| search_one(source, &request.kind, &words, page, request.open_use))).collect();
+        let running: Vec<_> = sources.iter().map(|source| scope.spawn(|| search_one(source, kind, &words, page, request.open_use))).collect();
         running.into_iter().map(|run| run.join().unwrap_or_else(|_| Err("A busca foi interrompida.".into()))).collect()
     });
     let mut problems = Vec::new();
     let mut columns = Vec::new();
     for (source, answer) in sources.iter().zip(answers) {
-        match answer { Ok(items) => columns.push(items.into_iter()), Err(error) => problems.push(json!({ "source": match *source { "openverse" => "Openverse", "commons" => "Wikimedia Commons", _ => "NASA" }, "error": error })) }
+        match answer { Ok(items) => columns.push(items.into_iter()), Err(error) => problems.push(json!({ "source": match *source { "openverse" => "Openverse", "commons" => "Wikimedia Commons", "imgflip" => "Imgflip", _ => "NASA" }, "error": error })) }
     }
     // One of each source at a time, so that no source buries the others.
     let mut items: Vec<Found> = Vec::new();
@@ -240,6 +246,18 @@ fn file_name(name: &str, extension: &str) -> String {
     let clean: String = name.chars().map(|letter| if letter.is_alphanumeric() || " -_()".contains(letter) { letter } else { ' ' }).collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(70).collect::<String>();
     format!("{}.{extension}", if clean.trim().is_empty() { "arquivo" } else { clean.trim() })
+}
+
+/// The most used meme pictures of the moment. The site has no search without an account, so the words are looked for here.
+fn from_imgflip(answer: &Value, words: &str) -> Vec<Found> {
+    let words: Vec<String> = words.to_lowercase().split_whitespace().map(str::to_string).collect();
+    list(answer, "/data/memes").iter().map(|item| {
+        let file = text(item, "/url").replacen("http://", "https://", 1);
+        Found {
+            id: format!("imgflip-{}", text(item, "/id")), source: "Imgflip".into(), kind: "image".into(), name: plain(&text(item, "/name")), license: "Imagem de meme, pode ter dono".into(),
+            page_url: format!("https://imgflip.com/memetemplate/{}", text(item, "/id")), preview_url: file.clone(), width: item["width"].as_u64().unwrap_or(0), height: item["height"].as_u64().unwrap_or(0), file, ..Found::default()
+        }
+    }).filter(|item| { let name = item.name.to_lowercase(); opens("image", &extension(&item.file)) && words.iter().all(|word| name.contains(word)) }).collect()
 }
 
 /// The files of one NASA item come in a list. Prefer a good size that is not a giant original.

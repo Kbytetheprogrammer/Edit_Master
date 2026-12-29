@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, MicVocal, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
 import { effectName, transitionOptions } from '../core/own.js';
 import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
 import * as P from '../core/project.js';
@@ -234,7 +234,7 @@ function AudioTab({ clip }) {
   const [low, setLow] = useState(25); const [threshold, setThreshold] = useState(-38); const [minimum, setMinimum] = useState(0.5);
   const steps = stepsOf(clip); const eq = clip.eq || {}; const file = clip.type !== 'compound';
   return <>
-    <Section title={t('Volume')}><Volume clip={clip}/>{clip.type === 'video' && <Button icon={Unlink} onClick={S.detachAudio} disabled={clip.muted}>{t('Separar áudio do vídeo')}</Button>}</Section>
+    <Section title={t('Volume')}><Volume clip={clip}/>{clip.type === 'video' && <Button icon={Unlink} onClick={S.detachAudio} disabled={clip.muted}>{t('Separar áudio do vídeo')}</Button>}{file && <Button icon={MicVocal} title={t('Cria um clipe só com a voz e outro com o resto. Leva um tempo parecido com a metade da duração em um computador fraco.')} onClick={Tools.splitVoice} disabled={busy || clip.muted}>{t('Separar voz e música')}</Button>}</Section>
     {file && <Section title={t('Limpeza e voz')}><Row label={t('Reduzir ruído')}><Toggle label={t('Reduzir ruído')} disabled={busy} value={steps.denoise} onChange={denoise => S.applySteps(clip, { denoise })}/></Row><Row label={t('Igualar o volume')}><Toggle label={t('Igualar o volume')} disabled={busy} value={steps.normalize} onChange={normalize => S.applySteps(clip, { normalize })}/></Row>
       <Row label={t('Efeito de voz')}><Select label={t('Efeito de voz')} disabled={busy} value={steps.voice} onChange={voice => S.applySteps(clip, { voice })} options={VOICES.map(([id, name]) => [id, t(name)])}/></Row></Section>}
     {file && <Section title={t('Equalizador')} open={Boolean(clip.eq)}>{[['low', 'Graves'], ['mid', 'Médios'], ['high', 'Agudos']].map(([id, name]) => <Slider key={id} label={t(name)} value={eq[id] || 0} min={-18} max={18} step={0.5} unit=" dB" onChange={value => patch('eq', { [id]: value })}/>)}</Section>}

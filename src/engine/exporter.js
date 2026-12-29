@@ -121,7 +121,7 @@ export async function exportVideo(project, media, options, report = () => {}, si
     }
     stop(signal);
     maker = new FrameMaker(project, media, width, height, options);
-    encoder = await engine('encoder_open', { path: options.path, width, height, fps: options.fps, format: options.format, codec: options.codec || 'h264', device: options.device || 'cpu', quality: options.quality ?? 20, audio: sound, sources });
+    encoder = await engine('encoder_open', { path: options.path, width, height, fps: options.fps, format: options.format, codec: options.codec || 'h264', device: options.device || 'cpu', quality: options.quality ?? 20, rate: options.rate || 0, audio: sound, sources });
     const total = Math.max(1, Math.round(length * options.fps));
     const buffers = [new Uint8Array(width * height * 1.5), new Uint8Array(width * height * 1.5)];
     let writing = Promise.resolve();

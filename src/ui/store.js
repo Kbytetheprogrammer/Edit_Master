@@ -15,7 +15,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, own: 0, ownFonts: [], testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, own: 0, ownFonts: [], testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -544,7 +544,7 @@ export const goHome = async () => { if (await leave()) setState({ ...fresh(), sc
 export async function loadModels() { try { setState({ models: await engine('models') }); } catch { /* the list stays unknown */ } return state.models; }
 
 /** Name of the card that draws, as the browser inside the program sees it. */
-function drawingCard() {
+export function drawingCard() {
   const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
   const info = gl?.getExtension('WEBGL_debug_renderer_info');
   const name = graphicsName(gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'software');
