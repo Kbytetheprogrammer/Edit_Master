@@ -17,7 +17,7 @@ function Handles({ frame }) {
   const [bounds, setBounds] = useState(null);
   const [lines, setLines] = useState([]);
   const clip = selection.length === 1 ? P.clipById(project, selection[0]) : null;
-  const id = clip && clip.type !== 'audio' && clip.type !== 'adjust' ? clip.id : null;
+  const id = clip && clip.type !== 'audio' && (clip.type !== 'adjust' || clip.mask) ? clip.id : null;
   useEffect(() => {
     const read = () => { const next = id ? S.getPlayer()?.renderer.bounds.get(id) || null : null; setBounds(old => (old === next || (old && next && ['cx', 'cy', 'w', 'h', 'rotation'].every(name => Math.abs(old[name] - next[name]) < 1e-4) && String(old.crop) === String(next.crop)) ? old : next)); };
     read();

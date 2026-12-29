@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Blend, BookmarkPlus, Captions, Eraser, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Video, Volume2 } from 'lucide-react';
+import { Blend, BookmarkPlus, Captions, Eraser, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, ScanFace, Search, Shapes, SlidersHorizontal, Sparkles, Square, SquareDashed, Trash2, Type, Video, Volume2 } from 'lucide-react';
 import { CAPTION_STYLES, EFFECTS, FILTERS, LAYOUTS, SHAPES, STICKERS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
+import { COVERS } from '../core/censor.js';
 import { ownItems } from '../core/own.js';
 import { formatTime } from '../core/time.js';
 import { onThumbnail, thumbnail } from '../engine/thumbs.js';
@@ -13,7 +14,7 @@ import * as Tools from './tools.js';
 import { chooseOwn, dropOwn, keepClip, loadOwn, saveOwn } from './own.js';
 import { run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
-import { Button, Color, Empty, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
+import { Button, Chips, Color, Empty, Select, Slider, Toggle, Row, Tool, cx, dragOut, openMenu } from './kit.jsx';
 import { applyFilter, applyLayout, applyTransition, insertPayload, longest, newProgressBar, playAround, toggleEffect } from './payload.js';
 import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';
@@ -209,12 +210,24 @@ export function TransitionsPanel() {
   </Split>;
 }
 const firstPicture = s => P.clipById(s.project, s.selection.find(id => { const clip = P.clipById(s.project, id); return clip && clip.type !== 'audio'; }));
+/** Faces, plates, names on a screen: covered by a layer that walks with them. */
+function Hiding() {
+  const busy = S.useStore(s => s.tasks.length > 0); const { tracking } = useSettings().power;
+  const [look, setLook] = useState('blur'); const [amount, setAmount] = useState(70);
+  if (!tracking) return <Empty title={t('Este recurso está desligado')}><p>{t('Ele é pesado para computadores mais fracos.')}</p><Button onClick={() => S.openPanel('settings', { page: 'power' })}>{t('Abrir Otimização')}</Button></Empty>;
+  return <><Chips label={t('Como esconder')} value={look} onChange={setLook} options={COVERS.map(([id, name]) => [id, t(name)])}/>
+    <Slider label={t('Força')} value={amount} base={70} min={20} max={100} unit="%" onChange={setAmount}/>
+    <Button kind="primary wide" icon={ScanFace} disabled={busy} onClick={() => Tools.hideFaces({ look, amount })}>{t('Esconder os rostos do vídeo')}</Button>
+    <p className="hint">{t('Procura todos os rostos e acompanha cada um. Para mostrar uma pessoa, apague a camada dela.')}</p>
+    <Button className="wide" icon={SquareDashed} disabled={busy} onClick={() => Tools.hideArea({ look, amount })}>{t('Esconder uma placa ou outra coisa')}</Button>
+    <p className="hint">{t('Pare onde ela aparece bem e desenhe um quadro em volta. O desfoque segue a placa para frente e para trás.')}</p></>;
+}
 export function EffectsPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();
   const [group, setGroup] = S.usePart('effects', ''); const inside = groupOf(EFFECT_GROUPS, group); const mine = useOwn('effect', 'look');
-  return <Split label={t('Efeitos')} value={group} onChange={setGroup} options={[...EFFECT_GROUPS, ['own', 'Meus']]}>
+  return <Split label={t('Efeitos')} value={group} onChange={setGroup} options={[...EFFECT_GROUPS, ['hide', 'Esconder rosto ou placa'], ['own', 'Meus']]}>{group === 'hide' ? <Hiding/> : <>
     {group === 'own' && <OwnActions kind="effect" clip={clip} hint="Aceita efeitos .glsl do Shadertoy com uma imagem só e estilos do Edit Master."/>}<p className="hint">{clip ? t('O clique liga ou desliga no clipe selecionado.') : t('Sem seleção, o efeito vai para o clipe sob o cursor.')}</p>
-    <div className="tiles">{(group === 'own' ? mine.map(item => [item.id, item.name, item]) : EFFECTS.filter(item => !inside || inside.includes(item[0]))).map(([id, name, item]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} menu={group === 'own' ? ownMenu(item) : undefined} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></Split>;
+    <div className="tiles">{(group === 'own' ? mine.map(item => [item.id, item.name, item]) : EFFECTS.filter(item => !inside || inside.includes(item[0]))).map(([id, name, item]) => <EffectTile key={id} kind="effect" id={id} name={name} sample={sample} menu={group === 'own' ? ownMenu(item) : undefined} active={clip?.fx?.some(effect => effect.id === id)} onPick={toggleEffect}/>)}</div></>}</Split>;
 }
 export function FiltersPanel() {
   const clip = S.useStore(firstPicture); const sample = useSample();

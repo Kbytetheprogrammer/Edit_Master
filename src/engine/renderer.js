@@ -344,7 +344,10 @@ export class Renderer {
       this.gl.disable(this.gl.BLEND);
       this.draw(copy);
       const treated = this.treat({ texture: copy.texture, width: fw, height: fh }, item, fw, fh, resources);
-      this.put(accumulator, treated.texture, { ...item, scale: 1, rotation: 0, flipH: false, flipV: false }, { cx: fw / 2, cy: fh / 2, w: fw, h: fh });
+      // A layer with a mask can walk over the picture: position and size are of the mask.
+      const mask = item.mask && { ...item.mask, x: item.mask.x + item.x, y: item.mask.y + item.y, w: item.mask.w * item.scale, h: item.mask.h * item.scale };
+      if (top && mask) this.bounds.set(item.id, { cx: 0.5 + mask.x / 100, cy: 0.5 + mask.y / 100, w: mask.w / 100, h: mask.h / 100, rotation: mask.rotation, crop: [0, 0, 0, 0] });
+      this.put(accumulator, treated.texture, { ...item, mask, scale: 1, rotation: 0, flipH: false, flipV: false }, { cx: fw / 2, cy: fh / 2, w: fw, h: fh });
       this.release(copy); this.release(treated.borrowed);
       return;
     }

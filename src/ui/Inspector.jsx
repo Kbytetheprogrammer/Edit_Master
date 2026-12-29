@@ -336,7 +336,7 @@ export default function Inspector() {
           {clip.multi && <CameraSection clip={clip}/>}
           {clip.text && <Section title={t('Texto')}><TextContent clip={clip}/><TextStyle clip={clip}/></Section>}
           {clip.shape && <ShapeStyle clip={clip}/>}
-          {clip.type !== 'audio' && clip.type !== 'adjust' && <Section title={t('Posição e tamanho')}><Transform clip={clip}/></Section>}
+          {clip.type !== 'audio' && (clip.type !== 'adjust' || clip.mask) && <Section title={t('Posição e tamanho')}><Transform clip={clip}/></Section>}
           {clip.type !== 'audio' && <Section title={t('Mesclagem')} open={Boolean(clip.blend)}><Row label={t('Modo')}><Select label={t('Modo')} value={clip.blend || 'normal'} onChange={blend => S.update({ blend: blend === 'normal' ? undefined : blend })} options={BLENDS.map(([id, name]) => [id, t(name)])}/></Row>{clip.type === 'adjust' && <Param clip={clip} name="opacity"/>}</Section>}
           {picture && <><Background clip={clip}/><CropBox clip={clip}/></>}
           {clip.type !== 'audio' && <Mask clip={clip}/>}

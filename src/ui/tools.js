@@ -4,6 +4,7 @@ import { command, engine, errorText, longJob } from '../api.js';
 import { parseSrt } from '../editing.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
+import { addCovers, coverClips } from '../core/censor.js';
 import { translateCues } from '../core/bilingual.js';
 import { CAPTION_STYLES } from '../core/catalog.js';
 import { clamp, durationOf, endOf, localAt, sourceAt } from '../core/time.js';
@@ -268,25 +269,77 @@ export async function cutScenes() {
   } catch (error) { S.fail(t('Não foi possível analisar o vídeo.'), error); }
 }
 
+const videoAt = (project, time, not) => project.clips.filter(clip => clip.type === 'video' && clip.id !== not && time >= clip.start && time < endOf(clip))[0];
+/** The part of the picture inside a square drawn on the monitor, or null over a turned video. */
+function insidePicture(video, box) {
+  const place = S.getPlayer().renderer.bounds.get(video.id);
+  if (!place || place.rotation) return null;
+  return { x: (box.x - place.cx) / place.w + 0.5, y: (box.y - place.cy) / place.h + 0.5, w: box.w / place.w, h: box.h / place.h };
+}
+
+const FACE_ROOM = [1.55, 1.75];
+const putCovers = (video, media, found, options) => {
+  let covers = [];
+  S.edit(project => { const clip = P.clipById(project, video.id); if (!clip) return project; covers = coverClips(project, clip, media, found, options); return addCovers(project, clip.id, covers); });
+  S.select(covers.map(clip => clip.id));
+  return covers.length;
+};
+/** Find every face of the chosen videos and hide each one with a layer that follows it. */
+export async function hideFaces(options) {
+  const { project } = S.getState();
+  const chosen = S.selectedClips().filter(clip => clip.type === 'video');
+  const videos = (chosen.length ? chosen : [videoAt(project, S.now())]).filter(clip => clip && !S.mediaOf(clip.mediaId)?.missing);
+  if (!videos.length) { S.notify(t('Selecione um vídeo.')); return; }
+  try {
+    const { followFaces } = await import('../engine/vision.js');
+    let count = 0;
+    for (const video of videos) {
+      const media = S.mediaOf(video.mediaId);
+      const found = await S.runTask(t('Procurando rostos'), (report, watch) => followFaces(media, video.in, video.out, report, watch.signal));
+      if (found.length) count += putCovers(video, media, found, { ...options, shape: 'circle', room: FACE_ROOM, name: t('Rosto escondido') });
+    }
+    S.notify(count ? t('Rostos escondidos: {n} camada(s) sobre o vídeo. Veja o trecho todo antes de publicar.', { n: count }) : t('Nenhum rosto foi encontrado. Use o quadro para marcar à mão.'), count ? 'ok' : 'info');
+  } catch (error) { S.fail(t('Não foi possível analisar o vídeo.'), error); }
+}
+/** Hide what is inside a square drawn by the person: a plate, a name, a screen. */
+export function hideArea(options) {
+  const time = S.now(); const video = S.selectedClips().find(clip => clip.type === 'video' && time >= clip.start && time < endOf(clip)) || videoAt(S.getState().project, time);
+  if (!video) { S.notify(t('Deixe o cursor sobre um vídeo em que apareça o que você quer esconder.')); return; }
+  S.getPlayer().pause();
+  S.setState({ pick: { kind: 'area', text: t('Desenhe um quadro em volta do que deve ser escondido.'), done: async box => {
+    if (!box) return;
+    const local = insidePicture(video, box);
+    if (!local) { S.notify(t('O vídeo de baixo não pode estar girado.')); return; }
+    const media = S.mediaOf(video.mediaId);
+    try {
+      const { trackBox } = await import('../engine/vision.js');
+      const at = clamp(sourceAt(video, time - video.start), video.in, video.out - 0.05);
+      const { points, lost } = await S.runTask(t('Rastreando movimento'), (report, watch) => trackBox(media, local, at, video.in, video.out, report, watch.signal));
+      if (points.length < 2) { S.notify(t('Não consegui seguir essa área. Tente um quadro com mais contraste.'), 'error'); return; }
+      putCovers(video, media, [{ points }], { ...options, shape: 'rect', room: [1.12, 1.15], name: t('Área escondida') });
+      S.notify(lost ? t('Escondi até onde deu para seguir. Confira o trecho e, se faltar, marque de novo de onde parou.') : t('Área escondida. Confira o trecho todo antes de publicar.'), lost ? 'info' : 'ok');
+    } catch (error) { S.fail(t('O rastreamento não terminou.'), error); }
+  } } });
+}
+
 /** Make the selected text, sticker or picture follow something in the video under it. */
 export function follow() {
   const { project } = S.getState();
-  const rider = S.selectedClips().find(clip => P.VISUAL.has(clip.type) && clip.type !== 'adjust');
+  const rider = S.selectedClips().find(clip => P.VISUAL.has(clip.type) && (clip.type !== 'adjust' || clip.mask));
   const time = S.now();
-  const video = project.clips.filter(clip => clip.type === 'video' && clip.id !== rider?.id && time >= clip.start && time < endOf(clip))[0];
+  const video = videoAt(project, time, rider?.id);
   if (!rider || !video || time < rider.start || time >= endOf(rider)) { S.notify(t('Selecione um texto ou figurinha sobre um vídeo e deixe o cursor dentro dele.')); return; }
   S.getPlayer().pause();
   S.setState({ pick: { kind: 'area', text: t('Desenhe um quadro em volta do que deve ser seguido.'), done: async box => {
     if (!box) return;
-    const place = S.getPlayer().renderer.bounds.get(video.id);
-    if (!place || place.rotation) { S.notify(t('O vídeo de baixo não pode estar girado.')); return; }
+    const place = S.getPlayer().renderer.bounds.get(video.id); const local = insidePicture(video, box);
+    if (!local) { S.notify(t('O vídeo de baixo não pode estar girado.')); return; }
     const media = S.mediaOf(video.mediaId);
-    const local = { x: (box.x - place.cx) / place.w + 0.5, y: (box.y - place.cy) / place.h + 0.5, w: box.w / place.w, h: box.h / place.h };
     const last = Math.min(endOf(rider), endOf(video));
     try {
-      const { track } = await import('../engine/vision.js');
+      const { trackBox } = await import('../engine/vision.js');
       const [from, to] = [sourceAt(video, time - video.start), sourceAt(video, last - video.start)];
-      const { points, lost } = await S.runTask(t('Rastreando movimento'), (report, watch) => track(media, local, from, to, report, watch.signal));
+      const { points, lost } = await S.runTask(t('Rastreando movimento'), (report, watch) => trackBox(media, local, from, from, to, report, watch.signal));
       if (points.length < 3) { S.notify(t('Não consegui seguir essa área. Tente um quadro com mais contraste.'), 'error'); return; }
       const origin = points[0];
       const clock = moment => clamp(sourceAt(rider, video.start + localAt(video, moment) - rider.start), rider.in, rider.out);
