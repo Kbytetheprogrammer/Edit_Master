@@ -4,7 +4,7 @@ import { longJob } from '../api.js';
 import { uid } from '../core/project.js';
 import { finite } from '../core/time.js';
 
-export const NO_STEPS = { reverse: false, stabilize: 0, smooth: 0, denoise: false, normalize: false, voice: '' };
+export const NO_STEPS = { reverse: false, stabilize: 0, smooth: 0, clean: 0, denoise: false, normalize: false, voice: '' };
 export const stepsOf = clip => ({ ...NO_STEPS, ...clip.original?.steps });
 export const hasSteps = steps => Object.entries(NO_STEPS).some(([name, base]) => (steps[name] ?? base) !== base);
 

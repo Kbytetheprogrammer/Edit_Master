@@ -59,7 +59,7 @@ export class Player {
     this.renderer.onRestored = () => this.invalidate();
     this.drawings = new DrawingCache();
     this.voices = new Map();
-    this.time = 0; this.playing = false; this.dirty = true; this.scale = 1; this.rate = 1; this.volume = 1;
+    this.time = 0; this.playing = false; this.dirty = true; this.scale = 1; this.rate = 1; this.back = 0; this.volume = 1; this.watchers = new Set();
     this.settings = { quality: 'auto', fps: 0, effects: true, cutout: true };
     this.loop = this.loop.bind(this);
     this.frame = requestAnimationFrame(this.loop);
@@ -102,16 +102,24 @@ export class Player {
     if (!this.project || !this.end) return;
     if (this.time >= this.end - 0.02) this.time = 0;
     this.sound().resume();
-    this.until = until; this.playing = true; this.last = null; this.waited = 0; this.slow = 0;
+    this.back = 0; this.until = until; this.playing = true; this.last = null; this.waited = 0; this.slow = 0;
     this.onState?.(true);
   }
   pause() {
-    if (!this.playing) return;
-    this.playing = false; this.scale = 1;
+    this.rate = 1;
+    if (!this.playing && !this.back) return;
+    this.playing = false; this.back = 0; this.scale = 1;
     for (const voice of this.voices.values()) voice.element.pause();
     this.invalidate(); this.onState?.(false); this.onTime?.(this.time);
   }
-  toggle() { if (this.playing) this.pause(); else this.play(); }
+  toggle() { if (this.playing || this.back) this.pause(); else this.play(); }
+  /** J and L: play forwards or backwards, twice as fast at each press. */
+  shuttle(direction) {
+    if (!this.project || !this.end) return;
+    if (direction > 0) { if (this.playing) { this.rate = Math.min(8, this.rate * 2); return; } this.pause(); this.play(); return; }
+    if (this.back) { this.back = Math.min(8, this.back * 2); return; }
+    this.pause(); this.back = 1; this.last = null; this.onState?.(true);
+  }
   seek(time) { this.time = clamp(time, 0, this.end || 0); this.last = null; this.jumped = true; this.invalidate(); this.onTime?.(this.time); }
 
   urlOf(media) { return fileUrl(media.proxyPath && this.settings.proxies !== false ? media.proxyPath : media.path); }
@@ -242,6 +250,12 @@ export class Player {
         if (this.time >= stop) { this.time = Math.min(stop, this.end); this.pause(); }
         this.onTime?.(this.time);
         this.dirty = true;
+      } else if (this.back) {
+        // Files only play forwards: going back is a row of jumps, as fast as the computer answers.
+        const elapsed = this.last === null ? 0 : now - this.last;
+        this.last = now; this.time = Math.max(0, this.time - Math.min(elapsed, 250) / 1000 * this.back);
+        this.tend(); this.onTime?.(this.time); this.dirty = true;
+        if (this.time <= 0) this.pause();
       } else if (this.dirty) this.tend();
       if (!this.dirty) return;
       this.dirty = false; this.drawn = now;
@@ -253,6 +267,7 @@ export class Player {
       this.renderer.show(layers, width, height, this.resources());
       this.failure = null;
       this.onDraw?.();
+      this.watchers.forEach(watch => watch(this.renderer.canvas));
     } catch (error) {
       if (this.failure !== String(error)) { this.failure = String(error); this.onError?.(error); }
     }

@@ -322,12 +322,14 @@ struct EncoderRequest {
     fps: f64,
     /// `mp4`, `mov` or `gif`.
     format: String,
-    /// `h264` or `h265`.
+    /// `h264`, `h265` or `prores` (only in `mov`).
     #[serde(default)] codec: String,
     /// `cpu`, `nvenc`, `qsv` or `amf`.
     #[serde(default)] device: String,
     /// 16 (best) to 34 (smallest).
     #[serde(default)] quality: u32,
+    /// Megabits per second; 0 lets the quality decide.
+    #[serde(default)] rate: u32,
     #[serde(default)] audio: Option<String>,
     /// Source files of the project: the export never writes over one of them.
     #[serde(default)] sources: Vec<String>,
@@ -335,7 +337,9 @@ struct EncoderRequest {
 
 struct Encoder { child: Child, stdin: Option<ChildStdin>, errors: Option<JoinHandle<String>>, partial: PathBuf, output: PathBuf, size: usize, frames: u64, fps: f64 }
 
-fn video_codec_args(codec: &str, device: &str, quality: u32) -> Vec<String> {
+/// `rate`: megabits per second, or 0 to let the quality decide the size.
+fn video_codec_args(codec: &str, device: &str, quality: u32, rate: u32) -> Vec<String> {
+    if codec == "prores" { return ["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le"].map(String::from).to_vec(); }
     let quality = quality.clamp(14, 36).to_string();
     let hevc = codec == "h265";
     let (name, options): (&str, Vec<&str>) = match (device, hevc) {
@@ -349,7 +353,12 @@ fn video_codec_args(codec: &str, device: &str, quality: u32) -> Vec<String> {
         _ => ("libx264", vec!["-preset", "veryfast", "-crf", &quality]),
     };
     let mut result = vec!["-c:v".to_string(), name.into()];
-    result.extend(options.into_iter().map(String::from));
+    if rate == 0 { result.extend(options.into_iter().map(String::from)); } else {
+        let rate = rate.clamp(1, 200);
+        let mode: &[&str] = match device { "nvenc" => &["-preset", "p5", "-rc", "vbr"], "qsv" => &["-preset", "medium"], "amf" => &["-quality", "quality", "-rc", "vbr_peak"], _ if hevc => &["-preset", "fast", "-x265-params", "log-level=error"], _ => &["-preset", "veryfast"] };
+        result.extend(mode.iter().map(ToString::to_string));
+        result.extend(["-b:v".into(), format!("{rate}M"), "-maxrate".into(), format!("{}M", rate + rate.div_ceil(2)), "-bufsize".into(), format!("{}M", rate * 2)]);
+    }
     result.extend(["-pix_fmt", "yuv420p"].map(String::from));
     if hevc { result.extend(["-tag:v", "hvc1"].map(String::from)); }
     result
@@ -390,9 +399,9 @@ impl Encoder {
             command.args(["-filter_complex", "[0:v]split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", "-loop", "0"]);
         } else {
             if let Some(audio) = &request.audio {
-                command.arg("-i").arg(source_file(audio)?).args(["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "256k"]);
+                command.arg("-i").arg(source_file(audio)?).args(["-map", "0:v", "-map", "1:a"]).args(if request.codec == "prores" { ["-c:a", "pcm_s16le", "-ar", "48000"] } else { ["-c:a", "aac", "-b:a", "256k"] });
             }
-            command.args(video_codec_args(&request.codec, &request.device, request.quality));
+            command.args(video_codec_args(&request.codec, &request.device, request.quality, request.rate));
             command.args(["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart"]);
         }
         let mut child = command.arg(&partial).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()
@@ -448,13 +457,25 @@ fn encoders() -> Outcome<Value> {
     let mut found = Vec::new();
     for device in ["nvenc", "qsv", "amf"] {
         for codec in ["h264", "h265"] {
-            let works = quiet_command(&program).args(["-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.2"])
-                .args(video_codec_args(codec, device, 24)).args(["-f", "null", "-"])
-                .stdin(Stdio::null()).output().is_ok_and(|output| output.status.success());
-            if works { found.push(json!({ "device": device, "codec": codec })); }
+            let output = quiet_command(&program).args(["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.2"])
+                .args(video_codec_args(codec, device, 24, 0)).args(["-f", "null", "-"]).stdin(Stdio::null()).output();
+            let problem = match &output {
+                Ok(output) if output.status.success() => String::new(),
+                Ok(output) => why_not(&String::from_utf8_lossy(&output.stderr)),
+                Err(error) => error.to_string(),
+            };
+            found.push(json!({ "device": device, "codec": codec, "works": problem.is_empty(), "problem": problem }));
         }
     }
     Ok(json!(found))
+}
+
+/// The line of FFmpeg that explains the refusal, without the address of the encoder in memory.
+fn why_not(errors: &str) -> String {
+    let lines: Vec<&str> = errors.lines().map(|line| line.rsplit_once("] ").map_or(line, |(_, text)| text).trim()).filter(|line| !line.is_empty()).collect();
+    let telling = ["Cannot load", "driver", "Driver", "No capable", "No NVENC", "not supported", "unsupported", "DLL", "Failed to", "Error creating", "failed"];
+    let line = telling.iter().find_map(|word| lines.iter().find(|line| line.contains(word))).or_else(|| lines.first()).copied().unwrap_or("sem resposta");
+    line.chars().take(200).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -599,10 +620,10 @@ fn graph_file_option() -> Outcome<&'static str> {
 
 #[derive(Deserialize)]
 #[serde(default)]
-struct Processing { reverse: bool, stabilize: f64, smooth: f64, denoise: bool, normalize: bool, voice: String }
+struct Processing { reverse: bool, stabilize: f64, smooth: f64, clean: f64, denoise: bool, normalize: bool, voice: String }
 
 impl Default for Processing {
-    fn default() -> Self { Self { reverse: false, stabilize: 0.0, smooth: 0.0, denoise: false, normalize: false, voice: String::new() } }
+    fn default() -> Self { Self { reverse: false, stabilize: 0.0, smooth: 0.0, clean: 0.0, denoise: false, normalize: false, voice: String::new() } }
 }
 
 #[derive(Deserialize)]
@@ -636,6 +657,11 @@ fn bake(request: BakeRequest) -> Outcome<Value> {
     let stages = 1.0 + if steps.stabilize > 0.0 { 1.0 } else { 0.0 } + if steps.reverse && request.video { 1.0 } else { 0.0 };
 
     let mut picture = Vec::new();
+    // Grain confuses the other two treatments, so it goes first. Fast enough for a weak computer.
+    if request.video && steps.clean > 0.0 {
+        let force = steps.clean.clamp(1.0, 100.0) / 25.0;
+        picture.push(format!("hqdn3d={:.2}:{:.2}:{:.2}:{:.2}", 1.5 * force, 1.2 * force, 2.5 * force, 2.2 * force));
+    }
     if request.video && steps.stabilize > 0.0 {
         let mut command = base_command(Some(&scratch.0))?;
         command.args(&range).arg(&source).args(["-an", "-vf", "vidstabdetect=shakiness=8:accuracy=12:result=tremor.trf", "-f", "null", "-"]);
@@ -804,7 +830,7 @@ fn speak(request: SpeakRequest) -> Outcome<Value> {
 }
 
 #[derive(Deserialize)]
-struct WordsRequest { path: String, start: f64, duration: f64, whisper: String, model: String, language: String, #[serde(default)] job: Option<String> }
+struct WordsRequest { path: String, start: f64, duration: f64, whisper: String, model: String, language: String, #[serde(default)] prompt: String, #[serde(default)] job: Option<String> }
 
 /// Transcription with the time of every word, as SRT with one word per cue.
 /// On Windows, whisper.cpp cannot open a model in a folder with accents, such as `C:\\Users\\João`.
@@ -830,6 +856,8 @@ fn words(request: WordsRequest) -> Outcome<Value> {
     let threads = std::thread::available_parallelism().map_or(4, |count| count.get().clamp(1, 8)).to_string();
     let mut child = quiet_command(&whisper).arg("-m").arg(&model)
         .args(["-f", "fala.wav", "-osrt", "-of", "palavras", "-ml", "1", "-sow", "-pp", "-t", &threads, "-l", if request.language.is_empty() { "auto" } else { &request.language }])
+        // Whisper leaves hesitations out unless an example shows that they matter.
+        .args(if request.prompt.is_empty() { vec![] } else { vec!["--prompt", &request.prompt] })
         .current_dir(&scratch.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|error| format!("Não foi possível iniciar o Whisper: {error}"))?;
     let share = Arc::new(AtomicU32::new(0));
     let notes = child.stderr.take().map(|stderr| { let share = share.clone(); std::thread::spawn(move || {
@@ -1001,6 +1029,75 @@ fn save_still(path: &str, width: u32, height: u32, pixels: &[u8]) -> Outcome<Val
 }
 
 /// Narration recorded by the interface: 16-bit mono samples, stored as WAV.
+/// Stereo sound of a stretch of a file, as pairs of 16-bit samples.
+fn sound_read(path: &str, start: f64, duration: f64, rate: u32) -> Outcome<Vec<u8>> {
+    if !(duration > 0.0 && duration <= 120.0) { return Err("Trecho de som inválido.".into()); }
+    let output = quiet_command(&ffmpeg()?).args(["-v", "error", "-ss", &format!("{:.6}", start.max(0.0)), "-t", &format!("{duration:.6}"), "-i"]).arg(source_file(path)?)
+        .args(["-vn", "-map", "0:a:0", "-ac", "2", "-ar", &rate.clamp(8_000, 96_000).to_string(), "-f", "s16le", "-"]).stdin(Stdio::null()).output()
+        .map_err(|error| format!("Não foi possível iniciar o FFmpeg: {error}"))?;
+    if !output.status.success() { return Err(format!("Não foi possível ler o som: {}", tail(&String::from_utf8_lossy(&output.stderr), 400))); }
+    Ok(output.stdout)
+}
+/// Sound made by the interface arrives in pieces and becomes one file at the end.
+fn sound_piece(id: &str, body: &[u8]) -> Outcome<Value> {
+    use std::io::Write as _;
+    let mut file = fs::OpenOptions::new().create(true).append(true).open(sound_draft(id)?).map_err(|error| format!("Não foi possível gravar o som: {error}"))?;
+    file.write_all(body).map_err(|error| format!("Não foi possível gravar o som: {error}"))?;
+    Ok(Value::Null)
+}
+fn sound_draft(id: &str) -> Outcome<PathBuf> {
+    let id = Uuid::parse_str(id).map_err(|_| "Pedido inválido.")?;
+    Ok(paths().derived.join(format!("rascunho-{id}.pcm")))
+}
+fn sound_done(id: &str, rate: u32, keep: bool) -> Outcome<Value> {
+    let draft = sound_draft(id)?;
+    let result = if keep {
+        let scratch = Scratch::new()?;
+        let output = scratch.0.join("som.wav");
+        let mut command = base_command(Some(&scratch.0))?;
+        command.args(["-f", "s16le", "-ar", &rate.to_string(), "-ac", "2", "-i"]).arg(&draft).args(["-c:a", "pcm_s16le"]);
+        run(command.arg(&output), None, 1.0, 0.0, 1.0).and_then(|()| keep_derived(&output, "wav"))
+    } else { Ok(Value::Null) };
+    let _ = fs::remove_file(&draft);
+    result
+}
+
+/// Pictures that the person keeps for every project.
+pub fn own_pictures() -> PathBuf { paths().data.join("meus-memes") }
+const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+fn pictures() -> Outcome<Value> {
+    let mut list: Vec<(std::time::SystemTime, Value)> = fs::read_dir(own_pictures()).into_iter().flatten().flatten().filter_map(|entry| {
+        let path = entry.path();
+        let kind = path.extension()?.to_string_lossy().to_ascii_lowercase();
+        if !PICTURES.contains(&kind.as_str()) { return None; }
+        Some((entry.metadata().and_then(|data| data.modified()).unwrap_or(std::time::UNIX_EPOCH), json!({ "path": path.to_string_lossy(), "name": path.file_stem()?.to_string_lossy() })))
+    }).collect();
+    list.sort_by_key(|item| std::cmp::Reverse(item.0));
+    Ok(json!(list.into_iter().map(|item| item.1).collect::<Vec<_>>()))
+}
+fn pictures_add(files: &[String]) -> Outcome<Value> {
+    let folder = own_pictures();
+    fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta: {error}"))?;
+    for file in files {
+        let source = source_file(file)?;
+        let kind = source.extension().map(|value| value.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if !PICTURES.contains(&kind.as_str()) { return Err("Este arquivo não é uma imagem aceita.".into()); }
+        let stem = source.file_stem().map(|value| value.to_string_lossy().into_owned()).unwrap_or_default();
+        let bytes = fs::read(&source).map_err(|error| format!("Não foi possível guardar o arquivo: {error}"))?;
+        // The same picture is kept once; another one with the same name gets a number.
+        let mut place = folder.join(format!("{stem}.{kind}")); let mut number = 2;
+        while place.exists() && fs::read(&place).ok().as_deref() != Some(&bytes) { place = folder.join(format!("{stem} {number}.{kind}")); number += 1; }
+        fs::write(&place, bytes).map_err(|error| format!("Não foi possível guardar o arquivo: {error}"))?;
+    }
+    pictures()
+}
+fn pictures_remove(path: &str) -> Outcome<Value> {
+    let target = real_path(Path::new(path)).map_err(|_| "Arquivo não encontrado.")?;
+    if real_path(&own_pictures()).ok().as_deref() != target.parent() { return Err("Este arquivo não é de Meus memes.".into()); }
+    fs::remove_file(target).map_err(|error| format!("Não foi possível remover: {error}"))?;
+    pictures()
+}
+
 fn save_recording(rate: u32, samples: &[u8]) -> Outcome<Value> {
     if samples.len() < 2 || !(8_000..=192_000).contains(&rate) { return Err("A gravação chegou vazia.".into()); }
     let size = samples.len() as u32;
@@ -1127,6 +1224,12 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "find_files" => find_files(&text("folder"), &args::<Vec<String>>(input["names"].clone())?)?,
         "save_still" => save_still(&text("path"), input["width"].as_u64().unwrap_or(0) as u32, input["height"].as_u64().unwrap_or(0) as u32, body)?,
         "save_recording" => save_recording(input["rate"].as_u64().unwrap_or(48_000) as u32, body)?,
+        "sound_read" => return sound_read(&text("path"), input["start"].as_f64().unwrap_or(0.0), input["duration"].as_f64().unwrap_or(0.0), input["rate"].as_u64().unwrap_or(44_100) as u32).map(Reply::Bytes),
+        "sound_piece" => sound_piece(&text("name"), body)?,
+        "sound_done" => sound_done(&text("name"), input["rate"].as_u64().unwrap_or(44_100) as u32, input["keep"].as_bool().unwrap_or(true))?,
+        "pictures" => pictures()?,
+        "pictures_add" => pictures_add(&args::<Vec<String>>(input["paths"].clone())?)?,
+        "pictures_remove" => pictures_remove(&text("path"))?,
         "samples" => samples(input["clear"].as_bool().unwrap_or(false))?,
         "derived" => derived_files(args(input["keep"].clone())?)?,
         "machine" => machine(),

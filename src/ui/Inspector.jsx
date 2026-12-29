@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
 import { effectName, transitionOptions } from '../core/own.js';
-import { ANIMATIONS, BLENDS, EASINGS, FORMATS, HSL_BANDS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
+import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { MAX_SPEED, MIN_SPEED, clamp, durationOf, endOf, formatTime, localAt, sourceAt } from '../core/time.js';
 import { curveAt } from '../engine/color.js';
@@ -12,6 +12,10 @@ import * as Tools from './tools.js';
 import { applyFilter, applyTransition, longest, playAround, toggleEffect, transitionName } from './payload.js';
 import { useSettings } from './settings.js';
 import { Button, Chips, Color, Empty, Number_, Row, Section, Select, Slider, Toggle, Tool, cx, follow } from './kit.jsx';
+import KeyGraph from './Graph.jsx';
+import { MatchColor, Scopes } from './Scopes.jsx';
+import { Cameras } from './CameraPanel.jsx';
+import { cameraClip } from './cameras.js';
 import { t } from './text.js';
 
 /** Redraw while the playhead moves, at most a few times per second. */
@@ -171,6 +175,8 @@ function ColorTab({ clip }) {
   const luts = S.useStore(s => s.project.luts);
   const wheel = (name, value, key) => S.update(item => { const wheels = { ...item.wheels, [name]: value }; return { wheels: Object.values(wheels).some(list => list?.some(Boolean)) ? wheels : undefined }; }, { key });
   return <>
+    <Section title={t('Medidores')} open={false}><Scopes/></Section>
+    {P.PICTURE.has(clip.type) && <Section title={t('Igualar a cor')} open={false}><MatchColor clip={clip}/></Section>}
     {clip.filter && <Section title={t('Filtro')}><Slider label={t('Intensidade')} value={clip.filter.amount} base={100} min={0} max={100} unit="%" onChange={amount => patch('filter', { amount })}/><Button onClick={() => applyFilter(null)}>{t('Sem filtro')}</Button></Section>}
     <Section title={t('Luz e cor')} action={<Tool icon={RefreshCw} label={t('Voltar ao original')} onClick={cleared(BASIC)}/>}>{BASIC.map(name => <Param key={name} clip={clip} name={name}/>)}</Section>
     <Section title={t('Detalhe')} open={DETAIL.some(name => clip.p[name] || clip.kf?.[name])}>{DETAIL.map(name => <Param key={name} clip={clip} name={name}/>)}</Section>
@@ -212,6 +218,7 @@ function SpeedTab({ clip }) {
     {clip.type !== 'compound' && <Section title={t('Tratamentos')}>
       <Row label={t('Reverso')}><Toggle label={t('Reverso')} disabled={busy} value={steps.reverse} onChange={reverse => S.applySteps(clip, { reverse })}/></Row>
       {video && power.smooth && <Row label={t('Câmera lenta suave')} hint={t('Cria quadros novos. Demora mais.')}><Toggle label={t('Câmera lenta suave')} disabled={busy} value={steps.smooth > 0} onChange={on => S.applySteps(clip, { smooth: on ? clamp((S.mediaOf(clip.original?.mediaId || clip.mediaId)?.fps || 30) * clamp(1 / (clip.speed || 1), 2, 4), 60, 240) : 0 })}/></Row>}
+      {video && <Row label={t('Reduzir ruído da imagem')} hint={t('Limpa os pontinhos de vídeos escuros.')}><Select label={t('Reduzir ruído da imagem')} disabled={busy} value={steps.clean} onChange={value => S.applySteps(clip, { clean: Number(value) })} options={[[0, t('Não')], [25, t('Leve')], [50, t('Média')], [90, t('Forte')]]}/></Row>}
       {video && power.stabilize && <Row label={t('Estabilizar a imagem')}><Select label={t('Estabilizar a imagem')} disabled={busy} value={steps.stabilize} onChange={value => S.applySteps(clip, { stabilize: Number(value) })} options={[[0, t('Não')], [20, t('Leve')], [45, t('Média')], [80, t('Forte')]]}/></Row>}
       {video && <Button onClick={S.freeze}>{t('Congelar este quadro')}</Button>}
     </Section>}
@@ -252,12 +259,12 @@ export function Animations({ clip, simple }) {
 function MotionTab({ clip }) {
   const { tracking } = useSettings().power;
   const frames = Object.entries(clip.kf || {});
-  const easing = frames[0]?.[1][0]?.e || 'inout';
+  const time = useClock(frames.length > 0);
   const { ratio } = S.useStore(s => s.project.canvas);
   return <>
     <Section title={t('Animações')}><Animations clip={clip}/></Section>
     <Section title={t('Quadros-chave')} open={frames.length > 0}><p className="hint">{t('Clique no losango ao lado de um ajuste, ande com o cursor e mude o valor.')}</p>{frames.length > 0 && <>
-      <Row label={t('Movimento')}><Select label={t('Movimento')} value={easing} onChange={e => S.update(item => ({ kf: Object.fromEntries(Object.entries(item.kf).map(([name, list]) => [name, list.map(frame => ({ ...frame, e }))])) }))} options={EASINGS.map(([id, name]) => [id, t(name)])}/></Row>
+      <KeyGraph clip={clip} labels={LABELS} time={time}/>
       <ul className="plain">{frames.map(([name, list]) => <li key={name}><span>{t(LABELS[name] || name)}</span><small>{list.length}</small><Tool icon={Trash2} label={t('Tirar animação')} onClick={() => S.update(item => { const { [name]: gone, ...kf } = item.kf; return { kf: Object.keys(kf).length ? kf : undefined, p: { ...item.p, [name]: gone[0].v } }; })}/></li>)}</ul></>}</Section>
     {tracking && <Section title={t('Automático')}><Button icon={ScanFace} onClick={Tools.follow}>{t('Seguir algo no vídeo')}</Button>
       {clip.type === 'video' && <><Button onClick={Tools.cutScenes}>{t('Cortar nas trocas de cena')}</Button><Row label={t('Reenquadrar tudo')} hint={t('Mantém as pessoas no quadro.')}><Select label={t('Reenquadrar tudo')} value="" onChange={value => value && Tools.reframe(value)} options={[['', t('Escolher')], ...FORMATS.filter(item => item[0] !== ratio).map(([id, name]) => [id, `${t(name)} ${id}`])]}/></Row></>}</Section>}
@@ -295,6 +302,12 @@ export function TransitionSettings({ clip }) {
     : <Empty title={t('Corte sem transição')}>{t('Escolha uma transição na biblioteca.')}</Empty>;
 }
 
+/** The camera in use is the one under the cursor, even while the selected piece has already passed. */
+function CameraSection({ clip }) {
+  const time = useClock(true); const project = S.useStore(s => s.project);
+  return <Section title={t('Câmeras')}><Cameras clip={cameraClip(project, time, clip.multi.id) || clip}/></Section>;
+}
+
 const TABS = [
   ['basic', 'Básico', () => true], ['color', 'Cor', clip => P.VISUAL.has(clip.type)], ['sound', 'Som', clip => ['video', 'audio', 'compound'].includes(clip.type)],
   ['speed', 'Velocidade', clip => ['video', 'audio', 'compound'].includes(clip.type) && clip.freeze === undefined], ['motion', 'Movimento', clip => P.VISUAL.has(clip.type) && clip.type !== 'adjust'], ['effects', 'Efeitos', clip => P.VISUAL.has(clip.type)],
@@ -320,12 +333,14 @@ export default function Inspector() {
       <div className="panel-body" key={`${clip.id}:${active}`}>
         {active === 'basic' && <>
           <Place clip={clip}/>
+          {clip.multi && <CameraSection clip={clip}/>}
           {clip.text && <Section title={t('Texto')}><TextContent clip={clip}/><TextStyle clip={clip}/></Section>}
           {clip.shape && <ShapeStyle clip={clip}/>}
           {clip.type !== 'audio' && clip.type !== 'adjust' && <Section title={t('Posição e tamanho')}><Transform clip={clip}/></Section>}
           {clip.type !== 'audio' && <Section title={t('Mesclagem')} open={Boolean(clip.blend)}><Row label={t('Modo')}><Select label={t('Modo')} value={clip.blend || 'normal'} onChange={blend => S.update({ blend: blend === 'normal' ? undefined : blend })} options={BLENDS.map(([id, name]) => [id, t(name)])}/></Row>{clip.type === 'adjust' && <Param clip={clip} name="opacity"/>}</Section>}
           {picture && <><Background clip={clip}/><CropBox clip={clip}/></>}
           {clip.type !== 'audio' && <Mask clip={clip}/>}
+          {clip.type === 'compound' && <Button kind="primary" onClick={() => S.openCompound(clip.id)}>{t('Editar o que está dentro')}</Button>}
           {clip.type === 'compound' && <Button onClick={S.breakApart}>{t('Desfazer clipe composto')}</Button>}
         </>}
         {active === 'color' && <ColorTab clip={clip}/>}

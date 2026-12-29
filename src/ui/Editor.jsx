@@ -18,9 +18,9 @@ import mark from '../assets/brand/edit-master-symbol.png';
 
 const MENUS = {
   file: () => [menuItem('new'), menuItem('open'), menuItem('import'), null, menuItem('save'), menuItem('saveAs'), [t('Versões anteriores'), () => S.openPanel('versions'), { disabled: !S.getState().filePath }], [t('Salvar como modelo'), () => S.openPanel('template')], null, menuItem('export'), [t('Voltar ao início'), S.goHome]],
-  edit: () => [menuItem('undo'), menuItem('redo'), null, menuItem('cut'), menuItem('copy'), menuItem('paste'), menuItem('pasteStyle'), menuItem('duplicate'), menuItem('delete'), menuItem('rippleDelete'), null, menuItem('selectAll'), menuItem('group'), menuItem('ungroup'), menuItem('compound'), null, menuItem('marker'), menuItem('rangeFrom'), menuItem('rangeTo'), menuItem('rangeClear')],
+  edit: () => [menuItem('undo'), menuItem('redo'), null, menuItem('cut'), menuItem('copy'), menuItem('paste'), menuItem('pasteStyle'), menuItem('duplicate'), menuItem('delete'), menuItem('rippleDelete'), null, menuItem('selectAll'), menuItem('group'), menuItem('ungroup'), menuItem('compound'), S.getState().nest.length ? menuItem('closeCompound') : menuItem('openCompound'), menuItem('cameras'), null, menuItem('marker'), menuItem('rangeFrom'), menuItem('rangeTo'), menuItem('rangeClear')],
   view: settings => [menuItem('snap', { checked: settings.editor.snap }), menuItem('magnet', { checked: S.getState().project.magnet }), menuItem('guides', { checked: settings.editor.guides }), null, menuItem('zoomIn'), menuItem('zoomOut'), menuItem('zoomFit'), menuItem('fullscreen'), null, menuItem('mode'), menuItem('window', { checked: settings.look.window === 'full' }), menuItem('settings')],
-  tools: () => [['AI Hub', () => S.openPanel('ai')], ['Media Hub', () => S.openPanel('stock')], ['YouTube', () => S.openPanel('youtube')]],
+  tools: () => [['AI Hub', () => S.openPanel('ai')], ['Media Hub', () => S.openPanel('stock')], ['YouTube', () => S.openPanel('youtube')], null, [t('Fila de exportação'), () => S.openPanel('queue')], [t('Relatar um problema'), () => S.openPanel('report')]],
 };
 const Menu = ({ name, items }) => <button type="button" className="menu-button" aria-haspopup="menu" onClick={event => openMenu(event, items())}>{name}</button>;
 
@@ -31,8 +31,8 @@ function Clock() {
 }
 
 function ProjectName() {
-  const { name, dirty } = S.useStore(s => ({ name: s.project.name, dirty: s.savedAs !== s.project }));
-  return <div className="project"><input className="project-name" value={name} aria-label={t('Nome do projeto')} onChange={event => S.updateProject({ name: event.target.value }, 'nome')} onBlur={event => { if (!event.target.value.trim()) S.updateProject({ name: t('Projeto sem título') }, 'nome'); }}/>
+  const { name, dirty, inside } = S.useStore(s => ({ name: (s.nest[0]?.project || s.project).name, dirty: S.isChanged(s), inside: s.nest.length > 0 }));
+  return <div className="project"><input className="project-name" value={name} disabled={inside} aria-label={t('Nome do projeto')} onChange={event => S.updateProject({ name: event.target.value }, 'nome')} onBlur={event => { if (!event.target.value.trim()) S.updateProject({ name: t('Projeto sem título') }, 'nome'); }}/>
     <button type="button" className="save-state" disabled={!dirty} title={showKeys('save')} onClick={() => run('save')}>{dirty ? t('Salvar') : t('Salvo')}</button></div>;
 }
 /** Shows the mode in use. A click offers the two. */

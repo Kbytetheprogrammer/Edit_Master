@@ -11,7 +11,7 @@ import { process as runSteps, stepsOf } from '../engine/processing.js';
 import { getSettings, setSettings } from './settings.js';
 import { t } from './text.js';
 
-const fresh = () => ({ project: P.createProject(), media: [], filePath: '', selection: [], transition: null, range: null, past: [], future: [], savedAs: null, homeStep: 'start' });
+const fresh = () => ({ project: P.createProject(), media: [], filePath: '', selection: [], transition: null, range: null, past: [], future: [], savedAs: null, homeStep: 'start', nest: [] });
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
@@ -42,7 +42,7 @@ export const tick = time => clock.forEach(listener => listener(time));
 
 // --- Messages and long tasks -------------------------------------------------------------
 
-let counter = 0;
+let lastKey = null; let lastAt = 0; let counter = 0;
 export function notify(text, kind = 'info', action = null) {
   counter += 1;
   const id = counter;
@@ -70,9 +70,36 @@ export const ask = (dialog, props = {}) => new Promise(resolve => setState({ dia
 export const openPanel = (name, props = {}) => setState({ dialog: { name, props } });
 export function closeDialog(answer) { const { dialog } = state; setState({ dialog: null }); dialog?.resolve?.(answer); }
 
+// --- Inside a compound clip ---------------------------------------------------------------
+// While a compound clip is open, `project` is what is inside it, and `nest` keeps what is outside,
+// from the timeline of the film down. Saving and exporting always work with the whole.
+
+/** The project with every open compound clip put back in its place. */
+export const wholeProject = (s = state) => s.nest.reduceRight((inside, level) => (inside === level.opened ? level.project : P.foldInner(level.project, level.id, inside)), s.project);
+export function openCompound(id) {
+  const clip = P.clipById(state.project, id);
+  if (clip?.type !== 'compound') return;
+  const time = now(); player?.pause();
+  const opened = P.innerProject(state.project, id);
+  const at = time >= clip.start && time < endOf(clip) ? sourceAt(clip, time - clip.start) : clip.in;
+  lastKey = null;
+  setState(s => ({ nest: [...s.nest, { id, name: clip.name || t('Clipe composto'), project: s.project, opened, time, past: s.past, future: s.future, range: s.range }], project: opened, past: [], future: [], selection: [], transition: null, range: null }));
+  player?.setProject(opened, state.media); player?.seek(at);
+}
+/** Back to `depth` levels from the film. What was edited counts as one step of undo outside. */
+export function closeCompound(depth = state.nest.length - 1) {
+  while (state.nest.length > Math.max(0, depth)) {
+    const level = state.nest.at(-1);
+    const changed = state.project !== level.opened;
+    const project = changed ? P.foldInner(level.project, level.id, state.project) : level.project;
+    lastKey = null;
+    setState(s => ({ nest: s.nest.slice(0, -1), project, past: changed ? [...level.past, level.project].slice(-getSettings().power.undo) : level.past, future: changed ? [] : level.future, range: level.range, transition: null, selection: P.clipById(project, level.id) ? [level.id] : [] }));
+    player?.pause(); player?.setProject(project, state.media); player?.seek(level.time);
+  }
+}
+
 // --- Editing and undo --------------------------------------------------------------------
 
-let lastKey = null; let lastAt = 0;
 /**
  * Change the project. Changes with the same `key` made in a row count as one step of undo;
  * `from` recalculates a gesture from the project it started with.
@@ -309,7 +336,7 @@ async function work() {
 export function unplayable(media) { if (media.type !== 'video' || media.proxyPath || media.unplayable) return; patchMedia(media.id, { unplayable: true }); lighten(media, true); }
 
 export function removeMedia(ids) {
-  const used = P.usedMedia(state.project);
+  const used = P.usedMedia(wholeProject());
   const busy = ids.filter(id => used.has(id));
   if (busy.length) { notify(t('Esta mídia está na linha do tempo. Remova os clipes antes.')); return; }
   setState(s => ({ media: s.media.filter(item => !ids.includes(item.id)) }));
@@ -322,6 +349,7 @@ export async function replaceMedia(id) {
 async function relink(old, path) {
   const [found] = await command('register_media_paths', { paths: [path] });
   if (!found) return false;
+  closeCompound(0);
   const full = await describe({ ...old, path: found.path, name: found.name, type: found.mediaType, missing: false, proxyPath: undefined, problem: undefined });
   if (full.problem || (full.type !== old.type && P.usedMedia(state.project).has(old.id))) { notify(t('Escolha um arquivo do mesmo tipo.'), 'error'); return false; }
   setState(s => ({ media: s.media.map(item => (item.id === old.id ? full : item)) }));
@@ -416,6 +444,8 @@ const mediaInfo = media => Object.fromEntries(media.map(({ id, width, height, fp
 let saving = null;
 export async function saveProject({ as = false, quiet = false } = {}) {
   if (saving) return saving;
+  // The first time the project gets a name, which belongs to the whole.
+  if (as || !state.filePath) closeCompound(0);
   let path = state.filePath;
   if (as || !path) {
     if (quiet) return false;
@@ -424,10 +454,12 @@ export async function saveProject({ as = false, quiet = false } = {}) {
     if (!/\.emproj$/i.test(path)) path += '.emproj';
   }
   saving = (async () => {
-    const used = P.usedMedia(state.project);
+    const original = state.nest.length ? wholeProject() : state.project;
+    const { project: inside } = state;
+    const used = P.usedMedia(original);
     // Treated copies that no clip uses any more stay out of the file.
     const media = state.media.filter(item => !item.derived || used.has(item.id));
-    let { project } = state;
+    let project = original;
     if (!state.filePath && project.name === t('Projeto sem título')) project = { ...project, name: path.split(/[\\/]/).pop().replace(/\.emproj$/i, '') };
     if (media.some(item => item.missing)) { if (!quiet) notify(t('Localize os arquivos que faltam antes de salvar.'), 'error', { label: t('Localizar'), run: findMissing }); return false; }
     try {
@@ -436,8 +468,9 @@ export async function saveProject({ as = false, quiet = false } = {}) {
         media: media.map(item => ({ id: item.id, name: item.name, type: item.type, size: finite(item.size), duration: finite(item.duration), sourcePath: item.path, sourceProvider: item.sourceProvider, sourcePageUrl: item.sourcePageUrl, sourceAuthor: item.sourceAuthor, sourceLicense: item.sourceLicense, sourceLicenseUrl: item.sourceLicenseUrl })),
       } });
       const places = new Map((result.mediaPaths || []).map(item => [item.id, item.path]));
-      setState(s => ({ project: s.project === state.project && s.project.name !== project.name ? { ...s.project, name: project.name } : s.project, filePath: path, media: s.media.map(item => (places.has(item.id) ? { ...item, path: places.get(item.id) } : item)) }));
-      setState({ savedAs: state.project });
+      setState(s => ({ filePath: path, media: s.media.map(item => (places.has(item.id) ? { ...item, path: places.get(item.id) } : item)) }));
+      // What was edited while the file was being written stays marked as not saved.
+      if (state.nest.length) { if (state.project === inside) settleNest(); } else setState(s => (s.project === inside ? { project, savedAs: project } : { savedAs: inside }));
       remember(path, project.name, portrait());
       await keepVersion(project.name);
       engine('store_delete', { bucket: 'recuperacao', name: 'sessao' }).catch(() => {});
@@ -447,9 +480,16 @@ export async function saveProject({ as = false, quiet = false } = {}) {
   })();
   try { return await saving; } finally { saving = null; }
 }
-export const isDirty = () => state.screen === 'editor' && state.savedAs !== state.project && (state.project.clips.length > 0 || state.media.length > 0);
+/** The levels outside receive what is inside now, so that the whole counts as saved. */
+function settleNest() {
+  let inside = state.project; const nest = [];
+  for (const level of [...state.nest].reverse()) { const project = inside === level.opened ? level.project : P.foldInner(level.project, level.id, inside); nest.unshift({ ...level, project, opened: inside, past: project === level.project ? level.past : [...level.past, level.project] }); inside = project; }
+  setState({ nest, savedAs: nest[0].project });
+}
+export const isChanged = s => (s.nest.length ? s.nest[0].project !== s.savedAs || s.nest.some((level, index) => (s.nest[index + 1]?.project || s.project) !== level.opened) : s.savedAs !== s.project);
+export const isDirty = () => state.screen === 'editor' && isChanged(state) && (state.project.clips.length > 0 || state.media.length > 0);
 
-const snapshot = () => JSON.stringify({ project: state.project, media: state.media.map(item => ({ ...item, loading: undefined })), filePath: state.filePath, at: Date.now() });
+const snapshot = () => JSON.stringify({ project: wholeProject(), media: state.media.map(item => ({ ...item, loading: undefined })), filePath: state.filePath, at: Date.now() });
 const bucketOf = path => `versoes ${[...path].reduce((sum, char) => (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 async function keepVersion(name) {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');

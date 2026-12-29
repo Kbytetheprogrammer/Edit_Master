@@ -83,7 +83,16 @@ const EASE = {
   inout: x => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2),
   hold: () => 0,
 };
-export const ease = (name, x) => (EASE[name] || EASE.linear)(clamp(x, 0, 1));
+/** The ready ways as curves with two handles [x1, y1, x2, y2], where the graph starts from. */
+export const HANDLES = { linear: [1 / 3, 1 / 3, 2 / 3, 2 / 3], in: [0.32, 0, 0.67, 0], out: [0.33, 1, 0.68, 1], inout: [0.65, 0, 0.35, 1] };
+const bezier = (a, b, u) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3;
+/** Height of a hand-made curve at `x`. The first number of each handle is a time, so it stays in 0–1. */
+function curveEase([x1, y1, x2, y2], x) {
+  let [low, high] = [0, 1];
+  for (let round = 0; round < 24; round += 1) { const middle = (low + high) / 2; if (bezier(x1, x2, middle) < x) low = middle; else high = middle; }
+  return bezier(y1, y2, (low + high) / 2);
+}
+export const ease = (way, x) => { const share = clamp(x, 0, 1); return Array.isArray(way) ? (share === 0 || share === 1 ? share : curveEase(way, share)) : (EASE[way] || EASE.linear)(share); };
 
 /** Value of a list of keyframes { t, v, e } at `time`. `e` shapes the way to the next one. */
 export function keyValue(frames, time, fallback) {

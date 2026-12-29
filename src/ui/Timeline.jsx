@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, AudioLines, Blend, Boxes, Eye, EyeOff, Flag, Image as ImageIcon, Lock, LockOpen, Magnet, Minus, Plus, Redo2, Scissors, Shapes, Snowflake, SlidersHorizontal, SmilePlus, Star, Trash2, Type, Undo2, Video, Volume2, VolumeX, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, AudioLines, Blend, Boxes, Eye, EyeOff, Flag, Image as ImageIcon, Lock, LockOpen, Magnet, Minus, Plus, Redo2, Scissors, Shapes, Snowflake, SlidersHorizontal, SmilePlus, Star, Trash2, Type, Undo2, Video, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import * as P from '../core/project.js';
 import { clamp, durationOf, endOf, formatTime, localAt } from '../core/time.js';
 import { levelsOf, waveColumns } from '../engine/analysis.js';
@@ -8,7 +8,7 @@ import { stepsOf, hasSteps } from '../engine/processing.js';
 import * as S from './store.js';
 import { menuItem, run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
-import { Tool, cx, follow, openMenu } from './kit.jsx';
+import { Button, Tool, cx, follow, openMenu } from './kit.jsx';
 import { insertPayload } from './payload.js';
 import { t } from './text.js';
 
@@ -70,7 +70,7 @@ const ClipArt = memo(function ClipArt({ clip, media, width, height, top, from, t
   return <canvas ref={canvas} className="clip-art" style={{ left, top, width: right - left, height }}/>;
 });
 
-const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, shift, pictures, waves, view, joined, band, enter, onDown, onTrim }) {
+const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, shift, pictures, waves, view, joined, band, enter, onDown, onTrim, onOpen }) {
   const width = durationOf(clip) * zoom;
   const left = clip.start * zoom;
   const Icon = ICONS[clip.type] || Video;
@@ -79,7 +79,7 @@ const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, s
   const speed = clip.curve ? t('curva') : clip.speed !== 1 ? `${(+clip.speed).toFixed(2).replace(/\.?0+$/, '')}×` : '';
   const steps = hasSteps(stepsOf(clip));
   return <div className={cx('clip', kind, selected && 'selected', locked && 'locked', media?.missing && 'missing', shift && 'moving', clip.group && 'grouped', enter)} style={{ left, width: Math.max(4, width), height: height - 4, transform: shift ? `translate(${shift.x}px, ${shift.y}px)` : undefined }}
-    onPointerDown={event => onDown(event, clip)} onContextMenu={event => onDown(event, clip)} title={`${clip.name || t('Clipe')} · ${formatTime(durationOf(clip))}`} role="button" tabIndex={-1} aria-label={clip.name || t('Clipe')} aria-pressed={selected}>
+    onPointerDown={event => onDown(event, clip)} onContextMenu={event => onDown(event, clip)} onDoubleClick={clip.type === 'compound' ? () => onOpen(clip.id) : undefined} title={`${clip.name || t('Clipe')} · ${formatTime(durationOf(clip))}`} role="button" tabIndex={-1} aria-label={clip.name || t('Clipe')} aria-pressed={selected}>
     {(pictures || waves) && media && <ClipArt clip={clip} media={media} width={width} height={height - 6 - (kind === 'overlay' ? 0 : band)} top={kind === 'overlay' ? 0 : band} from={view[0] - left} to={view[1] - left} pictures={pictures} waves={waves && !clip.muted}/>}
     {width > 26 && <span className="clip-name"><Icon size="1em" aria-hidden/><b>{media?.missing ? `${t('Arquivo perdido')}: ` : ''}{clip.text ? clip.text.content : clip.symbol || clip.name}</b>{speed && <em>{speed}</em>}{clip.freeze !== undefined && <Snowflake size="0.9em"/>}{steps && <Star size="0.9em"/>}{clip.muted && <VolumeX size="0.9em"/>}</span>}
     {clip.fadeIn > 0 && <i className="fade-in" style={{ width: Math.min(width, clip.fadeIn * zoom) }}/>}{clip.fadeOut > 0 && <i className="fade-out" style={{ width: Math.min(width, clip.fadeOut * zoom) }}/>}
@@ -141,14 +141,14 @@ export function clipMenu(event, clip) {
     menuItem('split'), menuItem('cut'), menuItem('copy'), menuItem('paste'), menuItem('pasteStyle'), menuItem('duplicate'), null,
     clip.type === 'video' ? menuItem('detach') : undefined, clip.type === 'video' ? menuItem('freeze') : undefined,
     ['video', 'audio', 'compound'].includes(clip.type) ? [clip.muted ? t('Ativar som') : t('Silenciar'), () => S.update({ muted: clip.muted ? undefined : true })] : undefined,
-    clip.type === 'compound' ? [t('Desfazer clipe composto'), S.breakApart] : menuItem('compound'),
+    ...(clip.type === 'compound' ? [menuItem('openCompound'), [t('Desfazer clipe composto'), S.breakApart]] : [menuItem('compound')]), S.getState().selection.length > 1 && clip.type === 'video' ? menuItem('cameras') : undefined,
     clip.group ? menuItem('ungroup') : menuItem('group'), null,
     menuItem('delete', { danger: true }), menuItem('rippleDelete', { danger: true }),
   ]);
 }
 
 export default function Timeline({ simple = false }) {
-  const { project, selection, zoom, transition, range, media, past, future } = S.useStore(s => ({ project: s.project, selection: s.selection, zoom: s.zoom, transition: s.transition, range: s.range, media: s.media, past: s.past.length, future: s.future.length }));
+  const { project, selection, zoom, transition, range, media, past, future, nest } = S.useStore(s => ({ nest: s.nest, project: s.project, selection: s.selection, zoom: s.zoom, transition: s.transition, range: s.range, media: s.media, past: s.past.length, future: s.future.length }));
   const receiving = S.useStore(s => Boolean(s.drag));
   // After an edit (never while zooming or dragging) clips slide to their new place.
   const still = useRef(new Set()); const pressing = useRef(false);
@@ -164,7 +164,7 @@ export default function Timeline({ simple = false }) {
   const scroller = useRef(null); const head = useRef(null); const heads = useRef(null);
   const [view, setView] = useState([0, 1600]);
   const [drag, setDrag] = useState(null);
-  const [guide, setGuide] = useState(null);
+  const [guide, setGuide] = useState(null); const [slipping, setSlipping] = useState(null);
   const [box, setBox] = useState(null);
   const byId = useMemo(() => new Map(media.map(item => [item.id, item])), [media]);
   const end = P.projectEnd(project);
@@ -236,6 +236,14 @@ export default function Timeline({ simple = false }) {
     const base = S.getState().project;
     if (add || P.trackOf(base, clip)?.locked) return;
     const origin = placeOf(event);
+    if (event.altKey && P.TIMED.has(clip.type)) {
+      // Slip: the cut stays, the part of the file inside it changes.
+      const limit = P.sourceLimit(clip, S.mediaOf(clip.mediaId)); const key = `deslizar:${Date.now()}`; const player = S.getPlayer();
+      player?.pause(); if (player && (player.time < clip.start || player.time >= endOf(clip))) player.seek(clip.start);
+      setSlipping(clip.id);
+      follow(event, next => S.edit(() => P.slipClip(base, clip.id, (origin.x - placeOf(next).x) / zoom * (clip.speed || 1), limit), { key }), () => setSlipping(null));
+      return;
+    }
     let result = null;
     follow(event, next => {
       const point = placeOf(next);
@@ -332,7 +340,8 @@ export default function Timeline({ simple = false }) {
   const neighbours = useMemo(() => new Set(project.clips.filter(clip => P.PICTURE.has(clip.type) && P.previousNeighbour(project, clip) && P.PICTURE.has(P.previousNeighbour(project, clip).type)).map(clip => clip.id)), [project]);
   const [from, to] = [view[0] - 200, view[1] + 200];
 
-  return <section className={cx('timeline panel', simple && 'simple', receiving && 'receiving')} aria-label={t('Linha do tempo')} data-drop="timeline">
+  return <section className={cx('timeline panel', simple && 'simple', receiving && 'receiving', slipping && 'slipping', nest.length > 0 && 'inside')} aria-label={t('Linha do tempo')} data-drop="timeline">
+    {nest.length > 0 && <nav className="nest" aria-label={t('Clipe composto aberto')}><Button icon={ArrowLeft} title={showKeys('closeCompound')} onClick={() => S.closeCompound()}>{t('Voltar')}</Button>{nest.map((level, depth) => <button type="button" key={level.id} onClick={() => S.closeCompound(depth)}>{depth ? nest[depth - 1].name : t('Vídeo inteiro')}</button>)}<b>{nest.at(-1).name}</b></nav>}
     <div className="timeline-bar">
       <Tool icon={Undo2} label={t('Desfazer')} keys={showKeys('undo')} disabled={!past} onClick={() => run('undo')}/><Tool icon={Redo2} label={t('Refazer')} keys={showKeys('redo')} disabled={!future} onClick={() => run('redo')}/><i className="gap"/>
       <Tool icon={Scissors} label={t('Dividir')} keys={showKeys('split')} onClick={() => run('split')}/><Tool icon={Trash2} label={t('Excluir')} keys={showKeys('delete')} disabled={!selection.length && !transition} onClick={() => run('delete')}/>
@@ -353,7 +362,7 @@ export default function Timeline({ simple = false }) {
             {rows.map(({ track, top, height }) => <div key={track.id} className={cx('lane', track.kind, track.main && 'main', track.hidden && 'off', drag?.target === track.id && 'target')} style={{ top, height }}/>)}
             {rows.map(({ track, top, height }) => <div key={track.id} className="lane-clips" style={{ top }}>
               {project.clips.filter(clip => clip.track === track.id && endOf(clip) * zoom > from && clip.start * zoom < to).map(clip => <Clip key={clip.id} enter={fresh.has(clip.id) ? 'fresh' : still.current.has(clip.id) ? 'placed' : ''} clip={clip} media={byId.get(clip.mediaId)} zoom={zoom} height={height} selected={selection.includes(clip.id)} locked={track.locked}
-                shift={drag?.ids.has(clip.id) ? drag : null} pictures={settings.power.thumbnails} waves={settings.power.waveforms} view={view} joined={neighbours.has(clip.id)} band={Math.round(17 * settings.look.textSize / 100)} onDown={onDown} onTrim={onTrim}/>)}
+                shift={drag?.ids.has(clip.id) ? drag : null} pictures={settings.power.thumbnails} waves={settings.power.waveforms} view={view} joined={neighbours.has(clip.id)} band={Math.round(17 * settings.look.textSize / 100)} onDown={onDown} onTrim={onTrim} onOpen={S.openCompound}/>)}
             </div>)}
             {guide !== null && <i className="snap-line" style={{ left: guide * zoom }}/>}
             {box && <i className="select-box" style={{ left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top }}/>}

@@ -3,7 +3,8 @@ import * as S from './store.js';
 import { getSettings, setSettings } from './settings.js';
 import { t } from './text.js';
 import { endOf } from '../core/time.js';
-import { tidy } from '../core/project.js';
+import * as P from '../core/project.js';
+import { cameraClip, chooseCamera, joinCameras } from './cameras.js';
 
 const go = delta => () => { const player = S.getPlayer(); player?.pause(); player?.seek(player.time + delta()); };
 const frame = () => 1 / S.getState().project.canvas.fps;
@@ -24,6 +25,8 @@ const mark = edge => () => {
   const next = edge === 'from' ? { from: time, to: range.to > time ? range.to : S.getPlayer()?.end || time } : { from: range.from < time ? range.from : 0, to: time };
   S.setState({ range: next.to - next.from > 0.05 ? next : null });
 };
+/** Show another part of the file, one frame at a time, without moving the cut. */
+const slip = direction => () => S.edit(project => S.getState().selection.reduce((next, id) => { const clip = P.clipById(next, id); return P.slipClip(next, id, direction * frame() * (clip.speed || 1), P.sourceLimit(clip, S.mediaOf(clip.mediaId))); }, project), { key: 'deslizar' });
 const has = s => s.selection.length > 0;
 
 /** id: [name, keys, action, when it is available] */
@@ -33,7 +36,7 @@ export const COMMANDS = {
   save: ['Salvar', 'Ctrl+S', () => S.saveProject()],
   saveAs: ['Salvar como', 'Ctrl+Shift+S', () => S.saveProject({ as: true })],
   import: ['Importar mídia', 'Ctrl+I', () => S.importFiles()],
-  export: ['Exportar', 'Ctrl+E', () => S.openPanel('export')],
+  export: ['Exportar', 'Ctrl+E', () => { S.closeCompound(0); S.openPanel('export'); }],
   undo: ['Desfazer', 'Ctrl+Z', S.undo, s => s.past.length > 0],
   redo: ['Refazer', 'Ctrl+Y', S.redo, s => s.future.length > 0],
   cut: ['Recortar', 'Ctrl+X', S.cut, has],
@@ -47,10 +50,16 @@ export const COMMANDS = {
   group: ['Agrupar', 'Ctrl+G', S.group, s => s.selection.length > 1],
   ungroup: ['Desagrupar', 'Ctrl+Shift+G', S.ungroup, has],
   compound: ['Criar clipe composto', 'Alt+G', S.compound, has],
+  openCompound: ['Editar dentro do clipe composto', 'Alt+Enter', () => S.openCompound(S.selectedClips().find(clip => clip.type === 'compound').id), s => S.selectedClips().some(clip => clip.type === 'compound') && Boolean(s)],
+  closeCompound: ['Sair do clipe composto', 'Alt+Backspace', () => S.closeCompound(), s => s.nest.length > 0],
+  cameras: ['Juntar câmeras', 'Alt+C', () => joinCameras(), s => s.selection.length > 1],
+  ...Object.fromEntries([1, 2, 3, 4].map(number => [`camera${number}`, [`Câmera ${number}`, String(number), () => chooseCamera(number - 1), s => (cameraClip(s.project, S.now())?.multi.angles.length || 0) >= number]])),
   split: ['Dividir', 'S', S.split],
   trimStart: ['Cortar o que vem antes', 'Q', () => S.trimTo('start')],
   trimEnd: ['Cortar o que vem depois', 'W', () => S.trimTo('end')],
   freeze: ['Congelar quadro', 'Shift+F', S.freeze],
+  slipBack: ['Deslizar o conteúdo para trás', 'Alt+ArrowLeft', slip(-1), has],
+  slipForward: ['Deslizar o conteúdo para frente', 'Alt+ArrowRight', slip(1), has],
   detach: ['Separar áudio', 'Ctrl+U', S.detachAudio, has],
   marker: ['Marcador', 'M', () => S.addMarker()],
   nextMarker: ['Próximo marcador', 'Shift+M', nextMarker(1)],
@@ -59,6 +68,9 @@ export const COMMANDS = {
   rangeTo: ['Marcar fim do trecho', 'O', mark('to')],
   rangeClear: ['Limpar trecho', 'Alt+X', () => S.setState({ range: null })],
   play: ['Reproduzir ou pausar', 'Space', () => S.getPlayer()?.toggle()],
+  shuttleBack: ['Rodar para trás', 'J', () => S.getPlayer()?.shuttle(-1)],
+  shuttleStop: ['Parar', 'K', () => S.getPlayer()?.pause()],
+  shuttleForward: ['Rodar para frente', 'L', () => S.getPlayer()?.shuttle(1)],
   start: ['Ir para o início', 'Home', () => S.getPlayer()?.seek(0)],
   end: ['Ir para o fim', 'End', () => S.getPlayer()?.seek(S.getPlayer().end)],
   back: ['Quadro anterior', 'ArrowLeft', go(() => -frame())],
@@ -73,7 +85,7 @@ export const COMMANDS = {
   zoomOut: ['Afastar a linha do tempo', 'Ctrl+-', zoom(1 / 1.35)],
   zoomFit: ['Ver tudo na linha do tempo', 'Ctrl+0', () => window.dispatchEvent(new Event('ajustar-linha'))],
   snap: ['Encaixe automático', 'N', () => setSettings('editor', { snap: !getSettings().editor.snap })],
-  magnet: ['Ímã da faixa principal', 'Shift+N', () => S.edit(project => tidy(null, { ...project, magnet: !project.magnet }))],
+  magnet: ['Ímã da faixa principal', 'Shift+N', () => S.edit(project => P.tidy(null, { ...project, magnet: !project.magnet }))],
   guides: ['Guias e margens', "Ctrl+;", () => setSettings('editor', { guides: !getSettings().editor.guides })],
   mode: ['Trocar entre iniciante e profissional', 'F4', () => setSettings('editor', { mode: getSettings().editor.mode === 'pro' ? 'beginner' : 'pro' })],
   settings: ['Configurações', 'Ctrl+,', () => S.openPanel('settings')],

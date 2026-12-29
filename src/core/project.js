@@ -186,6 +186,30 @@ export function toggleKey(project, id, names, time) {
   });
 }
 
+/** Move one keyframe in the graph. It stays between its neighbours and inside the limits of the setting. */
+export function moveKey(project, id, name, index, { t, v }) {
+  return updateClips(project, [id], clip => {
+    const frames = clip.kf?.[name];
+    if (!frames?.[index]) return {};
+    const limits = PARAMS[name];
+    const [before, after] = [frames[index - 1]?.t ?? -Infinity, frames[index + 1]?.t ?? Infinity];
+    const moved = { ...frames[index], t: clamp(finite(t, frames[index].t), before + 0.02, after - 0.02), v: limits ? clamp(finite(v, frames[index].v), limits[1], limits[2]) : v };
+    return { kf: { ...clip.kf, [name]: frames.map((frame, place) => (place === index ? moved : frame)) } };
+  });
+}
+/** The way from one keyframe to the next: a ready one or two handles [x1, y1, x2, y2]. */
+export const easeKey = (project, id, name, index, way) => updateClips(project, [id], clip => (clip.kf?.[name]?.[index] ? { kf: { ...clip.kf, [name]: clip.kf[name].map((frame, place) => (place === index ? { ...frame, e: way } : frame)) } } : {}));
+
+/** Show another part of the file without moving the cuts. `delta` in seconds of the file. */
+export function slipClip(project, id, delta, limit = Infinity) {
+  return updateClips(project, [id], clip => {
+    if (!TIMED.has(clip.type) || clip.freeze !== undefined) return {};
+    const move = clamp(delta, -clip.in, Math.max(0, limit - clip.out));
+    // The keyframes belong to the cut, not to the file, so they go along.
+    return { in: clip.in + move, out: clip.out + move, kf: clip.kf && Object.fromEntries(Object.entries(clip.kf).map(([name, frames]) => [name, frames.map(frame => ({ ...frame, t: frame.t + move }))])) };
+  });
+}
+
 export function removeClips(project, ids, { ripple = false } = {}) {
   const gone = new Set(ids.filter(id => !isLocked(project, clipById(project, id))));
   let clips = project.clips.filter(clip => !gone.has(clip.id));
@@ -329,6 +353,26 @@ export function makeCompound(project, ids, name) {
   const compound = newClip('compound', { name, inner, start, out: projectEnd(inner), track: onMain ? mainTrack(project).id : lowest });
   const rest = project.clips.filter(clip => !chosen.includes(clip));
   return { project: tidy(project, { ...project, clips: [...rest, compound] }, [compound.id]), id: compound.id };
+}
+
+/** What is inside a compound clip, as a project that can be edited on its own. */
+export function innerProject(project, id) {
+  const { inner, name } = clipById(project, id);
+  const main = inner.tracks.find(item => item.kind === 'visual')?.id;
+  return { ...project, name: name || project.name, magnet: false, markers: inner.markers || [], clips: inner.clips, tracks: inner.tracks.map(item => ({ ...item, main: item.id === main })) };
+}
+/** Put the edited inside back. The clip follows the new length when it showed everything. */
+export function foldInner(project, id, edited) {
+  const clip = clipById(project, id);
+  if (!clip?.inner) return project;
+  const shared = { ...project, luts: edited.luts, words: edited.words, canvas: edited.canvas };
+  if (!edited.clips.length) return tidy(project, { ...shared, clips: project.clips.filter(item => item !== clip) });
+  const inner = { tracks: edited.tracks.map(item => ({ ...item, main: false })), clips: edited.clips, magnet: false, markers: edited.markers };
+  const [before, after] = [projectEnd(clip.inner), projectEnd(inner)];
+  const whole = clip.out >= before - 0.02;
+  const out = Math.max(MIN_CLIP, whole ? after : Math.min(clip.out, after));
+  const next = { ...clip, inner, in: Math.min(clip.in, Math.max(0, out - MIN_CLIP)), out };
+  return tidy(project, { ...shared, clips: project.clips.map(item => (item === clip ? next : item)) }, [id]);
 }
 
 export function breakCompound(project, id) {

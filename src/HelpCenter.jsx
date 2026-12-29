@@ -25,6 +25,8 @@ const TOPICS = [
   ['cut', 'Cortar', ['cortar'], [
     ['Dividir', 'Leve o cursor até o ponto e use a tesoura ou a tecla {split}. {trimStart} tira o que vem antes do cursor, {trimEnd} tira o que vem depois.'],
     ['Aparar', 'Puxe a borda do clipe. O monitor mostra o quadro da borda enquanto você puxa.'],
+    ['Rodar com J, K e L', '{shuttleForward} toca para frente, {shuttleBack} toca para trás e {shuttleStop} para. Aperte de novo para ir mais rápido.'],
+    ['Trocar o pedaço sem mexer no corte', 'Segure Alt e arraste o clipe. O corte fica no lugar e muda só a parte do arquivo que aparece.'],
     ['Tirar silêncios', 'Selecione o clipe. No modo profissional, abra a aba Som; no iniciante, a aba Cortar. Meça primeiro para ver quanto vai sair.'],
     ['Cortar pela fala', 'Em Legendas, Cortar pela fala, transcreva o vídeo, marque as palavras com o mouse e corte. O vídeo é cortado junto.'],
     ['Cortar por cena', 'Clique no clipe com o botão direito, ou use a aba Movimento, para dividir o vídeo onde a imagem muda.'],
@@ -57,8 +59,8 @@ const TOPICS = [
     ['Gráfico do movimento', 'Na aba Movimento, em Gráfico, arraste os pontos e as alças da curva para deixar o caminho mais suave ou mais brusco.'],
     ['Várias camadas', 'O que está na faixa de cima cobre o que está embaixo. Mesclagem, máscara e opacidade mudam como elas se misturam.'],
     ['Clipe composto', 'Junte vários clipes em um só com {compound}. Dois cliques abrem o que está dentro para editar; Voltar, no alto da linha do tempo, sai dele.'],
-    ['Várias câmeras', 'Selecione as gravações da mesma cena e use Clipe, Juntar câmeras. O programa alinha todas pelo som, e você troca de câmera com um clique enquanto assiste.'],
-    ['Vídeo escuro com ruído', 'Na aba Básico, em Tratamento, use Reduzir ruído da imagem. O programa cria uma cópia tratada e guarda o original.'],
+    ['Várias câmeras', 'Selecione as gravações da mesma cena e clique com o botão direito e escolha Juntar câmeras. O programa alinha todas pelo som, e você troca de câmera com um clique enquanto assiste.'],
+    ['Vídeo escuro com ruído', 'Na aba Velocidade, em Tratamentos, use Reduzir ruído da imagem. O programa cria uma cópia tratada e guarda o original.'],
   ]],
   ['sound', 'Áudio', ['musica'], [
     ['Músicas e efeitos prontos', 'Em Áudio, abra Músicas ou Efeitos. O triângulo toca para você ouvir, o + coloca no cursor e também dá para arrastar. Todos são livres para qualquer vídeo, sem precisar dar crédito.'],

@@ -1809,7 +1809,7 @@ pub fn run() {
             components::set_program(library.clone());
             engine::set_ffmpeg(components::ffmpeg());
             let own_lessons = components::folder().join("aulas");
-            for folder in [&derived, &library.join("sons"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            for folder in [&derived, &library.join("sons"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
             let _ = append_diagnostic_log(app_handle, &format!("Recursos: {}", components::tools()));
             let options = graphics::prepare(data.join("placa.json"));

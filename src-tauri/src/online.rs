@@ -337,6 +337,37 @@ const WHISPER_SITE: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve
 const TRANSLATION_LIST: &str = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json";
 const TRANSLATION_PARTS: [(&str, &str); 3] = [("model", "modelo.bin"), ("lexicalShortlist", "lista.bin"), ("vocab", "vocabulario.spm")];
 
+/// The network that tells voice from music: Spleeter, by Deezer (MIT), as published by the sherpa-onnx project.
+const SEPARATION: (&str, &str, u64) = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2",
+    "d54561979bd2e08a51e7dbd99ac36bb47564e089eefd403636dbca93e811bba2", 35_271_738);
+const SEPARATION_PARTS: [(&str, &str, &str); 2] = [("voice", "vocals.fp16.onnx", "voz.onnx"), ("music", "accompaniment.fp16.onnx", "musica.onnx")];
+fn separation_folder() -> PathBuf { models().join("separacao") }
+
+fn fetch_separation(job: Option<&str>) -> Outcome<Value> {
+    let folder = separation_folder();
+    fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta dos modelos: {error}"))?;
+    let package = folder.join("pacote.tar.bz2");
+    fetch(SEPARATION.0, &package, Some(SEPARATION.1), job, LARGEST_MEDIA, (0.0, 0.95))?;
+    let outcome = unpack_separation(&package, &folder);
+    let _ = fs::remove_file(&package);
+    outcome.map(|()| Value::Null)
+}
+fn unpack_separation(package: &Path, folder: &Path) -> Outcome<()> {
+    let broken = |error: std::io::Error| format!("Não foi possível gravar o arquivo: {error}");
+    let mut archive = tar::Archive::new(bzip2::read::BzDecoder::new(File::open(package).map_err(broken)?));
+    let mut found = 0;
+    // Only the two known files are written, always with our own names.
+    for entry in archive.entries().map_err(broken)? {
+        let mut entry = entry.map_err(broken)?;
+        let name = entry.path().ok().and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_default();
+        let Some((_, _, own)) = SEPARATION_PARTS.iter().find(|part| part.1 == name) else { continue };
+        let target = folder.join(own);
+        receive(&mut entry, &target, None, |_| 0.0, LARGEST_MEDIA)?;
+        found += 1;
+    }
+    if found == SEPARATION_PARTS.len() { Ok(()) } else { Err("O modelo chegou com defeito. Tente baixar de novo.".into()) }
+}
+
 fn models() -> PathBuf { data_folder().join("modelos") }
 
 fn pair(name: &str) -> Outcome<(&str, &str)> {
@@ -353,7 +384,8 @@ fn installed() -> Value {
     }).collect();
     let translation: Vec<String> = fs::read_dir(models()).into_iter().flatten().flatten().filter(|entry| TRANSLATION_PARTS.iter().all(|(_, file)| entry.path().join(file).is_file()))
         .filter_map(|entry| entry.file_name().to_string_lossy().strip_prefix("traducao-").map(str::to_string)).collect();
-    json!({ "whisper": whisper, "translation": translation })
+    let separation = json!({ "size": SEPARATION.2, "here": SEPARATION_PARTS.iter().all(|(_, _, file)| separation_folder().join(file).is_file()) });
+    json!({ "whisper": whisper, "translation": translation, "separation": separation })
 }
 
 fn fetch_whisper(name: &str, job: Option<&str>) -> Outcome<Value> {
@@ -397,13 +429,17 @@ fn fetch_translation(name: &str, job: Option<&str>) -> Outcome<Value> {
 }
 
 fn model_part(name: &str, part: &str) -> Outcome<Vec<u8>> {
+    if name == "separacao" {
+        let (_, _, file) = SEPARATION_PARTS.iter().find(|(id, ..)| *id == part).ok_or("Parte desconhecida.")?;
+        return fs::read(separation_folder().join(file)).map_err(|_| "O modelo de separação não está neste computador.".into());
+    }
     pair(name)?;
     let (_, file) = TRANSLATION_PARTS.iter().find(|(id, _)| *id == part).ok_or("Parte desconhecida.")?;
     fs::read(models().join(format!("traducao-{name}")).join(file)).map_err(|_| "O modelo de tradução não está neste computador.".into())
 }
 
 fn remove_model(kind: &str, name: &str) -> Outcome<Value> {
-    let gone = if kind == "whisper" { fs::remove_file(models().join(whisper_model(name)?.1)) } else { pair(name)?; fs::remove_dir_all(models().join(format!("traducao-{name}"))) };
+    let gone = if kind == "separation" { fs::remove_dir_all(separation_folder()) } else if kind == "whisper" { fs::remove_file(models().join(whisper_model(name)?.1)) } else { pair(name)?; fs::remove_dir_all(models().join(format!("traducao-{name}"))) };
     gone.map_err(|error| format!("Não foi possível remover o modelo: {error}"))?;
     Ok(Value::Null)
 }
@@ -419,7 +455,7 @@ pub fn call(operation: &str, input: &Value) -> Option<Outcome<crate::engine::Rep
         "free_download" => request(input).and_then(download),
         "free_folder" => usual_folder(),
         "models" => Ok(installed()),
-        "model_fetch" => if field("kind") == "whisper" { fetch_whisper(&field("name"), job) } else { fetch_translation(&field("name"), job) },
+        "model_fetch" => match field("kind").as_str() { "whisper" => fetch_whisper(&field("name"), job), "separation" => fetch_separation(job), _ => fetch_translation(&field("name"), job) },
         "model_part" => return Some(model_part(&field("name"), &field("part")).map(Reply::Bytes)),
         "model_remove" => remove_model(&field("kind"), &field("name")),
         _ => return None,
