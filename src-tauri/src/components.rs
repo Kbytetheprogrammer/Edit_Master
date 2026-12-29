@@ -75,6 +75,18 @@ fn size_of(folder: &Path) -> u64 {
     fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| if entry.path().is_dir() { size_of(&entry.path()) } else { entry.metadata().map_or(0, |data| data.len()) }).sum()
 }
 
+/// The recorder uses FFmpeg and brings no file of its own: installing it is turning it on.
+/// What was chosen here wins over what was chosen in the setup.
+fn recorder_wanted() -> bool {
+    if let Ok(choice) = fs::read_to_string(folder().join("gravador.txt")) { return choice.trim() == "1"; }
+    let setup = fs::read_to_string(program().join("componentes.ini")).unwrap_or_default();
+    !setup.lines().any(|line| line.trim().eq_ignore_ascii_case("gravador=0"))
+}
+fn want_recorder(yes: bool) -> Outcome<Value> {
+    fs::create_dir_all(folder()).and_then(|()| fs::write(folder().join("gravador.txt"), if yes { "1" } else { "0" })).map_err(|error| format!("Não foi possível guardar a escolha: {error}"))?;
+    Ok(status())
+}
+
 /// What is here, where it came from and how much there is to download.
 fn status() -> Value {
     let describe = |id: &str, installed: bool, download: u64| {
@@ -85,6 +97,7 @@ fn status() -> Value {
     json!([
         describe("ffmpeg", tool(FFMPEG_EXE).is_some() && tool(FFPROBE_EXE).is_some(), 93_000_000),
         describe("whisper", tool(WHISPER_EXE).is_some() && tool(WHISPER_MODEL).is_some(), 77_700_000),
+        describe("gravador", recorder_wanted(), 0),
         describe("aulas", LESSON_FILES.iter().all(|(name, ..)| lesson_file(name).is_some()), lessons_size),
     ])
 }
@@ -166,6 +179,7 @@ fn install_lessons(ready: &Path, job: Option<&str>) -> Outcome<()> {
 }
 
 fn install(id: &str, job: Option<&str>) -> Outcome<Value> {
+    if id == "gravador" { return want_recorder(true); }
     let _one = BUSY.try_lock().map_err(|_| "Outra instalação está em andamento. Espere ela terminar.")?;
     client(Duration::from_secs(5))?;
     let ready = folder().join(format!(".{id}"));
@@ -180,6 +194,7 @@ fn install(id: &str, job: Option<&str>) -> Outcome<Value> {
 }
 
 fn remove(id: &str) -> Outcome<Value> {
+    if id == "gravador" { return want_recorder(false); }
     if !["ffmpeg", "whisper", "aulas"].contains(&id) { return Err("Componente desconhecido.".into()); }
     let own = folder().join(id);
     if own.is_dir() { fs::remove_dir_all(&own).map_err(|error| format!("Não foi possível remover. Feche o que estiver usando e tente de novo: {error}"))?; }

@@ -6,6 +6,7 @@ import { LESSONS } from '../core/lessons.js';
 import * as S from './store.js';
 import * as Tools from './tools.js';
 import { COMMANDS, available, run, showKeys } from './commands.js';
+import { zoomOnClicks } from './recording.js';
 import { applyFilter, applyTransition, toggleEffect } from './payload.js';
 import { setSettings, getSettings } from './settings.js';
 import { Dialog, cx } from './kit.jsx';
@@ -21,6 +22,7 @@ const PLACES = [
   ['Transições', 'Painel', 'passagem corte', () => S.goTo('transitions', ''), 1], ['Efeitos', 'Painel', 'visual', () => S.goTo('effects', ''), 1], ['Filtros', 'Painel', 'cor visual', () => S.goTo('filters'), 1],
   ['Cortar silêncios', 'Ferramenta', 'pausa jumpcut', () => Tools.silences().then(found => found && S.notify(t('{n} trechos cortados.', { n: found.count }), 'ok')), 1], ['Marcar batidas da música', 'Ferramenta', 'ritmo beat', () => Tools.beats(), 1], ['Cortar nas trocas de cena', 'Ferramenta', 'dividir separar', () => Tools.cutScenes(), 1],
   ['Seguir um objeto', 'Ferramenta', 'rastrear tracking movimento', () => Tools.follow(), 1], ['Separar voz e música', 'Ferramenta', 'karaoke vocal instrumental', () => Tools.splitVoice(), 1], ['Reenquadrar para vertical', 'Ferramenta', '9:16 tiktok shorts reels', () => Tools.reframe('9:16'), 1],
+  ['Zoom nos cliques da gravação', 'Ferramenta', 'automatico aproximar tutorial tela', () => zoomOnClicks(), 1], ['Webcam e teleprompter', 'Gravar tela', 'camera roteiro gravador obs captura', () => S.openPanel('recorder')],
   ['Media Hub', 'Internet', 'baixar procurar video imagem gratis', () => S.openPanel('stock'), 1], ['AI Hub', 'Internet', 'inteligencia artificial gpt', () => S.openPanel('ai'), 1], ['Publicar no YouTube', 'Internet', 'enviar postar', () => S.openPanel('youtube'), 1], ['Fila de exportação', 'Exportar', 'salvar video', () => S.openPanel('queue'), 1], ['Relatar um problema', 'Ajuda', 'erro bug defeito', () => S.openPanel('report')],
   ['Tema e aparência', 'Configurações', 'cor escuro claro personalizar', page('look')], ['Fontes', 'Configurações', 'letra tamanho', page('fonts')], ['Papel de parede', 'Configurações', 'imagem fundo', page('wallpaper')], ['Atalhos', 'Configurações', 'teclado teclas', page('shortcuts')], ['Otimização', 'Configurações', 'lento travando desempenho placa de video leve', page('power')],
   ['Componentes', 'Configurações', 'instalar ffmpeg whisper aulas gravador', page('components')], ['Idioma', 'Configurações', 'lingua ingles portugues espanhol language', page('language')], ['Armazenamento', 'Configurações', 'espaço disco limpar', page('storage')], ['Sobre', 'Configurações', 'versão diagnóstico', page('about')],
@@ -31,7 +33,7 @@ function everything() {
   const editing = S.getState().screen === 'editor';
   const tongue = ['pt-BR', 'en', 'es'].indexOf(getLanguage());
   return [
-    ...Object.entries(COMMANDS).filter(([id]) => id !== 'search' && (editing ? available(id) : ['new', 'open', 'settings', 'help', 'window'].includes(id))).map(([id, [name]]) => [t(name), t('Comando'), '', () => run(id), showKeys(id)]),
+    ...Object.entries(COMMANDS).filter(([id]) => id !== 'search' && (editing ? available(id) : ['new', 'open', 'settings', 'help', 'window', 'record'].includes(id))).map(([id, [name]]) => [t(name), t('Comando'), '', () => run(id), showKeys(id)]),
     ...PLACES.filter(item => editing || !item[4]).map(([name, where, words, go]) => [t(name), t(where), words, go]),
     ...(editing ? [...TRANSITIONS.map(([id, name]) => [t(name), t('Transição'), 'transicao', () => applyTransition(id)]), ...EFFECTS.map(([id, name]) => [t(name), t('Efeito'), 'efeito', () => toggleEffect(id)]), ...FILTERS.map(([id, name]) => [t(name), t('Filtro'), 'filtro', () => applyFilter(id)])] : []),
     [getSettings().editor.mode === 'pro' ? t('Modo iniciante') : t('Modo profissional'), t('Comando'), 'simples abas completo', () => setSettings('editor', { mode: getSettings().editor.mode === 'pro' ? 'beginner' : 'pro' })],

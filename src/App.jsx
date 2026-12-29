@@ -14,6 +14,7 @@ import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSe
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
 import { stopSound } from './ui/Sounds.jsx';
+import { recordingBusy, useRecording } from './ui/recording.js';
 import { lineBusy } from './ui/exportJobs.js';
 import { t } from './ui/text.js';
 
@@ -28,6 +29,8 @@ const Diagnostics = lazy(() => import('./diagnostics/Diagnostics.jsx'));
 const HelpCenter = lazy(() => import('./HelpCenter.jsx'));
 const QueueDialog = lazy(() => import('./ui/Export.jsx').then(module => ({ default: module.QueueDialog })));
 const Palette = lazy(() => import('./ui/Palette.jsx'));
+const RecordDialog = lazy(() => import('./ui/Recording.jsx'));
+const RecordingBar = lazy(() => import('./ui/Recording.jsx').then(module => ({ default: module.RecordingBar })));
 const DrawDialog = lazy(() => import('./ui/Draw.jsx'));
 const ReportDialog = lazy(() => import('./ui/Report.jsx'));
 
@@ -97,6 +100,7 @@ function Dialogs() {
   if (name === 'versions') return <VersionsDialog onClose={() => onClose()}/>;
   if (name === 'advice') return <AdviceDialog onClose={() => onClose()}/>;
   if (name === 'template') return <TemplateDialog onClose={() => onClose()}/>;
+  if (name === 'recorder') return <RecordDialog onClose={() => onClose()}/>;
   if (name === 'search') return <Palette onClose={() => onClose()}/>;
   if (name === 'queue') return <QueueDialog onClose={() => onClose()}/>;
   if (name === 'draw') return <DrawDialog onClose={() => onClose()} {...props}/>;
@@ -137,10 +141,14 @@ function BackgroundDialog({ onClose }) {
 export function Shell() {
   const screen = S.useStore(s => s.screen);
   const settings = useSettings();
+  const { stage, small } = useRecording();
+  // While the window is only the bar of the recorder, there is no room to draw the editor.
+  if (small) return <><Suspense fallback={null}><RecordingBar/></Suspense><Toasts/></>;
   return <>
     <div className="wallpaper" aria-hidden/>
     {!settings.editor.mode ? <Welcome/> : screen === 'home' ? <Home/> : <Suspense fallback={<div className="loading">{t('Abrindo o editor…')}</div>}><Editor/></Suspense>}
     <Suspense fallback={null}><Dialogs/></Suspense>
+    {stage !== 'idle' && <Suspense fallback={null}><RecordingBar/></Suspense>}
     <MenuLayer/><DragGhost/><Toasts/>
   </>;
 }
@@ -181,7 +189,7 @@ export default function App() {
         else document.documentElement.classList.remove('dropping');
         if (payload.type === 'drop' && inside) S.importPaths(payload.paths);
       }),
-      getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); if (S.getState().dialog?.name === 'leave') return; if (lineBusy()) { S.openPanel('queue'); S.notify(t('Ainda há vídeo na fila. Espere terminar ou cancele para fechar.')); return; } if (await S.leave()) await closeProgram(); }),
+      getCurrentWindow().onCloseRequested(async event => { event.preventDefault(); if (S.getState().dialog?.name === 'leave') return; if (recordingBusy()) { S.notify(t('Termine a gravação antes de fechar.')); return; } if (lineBusy()) { S.openPanel('queue'); S.notify(t('Ainda há vídeo na fila. Espere terminar ou cancele para fechar.')); return; } if (await S.leave()) await closeProgram(); }),
     ];
     return () => stops.forEach(stop => stop.then(end => end()).catch(() => {}));
   }, []);

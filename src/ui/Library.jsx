@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Blend, BookmarkPlus, Captions, Eraser, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Volume2 } from 'lucide-react';
+import { Blend, BookmarkPlus, Captions, Eraser, FileWarning, Film, Folder, FolderInput, LoaderCircle, Mic, Music, Plus, Search, Shapes, SlidersHorizontal, Sparkles, Square, Trash2, Type, Video, Volume2 } from 'lucide-react';
 import { CAPTION_STYLES, EFFECTS, FILTERS, LAYOUTS, SHAPES, STICKERS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import * as C from '../core/captions.js';
@@ -76,7 +76,7 @@ export function MediaPanel({ only }) {
   const list = own.filter(item => (!filter || item.type === filter) && item.name.toLowerCase().includes(search.toLowerCase()));
   const missing = own.filter(item => item.missing).length;
   const body = <>
-    <div className="media-top"><Button icon={Plus} title={showKeys('import')} onClick={() => run('import')}>{only === 'audio' ? t('Importar som') : t('Importar')}</Button>{own.length > 4 && <label className="search"><Search size="1em"/><input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('Procurar')} aria-label={t('Procurar mídia')}/></label>}</div>
+    <div className="media-top"><Button icon={Plus} title={showKeys('import')} onClick={() => run('import')}>{only === 'audio' ? t('Importar som') : t('Importar')}</Button>{!only && <Button icon={Video} title={showKeys('record')} onClick={() => run('record')}>{t('Gravar')}</Button>}{own.length > 4 && <label className="search"><Search size="1em"/><input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('Procurar')} aria-label={t('Procurar mídia')}/></label>}</div>
     {missing > 0 && <div className="warning"><FileWarning size="1.2em"/><span>{t('{n} arquivo(s) não foram encontrados.', { n: missing })}</span><Button onClick={S.findMissing}>{t('Procurar em uma pasta')}</Button></div>}
     {own.length ? <div className="media-grid">{list.map(item => <MediaCard key={item.id} media={item} used={used.has(item.id)}/>)}</div>
       : only === 'audio' ? <p className="hint">{t('Os sons importados e baixados aparecem aqui.')}</p> : <Empty icon={Folder} title={t('A biblioteca está vazia')}>{t('Importe vídeos, sons e imagens ou solte os arquivos nesta janela.')}</Empty>}

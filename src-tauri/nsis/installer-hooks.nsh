@@ -1,7 +1,7 @@
 ; Personalização do instalador padrão do Tauri. A janela que a pessoa vê é installer/Setup.cs;
 ; este pacote roda em silêncio com as opções abaixo:
 ;
-;   /EMFFMPEG=1|0  /EMWHISPER=1|0  /EMAULAS=1|0  /EMDESKTOP=1|0   o que instalar (padrão: tudo)
+;   /EMFFMPEG=1|0  /EMWHISPER=1|0  /EMAULAS=1|0  /EMGRAVADOR=1|0  /EMDESKTOP=1|0   o que instalar (padrão: tudo)
 ;   /EMMEDIA="<pasta>"                              onde ficam FFmpeg e Whisper
 ;   /EMRESULT="<arquivo.ini>"                       recebe Status=ok quando tudo terminou
 ;   /EMDELETEAPPDATA=1                              (desinstalador) apaga também as preferências
@@ -20,6 +20,7 @@ AllowSkipFiles off
 Var EM_Ffmpeg
 Var EM_Whisper
 Var EM_Aulas
+Var EM_Gravador
 Var EM_Desktop
 Var EM_MediaRoot
 Var EM_OldMediaRoot
@@ -80,6 +81,7 @@ Var EM_Result
   !insertmacro EM_ReadOption $EM_Ffmpeg "/EMFFMPEG=" "1"
   !insertmacro EM_ReadOption $EM_Whisper "/EMWHISPER=" "1"
   !insertmacro EM_ReadOption $EM_Aulas "/EMAULAS=" "1"
+  !insertmacro EM_ReadOption $EM_Gravador "/EMGRAVADOR=" "1"
   !insertmacro EM_ReadOption $EM_Desktop "/EMDESKTOP=" "1"
   !insertmacro EM_ReadOption $EM_MediaRoot "/EMMEDIA=" "$INSTDIR\resources"
   !insertmacro EM_ReadOption $EM_Result "/EMRESULT=" ""
@@ -120,6 +122,7 @@ Var EM_Result
   WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Ffmpeg" "$EM_Ffmpeg"
   WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Whisper" "$EM_Whisper"
   WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Aulas" "$EM_Aulas"
+  WriteINIStr "$INSTDIR\componentes.ini" "Componentes" "Gravador" "$EM_Gravador"
   SetOutPath "$INSTDIR"
   Delete "$INSTDIR\media-tools.ini"
   ${If} $EM_MediaRoot != "$INSTDIR\resources"

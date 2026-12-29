@@ -2,6 +2,7 @@ pub mod components;
 pub mod engine;
 pub mod graphics;
 mod online;
+pub mod recorder;
 mod system;
 
 use std::fs::{self, File};
@@ -1683,6 +1684,38 @@ fn set_window_mode(window: tauri::WebviewWindow, mode: String) -> Result<(), Str
     apply_window_mode(&window, &mode).map_err(|error| format!("Não foi possível mudar o modo de exibição: {error}"))
 }
 
+/// While the screen is recorded the program becomes a small bar in front of everything, which does
+/// not appear in the recording. Closing it brings the window back to the mode in use.
+#[tauri::command]
+fn recorder_window(window: tauri::WebviewWindow, small: bool, width: f64, height: f64, top: bool, mode: String) -> Result<(), String> {
+    use tauri::{LogicalSize, PhysicalPosition};
+    let change = || -> tauri::Result<()> {
+        window.set_content_protected(small)?;
+        window.set_always_on_top(small)?;
+        if !small {
+            window.set_min_size(Some(LogicalSize::new(1000.0, 700.0)))?;
+            window.set_decorations(mode != "borderless")?;
+            window.set_size(LogicalSize::new(1440.0, 900.0))?;
+            window.center()?;
+            if mode == "borderless" { window.maximize()?; }
+            return apply_window_mode(&window, &mode);
+        }
+        if window.is_fullscreen()? { window.set_fullscreen(false)?; }
+        if window.is_maximized()? { window.unmaximize()?; }
+        window.set_decorations(false)?;
+        window.set_min_size(None::<LogicalSize<f64>>)?;
+        window.set_size(LogicalSize::new(width.clamp(200.0, 1200.0), height.clamp(48.0, 900.0)))?;
+        if let Some(screen) = window.current_monitor()? {
+            let (size, place, own) = (screen.size(), screen.position(), window.outer_size()?);
+            let x = place.x + (size.width as i32 - own.width as i32) / 2;
+            let y = if top { place.y + 12 } else { place.y + size.height as i32 - own.height as i32 - 60 };
+            window.set_position(PhysicalPosition::new(x, y))?;
+        }
+        Ok(())
+    };
+    change().map_err(|error| format!("Não foi possível mexer na janela: {error}"))
+}
+
 /// The buttons of the title bar, for the modes that have none.
 #[tauri::command]
 fn window_action(window: tauri::WebviewWindow, action: String) -> Result<(), String> {
@@ -1743,6 +1776,7 @@ struct CloseRequest { background: bool, open: String, quit: String }
 fn close_program(app: tauri::AppHandle, window: tauri::WebviewWindow, request: CloseRequest) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+    recorder::give_up();
     if !request.background { app.exit(0); return Ok(()); }
     let ready = (|| -> tauri::Result<()> {
         let open = MenuItem::with_id(&app, "abrir", &request.open, true, None::<&str>)?;
@@ -1807,6 +1841,7 @@ pub fn run() {
             engine::configure(None, derived.clone(), data.join("dados"));
             let library = library_folder(app_handle);
             components::set_program(library.clone());
+            recorder::set_folder(app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
             engine::set_ffmpeg(components::ffmpeg());
             let own_lessons = components::folder().join("aulas");
             for folder in [&derived, &library.join("sons"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
@@ -1853,6 +1888,7 @@ pub fn run() {
             allow_font,
             set_window_mode,
             window_action,
+            recorder_window,
             close_program,
             open_page,
             open_lesson,

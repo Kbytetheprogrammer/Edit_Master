@@ -89,7 +89,7 @@ pub(crate) fn report(job: Option<&str>, progress: f64) -> Outcome<()> {
     Ok(())
 }
 
-fn ffmpeg() -> Outcome<PathBuf> {
+pub(crate) fn ffmpeg() -> Outcome<PathBuf> {
     let path = paths().ffmpeg;
     if path.is_file() { return Ok(path); }
     if cfg!(not(target_os = "windows")) { return Ok("ffmpeg".into()); }
@@ -189,7 +189,7 @@ fn fraction(text: &str) -> f64 {
     if bottom > 0.0 { top / bottom } else { 0.0 }
 }
 
-fn probe(path: &str) -> Outcome<Value> {
+pub(crate) fn probe(path: &str) -> Outcome<Value> {
     let path = source_file(path)?;
     let output = quiet_command(ffprobe()?)
         .args(["-v", "error", "-show_format", "-show_streams", "-of", "json"]).arg(&path).output()
@@ -1178,6 +1178,7 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     let text = |key: &str| input[key].as_str().unwrap_or_default().to_string();
     let id = input["id"].as_u64().unwrap_or(0) as u32;
     if let Some(answer) = crate::online::call(operation, &input).or_else(|| crate::components::call(operation, &input)) { return answer; }
+    if let Some(answer) = crate::recorder::call(operation, &input, body) { return answer; }
     if let Some(answer) = crate::graphics::call(operation, &input) { return answer.map(Reply::Json); }
     let job = input["job"].as_str().map(String::from);
     let result = match operation {

@@ -80,20 +80,42 @@ Assert (-not $app.HasExited) "o aplicativo não foi encerrado"
 if (-not $app.WaitForExit(15000)) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
 
 Write-Host "`n== Em segundo plano =="
-Add-Type -Namespace Teste -Name Janela -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int how);'
+Add-Type @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Janelas {
+  delegate bool Each(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+  public static List<string> Visiveis(int id, bool esconder) {
+    List<string> found = new List<string>();
+    EnumWindows(delegate(IntPtr window, IntPtr data) {
+      uint owner; GetWindowThreadProcessId(window, out owner);
+      if (owner != id || !IsWindowVisible(window)) return true;
+      StringBuilder title = new StringBuilder(80), kind = new StringBuilder(80);
+      GetWindowText(window, title, 80); GetClassName(window, kind, 80);
+      if (title.Length > 0) { found.Add(title + " [" + kind + "]"); if (esconder) ShowWindow(window, 0); }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
 $main = Join-Path $Folder "edit-master.exe"
 Remove-Item $Log -Force -ErrorAction SilentlyContinue
 $app = Start-Process $main -PassThru
 Assert (Wait-Until { (Test-Path $Log) -and (Select-String -LiteralPath $Log -SimpleMatch "INTERFACE PRONTA" -Quiet) } 90) "o aplicativo abriu de novo"
-$app.Refresh()
-[void][Teste.Janela]::ShowWindow($app.MainWindowHandle, 0)
-Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -eq [IntPtr]::Zero } 10) "a janela está escondida"
+Write-Host "    janelas: $([Janelas]::Visiveis($app.Id, $true) -join ', ')"
+Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -eq 0 } 10) "a janela está escondida"
 $clock = [Diagnostics.Stopwatch]::StartNew()
 Start-Process $main | Out-Null
-Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -ne [IntPtr]::Zero } 15) ("abrir de novo mostra a mesma janela em {0:N1}s" -f $clock.Elapsed.TotalSeconds)
+Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -gt 0 } 15) ("abrir de novo mostra a mesma janela em {0:N1}s" -f $clock.Elapsed.TotalSeconds)
 Assert (@(Get-Process edit-master).Count -eq 1) "continua um processo só"
-[void][Teste.Janela]::ShowWindow($app.MainWindowHandle, 0)
-Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -eq [IntPtr]::Zero } 10) "a janela foi escondida outra vez"
+[void][Janelas]::Visiveis($app.Id, $true)
+Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -eq 0 } 10) "a janela foi escondida outra vez"
 Install @()
 Assert ($app.HasExited) "o setup encerra o aplicativo que só espera em segundo plano"
 
@@ -121,9 +143,10 @@ Assert (Test-Path $report) "o relatório foi gravado"
 Assert ($app.ExitCode -eq 0) "nenhum defeito encontrado no programa instalado (código $($app.ExitCode))"
 
 Write-Host "`n== Atualização sem as ferramentas e sem atalho =="
-Install @("/NOFFMPEG", "/NOWHISPER", "/NOLESSONS", "/NODESKTOP")
+Install @("/NOFFMPEG", "/NOWHISPER", "/NOLESSONS", "/NORECORDER", "/NODESKTOP")
 Assert (-not (Test-Path (Join-Path $Folder "resources"))) "FFmpeg e Whisper removidos ao desmarcar"
 Assert (-not (Test-Path "$Folder\aulas")) "aulas removidas ao desmarcar"
+Assert ((Get-Content "$Folder\componentes.ini") -contains "Gravador=0") "gravador de tela desligado ao desmarcar"
 Assert ((Test-Path $StartMenu) -and -not (Test-Path $Desktop)) "só o atalho do menu Iniciar"
 
 Write-Host "`n== Atualização respeita o que foi recusado =="

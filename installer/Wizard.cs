@@ -540,7 +540,7 @@ namespace EditMaster
             {
                 process.Refresh();
                 if (process.HasExited) return true;
-                if (process.MainWindowHandle != IntPtr.Zero) return false;
+                if (NativeMethods.ShowsWindow(process.Id)) return false;
                 Thread.Sleep(700);
             }
             process.Kill();
@@ -630,6 +630,30 @@ namespace EditMaster
 
     internal static class NativeMethods
     {
+        private delegate bool EachWindow(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EachWindow each, IntPtr data);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);
+
+        /// <summary>
+        /// O editor tem uma janela com título na tela? Process.MainWindowHandle não serve:
+        /// ele também devolve janelas auxiliares, sem título, que a pessoa nunca vê.
+        /// </summary>
+        public static bool ShowsWindow(int process)
+        {
+            bool found = false;
+            EnumWindows(delegate(IntPtr window, IntPtr data)
+            {
+                uint owner;
+                GetWindowThreadProcessId(window, out owner);
+                System.Text.StringBuilder title = new System.Text.StringBuilder(64);
+                if (owner == process && IsWindowVisible(window) && GetWindowText(window, title, title.Capacity) > 0) found = true;
+                return !found;
+            }, IntPtr.Zero);
+            return found;
+        }
+
         [DllImport("user32.dll")] public static extern bool ReleaseCapture();
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wide, IntPtr param);
         [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);

@@ -1,6 +1,6 @@
 // Instalador do Edit Master: leva o pacote NSIS embutido e o executa em silêncio com as opções escolhidas.
 //
-// Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NOLESSONS] [/NODESKTOP]
+// Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NOLESSONS] [/NORECORDER] [/NODESKTOP]
 // Sem dizer nada, uma atualização mantém o que já estava instalado e o que tinha sido recusado.
 // /FFMPEG, /WHISPER e /LESSONS trazem de volta uma parte recusada.
 // Saída: 0 instalado, 1 falhou, 2 o Edit Master está aberto.
@@ -63,7 +63,7 @@ namespace EditMaster
         public readonly Installation Existing = Installation.Find();
         public string Folder;
         public string MediaDrive;
-        public bool Ffmpeg = true, Whisper = true, Lessons = true, Desktop = true;
+        public bool Ffmpeg = true, Whisper = true, Lessons = true, Recorder = true, Desktop = true;
 
         public InstallPlan()
         {
@@ -74,6 +74,7 @@ namespace EditMaster
             Ffmpeg = Existing.Had("Ffmpeg", Existing.HasFfmpeg);
             Whisper = Existing.Had("Whisper", Existing.HasWhisper);
             Lessons = Existing.Had("Aulas", true);
+            Recorder = Existing.Had("Gravador", true);
         }
 
         public bool Updating { get { return Existing != null; } }
@@ -177,8 +178,8 @@ namespace EditMaster
                     }
                 }
                 // O NSIS exige /D por último e sem aspas.
-                string arguments = String.Format("/S /EMFFMPEG={0} /EMWHISPER={1} /EMAULAS={2} /EMDESKTOP={3} /EMMEDIA=\"{4}\" /EMRESULT=\"{5}\" /D={6}",
-                    Ffmpeg ? 1 : 0, Whisper ? 1 : 0, Lessons ? 1 : 0, Desktop ? 1 : 0, MediaRoot, result, Folder);
+                string arguments = String.Format("/S /EMFFMPEG={0} /EMWHISPER={1} /EMAULAS={2} /EMGRAVADOR={3} /EMDESKTOP={4} /EMMEDIA=\"{5}\" /EMRESULT=\"{6}\" /D={7}",
+                    Ffmpeg ? 1 : 0, Whisper ? 1 : 0, Lessons ? 1 : 0, Recorder ? 1 : 0, Desktop ? 1 : 0, MediaRoot, result, Folder);
                 // O pacote abre tudo num arquivo temporário e depois copia só o que foi escolhido.
                 double expected = Math.Max(1, Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + SelectedBytes);
                 int code = Tools.Run(package, arguments, delegate(long bytes) { progress(10 + Math.Min(89, 89.0 * bytes / expected)); });
@@ -343,12 +344,15 @@ namespace EditMaster
                 plan.Ffmpeg, true, R(32, 122, ContentWidth, 54), delegate(bool on) { plan.Ffmpeg = on; });
             AddOption("Whisper  (" + Tools.Size(plan.Payload.Whisper) + ")",
                 T("Cria legendas automáticas sem internet. Usa também o FFmpeg.", "Creates automatic captions offline. It also uses FFmpeg.", "Crea subtítulos automáticos sin internet. También usa FFmpeg."),
-                plan.Whisper, true, R(32, 182, ContentWidth, 54), delegate(bool on) { plan.Whisper = on; });
+                plan.Whisper, true, R(32, 173, ContentWidth, 54), delegate(bool on) { plan.Whisper = on; });
             AddOption(T("Aulas em vídeo", "Video lessons", "Lecciones en video") + "  (" + Tools.Size(plan.Payload.Lessons) + ")",
                 T("Mostram na Ajuda como usar cada parte do programa.", "They show in Help how to use each part of the program.", "Muestran en la Ayuda cómo usar cada parte del programa."),
-                plan.Lessons, true, R(32, 242, ContentWidth, 54), delegate(bool on) { plan.Lessons = on; });
+                plan.Lessons, true, R(32, 224, ContentWidth, 54), delegate(bool on) { plan.Lessons = on; });
+            AddOption(T("Gravador de tela", "Screen recorder", "Grabador de pantalla"),
+                T("Grava a tela, a webcam e o som. Usa o FFmpeg e não ocupa mais espaço.", "Records the screen, the webcam and the sound. It uses FFmpeg and takes no extra space.", "Graba la pantalla, la cámara y el sonido. Usa FFmpeg y no ocupa más espacio."),
+                plan.Recorder, true, R(32, 275, ContentWidth, 54), delegate(bool on) { plan.Recorder = on; });
             AddOption(T("Atalho na área de trabalho", "Desktop shortcut", "Acceso directo en el escritorio"), "",
-                plan.Desktop, false, R(32, 302, 500, 28), delegate(bool on) { plan.Desktop = on; });
+                plan.Desktop, false, R(32, 328, 500, 26), delegate(bool on) { plan.Desktop = on; });
 
             AddLabel(T("Guardar FFmpeg e Whisper em:", "Store FFmpeg and Whisper on:", "Guardar FFmpeg y Whisper en:"), Theme.Text, 9.5f, false, R(32, 344, 230, 24));
             ComboBox drives = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Theme.Text, Font = Theme.Ui(9.5f, false), Bounds = R(266, 340, 290, 28) };
@@ -522,6 +526,7 @@ namespace EditMaster
             plan.Ffmpeg = Wanted(args, "FFMPEG", plan.Ffmpeg);
             plan.Whisper = Wanted(args, "WHISPER", plan.Whisper);
             plan.Lessons = Wanted(args, "LESSONS", plan.Lessons);
+            plan.Recorder = Wanted(args, "RECORDER", plan.Recorder);
             if (Tools.HasFlag(args, "/NODESKTOP")) plan.Desktop = false;
             if (Installation.IsRunning(plan.Folder)) return 2;
             if (plan.DriveWithoutSpace() != null) return 1;

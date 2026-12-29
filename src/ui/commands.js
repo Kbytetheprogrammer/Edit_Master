@@ -88,6 +88,7 @@ export const COMMANDS = {
   magnet: ['Ímã da faixa principal', 'Shift+N', () => S.edit(project => P.tidy(null, { ...project, magnet: !project.magnet }))],
   guides: ['Guias e margens', "Ctrl+;", () => setSettings('editor', { guides: !getSettings().editor.guides })],
   mode: ['Trocar entre iniciante e profissional', 'F4', () => setSettings('editor', { mode: getSettings().editor.mode === 'pro' ? 'beginner' : 'pro' })],
+  record: ['Gravar tela', 'Ctrl+Shift+R', () => S.openPanel('recorder')],
   search: ['Buscar comandos', 'Ctrl+K', () => S.openPanel('search')],
   settings: ['Configurações', 'Ctrl+,', () => S.openPanel('settings')],
   help: ['Ajuda', 'F1', () => S.openPanel('help')],
@@ -120,7 +121,7 @@ export function onKey(event) {
   const id = Object.keys(COMMANDS).find(name => keysOf(name) === combo);
   // The browser hands over what was copied outside; `onPaste` decides between that and the copied clips.
   if (id === 'paste' && combo === 'Ctrl+V' && screen === 'editor') return;
-  if (!id || (screen !== 'editor' && !['new', 'open', 'settings', 'help', 'window', 'search'].includes(id))) return;
+  if (!id || (screen !== 'editor' && !['new', 'open', 'settings', 'help', 'window', 'search', 'record'].includes(id))) return;
   event.preventDefault();
   run(id);
 }
