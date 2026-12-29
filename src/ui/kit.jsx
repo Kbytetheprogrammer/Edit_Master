@@ -65,7 +65,7 @@ export function Slider({ label, value, onChange, min, max, step = 1, base = 0, u
 export function Color({ value, onChange, label }) {
   const plain = /^#[0-9a-f]{6}/i.test(value || '') ? value.slice(0, 7) : '#000000';
   const [text, setText] = useState(null);
-  return <span className="color"><input type="color" aria-label={label} value={plain} onChange={event => onChange(event.target.value)}/>
+  return <span className="color"><input type="color" list="cores-da-marca" aria-label={label} value={plain} onChange={event => onChange(event.target.value)}/>
     <input className="hex" aria-label={label} value={text ?? plain} onChange={event => { setText(event.target.value); const typed = event.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(typed)) onChange(typed.startsWith('#') ? typed : `#${typed}`); }} onBlur={() => setText(null)}/></span>;
 }
 

@@ -89,6 +89,7 @@ export const COMMANDS = {
   guides: ['Guias e margens', "Ctrl+;", () => setSettings('editor', { guides: !getSettings().editor.guides })],
   mode: ['Trocar entre iniciante e profissional', 'F4', () => setSettings('editor', { mode: getSettings().editor.mode === 'pro' ? 'beginner' : 'pro' })],
   record: ['Gravar tela', 'Ctrl+Shift+R', () => S.openPanel('recorder')],
+  thumbnail: ['Criar miniatura', 'Alt+M', () => S.openPanel('thumbnail'), s => s.project.clips.length > 0],
   search: ['Buscar comandos', 'Ctrl+K', () => S.openPanel('search')],
   settings: ['Configurações', 'Ctrl+,', () => S.openPanel('settings')],
   help: ['Ajuda', 'F1', () => S.openPanel('help')],

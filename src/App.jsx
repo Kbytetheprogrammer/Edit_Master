@@ -15,6 +15,7 @@ import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.j
 import Home from './ui/Home.jsx';
 import { stopSound } from './ui/Sounds.jsx';
 import { recordingBusy, useRecording } from './ui/recording.js';
+import { BrandColors } from './ui/Brand.jsx';
 import { lineBusy } from './ui/exportJobs.js';
 import { t } from './ui/text.js';
 
@@ -32,6 +33,7 @@ const Palette = lazy(() => import('./ui/Palette.jsx'));
 const RecordDialog = lazy(() => import('./ui/Recording.jsx'));
 const RecordingBar = lazy(() => import('./ui/Recording.jsx').then(module => ({ default: module.RecordingBar })));
 const DrawDialog = lazy(() => import('./ui/Draw.jsx'));
+const ThumbnailDialog = lazy(() => import('./ui/Thumbnail.jsx'));
 const ReportDialog = lazy(() => import('./ui/Report.jsx'));
 
 /** First opening: which mode to use. */
@@ -104,6 +106,7 @@ function Dialogs() {
   if (name === 'search') return <Palette onClose={() => onClose()}/>;
   if (name === 'queue') return <QueueDialog onClose={() => onClose()}/>;
   if (name === 'draw') return <DrawDialog onClose={() => onClose()} {...props}/>;
+  if (name === 'thumbnail') return <ThumbnailDialog onClose={() => onClose()}/>;
   if (name === 'report') return <ReportDialog onClose={() => onClose()}/>;
   if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter {...props}/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
@@ -149,7 +152,7 @@ export function Shell() {
     {!settings.editor.mode ? <Welcome/> : screen === 'home' ? <Home/> : <Suspense fallback={<div className="loading">{t('Abrindo o editor…')}</div>}><Editor/></Suspense>}
     <Suspense fallback={null}><Dialogs/></Suspense>
     {stage !== 'idle' && <Suspense fallback={null}><RecordingBar/></Suspense>}
-    <MenuLayer/><DragGhost/><Toasts/>
+    <MenuLayer/><DragGhost/><Toasts/><BrandColors/>
   </>;
 }
 

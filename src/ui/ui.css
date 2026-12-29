@@ -457,3 +457,9 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .highlights li > div { flex: 1; min-width: 0; display: grid; gap: 2px; } .highlights b { font-weight: var(--weight); overflow-wrap: anywhere; } .highlights small { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .highlights .see { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .highlights .link { justify-self: start; }
+.brand-art { width: 64px; height: 40px; object-fit: contain; background: var(--inset); border-radius: calc(var(--radius) / 2); }
+.thumbnail { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); gap: 16px; align-items: start; }
+.thumbnail-view { position: sticky; top: 0; display: grid; gap: 10px; justify-items: center; } .thumbnail-view > .slider { width: 100%; }
+.thumbnail-view canvas { max-width: 100%; max-height: 56vh; border-radius: var(--radius); background: var(--inset); touch-action: none; cursor: grab; transition: opacity .15s; } .thumbnail-view canvas.waiting { opacity: .55; }
+.thumbnail-tools { display: grid; gap: 10px; min-width: 0; } .dialog-foot > .chips { margin-inline-end: auto; }
+@media (max-width: 760px) { .thumbnail { grid-template-columns: 1fr; } .thumbnail-view { position: static; } }

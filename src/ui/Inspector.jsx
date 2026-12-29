@@ -95,7 +95,7 @@ function Background({ clip }) {
 // --- Text --------------------------------------------------------------------------------
 
 let families = null;
-function useFonts() {
+export function useFonts() {
   const [list, setList] = useState(families || []);
   useEffect(() => { if (!families) engine('fonts').then(names => { families = names; setList(names); }).catch(() => {}); }, []);
   return list;

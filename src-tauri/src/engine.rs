@@ -1107,6 +1107,37 @@ fn pictures_save(name: &str, width: u32, height: u32, pixels: &[u8]) -> Outcome<
     while place.exists() { place = folder.join(format!("{stem} {number}.png")); number += 1; }
     save_still(&place.to_string_lossy(), width, height, pixels)
 }
+/// Logo, opening and ending of the person's brand: copied, so that they stay if the original goes away.
+pub fn own_brand() -> PathBuf { paths().data.join("marca") }
+fn brand_keep(part: &str, file: &str) -> Outcome<Value> {
+    let folder = own_brand();
+    fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta: {error}"))?;
+    if !["logo", "abertura", "encerramento"].contains(&part) { return Err("Parte da marca desconhecida.".into()); }
+    let old: Vec<PathBuf> = fs::read_dir(&folder).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(&format!("{part}-")))).collect();
+    let mut kept = Value::Null;
+    if !file.is_empty() {
+        let source = source_file(file)?;
+        let kind = source.extension().map(|value| value.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let video = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv"].contains(&kind.as_str());
+        if !PICTURES.contains(&kind.as_str()) && !(video && part != "logo") { return Err("Este tipo de arquivo não serve aqui.".into()); }
+        // The number changes with the file, so nobody keeps showing the old one.
+        let target = folder.join(format!("{part}-{}.{kind}", Uuid::new_v4().simple()));
+        fs::copy(&source, &target).map_err(|error| format!("Não foi possível guardar o arquivo: {error}"))?;
+        kept = json!(target.to_string_lossy());
+    }
+    // Projects that use the old file keep it by its path; only what is not in use may be erased by the person.
+    if kept.is_null() { for path in old { let _ = fs::remove_file(path); } }
+    Ok(kept)
+}
+/// A picture already compressed by the interface, as JPG or PNG.
+fn save_picture(path: &str, bytes: &[u8]) -> Outcome<Value> {
+    let right = match Path::new(path).extension().map(|value| value.to_string_lossy().to_ascii_lowercase()).as_deref() { Some("jpg" | "jpeg") => bytes.starts_with(&[0xff, 0xd8, 0xff]), Some("png") => bytes.starts_with(b"\x89PNG"), _ => false };
+    if !right { return Err("Imagem incompleta.".into()); }
+    let (partial, output) = destination(path, &[])?;
+    fs::write(&partial, bytes).map_err(|error| format!("Não foi possível salvar a imagem: {error}")).and_then(|()| swap_into_place(&partial, &output)).inspect_err(|_| { let _ = fs::remove_file(&partial); })?;
+    Ok(json!({ "path": output.to_string_lossy(), "bytes": bytes.len() }))
+}
+
 fn pictures_remove(path: &str) -> Outcome<Value> {
     let target = real_path(Path::new(path)).map_err(|_| "Arquivo não encontrado.")?;
     if real_path(&own_pictures()).ok().as_deref() != target.parent() { return Err("Este arquivo não é de Meus memes.".into()); }
@@ -1244,6 +1275,8 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "sound_read" => return sound_read(&text("path"), input["start"].as_f64().unwrap_or(0.0), input["duration"].as_f64().unwrap_or(0.0), input["rate"].as_u64().unwrap_or(44_100) as u32).map(Reply::Bytes),
         "sound_piece" => sound_piece(&text("name"), body)?,
         "sound_done" => sound_done(&text("name"), input["rate"].as_u64().unwrap_or(44_100) as u32, input["keep"].as_bool().unwrap_or(true))?,
+        "save_picture" => save_picture(&text("path"), body)?,
+        "brand_keep" => brand_keep(&text("part"), &text("path"))?,
         "pictures" => pictures()?,
         "pictures_add" => pictures_add(&args::<Vec<String>>(input["paths"].clone())?)?,
         "pictures_save" => pictures_save(&text("name"), input["width"].as_u64().unwrap_or(0) as u32, input["height"].as_u64().unwrap_or(0) as u32, body)?,
@@ -1431,6 +1464,20 @@ mod tests {
         assert!(ask("sounds", json!({})).unwrap()["own"].as_array().unwrap().is_empty());
     }
 
+    #[test]
+    fn keeps_the_brand_and_saves_a_thumbnail() {
+        let Some(_bench) = Bench::new() else { return };
+        let folder = std::env::temp_dir().join(format!("marca-{}", Uuid::new_v4())); fs::create_dir_all(&folder).unwrap();
+        let logo = folder.join("minha logo.png"); save_still(&logo.to_string_lossy(), 2, 2, &[255; 16]).unwrap();
+        let kept = brand_keep("logo", &logo.to_string_lossy()).unwrap(); let kept = PathBuf::from(kept.as_str().unwrap());
+        fs::remove_file(&logo).unwrap(); assert!(kept.is_file());
+        assert!(brand_keep("../fora", "").is_err());
+        assert!(brand_keep("logo", "").unwrap().is_null()); assert!(!kept.exists());
+        let target = folder.join("capa.jpg").to_string_lossy().into_owned();
+        assert!(save_picture(&target, b"texto").is_err()); assert!(save_picture(&target, &[0xff, 0xd8, 0xff, 0]).is_ok());
+        assert!(save_picture(&folder.join("capa.exe").to_string_lossy(), &[0xff, 0xd8, 0xff, 0]).is_err());
+        fs::remove_dir_all(folder).unwrap();
+    }
     #[test]
     fn stores_a_narration() {
         let Some(_bench) = Bench::new() else { return };
