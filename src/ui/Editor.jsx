@@ -13,6 +13,7 @@ import Inspector, { Animations, CanvasSettings, Param, Silences, TextContent, Te
 import Monitor from './Monitor.jsx';
 import Timeline from './Timeline.jsx';
 import { ExportForm } from './Export.jsx';
+import { zoomOnClicks } from './recording.js';
 import { t } from './text.js';
 import mark from '../assets/brand/edit-master-symbol.png';
 
@@ -20,7 +21,7 @@ const MENUS = {
   file: () => [menuItem('new'), menuItem('open'), menuItem('import'), null, menuItem('save'), menuItem('saveAs'), [t('Versões anteriores'), () => S.openPanel('versions'), { disabled: !S.getState().filePath }], [t('Salvar como modelo'), () => S.openPanel('template')], null, menuItem('export'), menuItem('thumbnail'), [t('Voltar ao início'), S.goHome]],
   edit: () => [menuItem('undo'), menuItem('redo'), null, menuItem('cut'), menuItem('copy'), menuItem('paste'), menuItem('pasteStyle'), menuItem('duplicate'), menuItem('delete'), menuItem('rippleDelete'), null, menuItem('selectAll'), menuItem('group'), menuItem('ungroup'), menuItem('compound'), S.getState().nest.length ? menuItem('closeCompound') : menuItem('openCompound'), menuItem('cameras'), null, menuItem('marker'), menuItem('rangeFrom'), menuItem('rangeTo'), menuItem('rangeClear')],
   view: settings => [menuItem('snap', { checked: settings.editor.snap }), menuItem('magnet', { checked: S.getState().project.magnet }), menuItem('guides', { checked: settings.editor.guides }), null, menuItem('zoomIn'), menuItem('zoomOut'), menuItem('zoomFit'), menuItem('fullscreen'), null, menuItem('mode'), menuItem('window', { checked: settings.look.window === 'full' }), menuItem('settings')],
-  tools: () => [menuItem('search'), menuItem('record'), null, ['AI Hub', () => S.openPanel('ai')], ['Media Hub', () => S.openPanel('stock')], ['YouTube', () => S.openPanel('youtube')], null, [t('Fila de exportação'), () => S.openPanel('queue')], [t('Relatar um problema'), () => S.openPanel('report')]],
+  tools: () => [menuItem('search'), menuItem('record'), [t('Zoom nos cliques da gravação'), () => zoomOnClicks(), { disabled: !S.getState().project.clips.length }], null, ['AI Hub', () => S.openPanel('ai')], ['Media Hub', () => S.openPanel('stock')], ['YouTube', () => S.openPanel('youtube')], null, [t('Fila de exportação'), () => S.openPanel('queue')], [t('Relatar um problema'), () => S.openPanel('report')]],
 };
 const Menu = ({ name, items }) => <button type="button" className="menu-button" aria-haspopup="menu" onClick={event => openMenu(event, items())}>{name}</button>;
 

@@ -48,7 +48,7 @@ foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.e
   Assert (Test-Path (Join-Path $Folder $file)) "$file instalado"
 }
 Assert (@(Get-ChildItem "$Folder\sons" -Filter *.ogg -Recurse).Count -eq 194) "músicas e efeitos instalados"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 10) "aulas em vídeo instaladas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "aulas em vídeo instaladas"
 Assert (Test-Path "$Folder\componentes\whisper-cli.exe") "o Whisper pode ser instalado depois, dentro do programa"
 Assert ((Test-Path $StartMenu) -and (Test-Path $Desktop)) "atalhos do menu Iniciar e da área de trabalho"
 $entry = Get-ItemProperty $Key
@@ -154,7 +154,7 @@ Install @()
 Assert (-not (Test-Path (Join-Path $Folder "resources")) -and -not (Test-Path "$Folder\aulas")) "o que foi recusado não voltou sozinho"
 Install @("/FFMPEG", "/LESSONS")
 Assert ((Test-Path "$Folder\resources\ffmpeg\ffmpeg.exe") -and -not (Test-Path "$Folder\resources\whisper")) "só o FFmpeg voltou quando foi pedido"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 10) "as aulas voltaram quando foram pedidas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "as aulas voltaram quando foram pedidas"
 
 Write-Host "`n== Desinstalação mantendo as preferências =="
 Uninstall @()

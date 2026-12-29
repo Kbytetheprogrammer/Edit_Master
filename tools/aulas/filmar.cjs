@@ -55,7 +55,7 @@ async function film({ id, prepare, act, cover }, { address, media, out, lab }) {
       styleTab: name => page.locator('.split nav, .split [role=tablist], .step-panel').getByText(name, { exact: true }).first(),
       button: (name, options) => page.getByRole('button', { name, exact: true, ...options }), tab: (name, options) => page.getByRole('tab', { name, exact: true, ...options }),
     };
-    const settings = { editor: { mode: 'beginner' }, look: { window: 'full' }, power: { motion: 'full' } };
+    const settings = { editor: { mode: 'beginner' }, look: { window: 'full' }, power: { motion: 'full', opening: 'off' } };
     await page.addInitScript(value => { if (!localStorage.getItem('edit-master-settings')) { localStorage.setItem('edit-master-settings', JSON.stringify(value)); localStorage.setItem('edit-master-advised', '1'); } }, settings);
     await page.goto(address); await page.waitForSelector('.home');
     await page.evaluate(async () => { window.S = await import('/src/ui/store.js'); window.P = await import('/src/core/project.js'); window.pay = await import('/src/ui/payload.js'); window.cfg = await import('/src/ui/settings.js'); });

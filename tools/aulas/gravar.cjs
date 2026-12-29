@@ -168,6 +168,42 @@ const LESSONS = [
       await kit.choose(path.join(lab, 'viagem.mp4')); await click(panel.getByRole('button', { name: 'Exportar', exact: true })); await panel.locator('.exporting').waitFor({ timeout: 8000 }); await panel.locator('.exporting').waitFor({ state: 'detached', timeout: 120000 });
       await say('Pronto. Daqui você já abre a pasta ou publica no YouTube.', 'Done. From here you can open the folder or publish to YouTube.', 'Listo. Desde aquí ya abres la carpeta o publicas en YouTube.'); await wait(1);
     } },
+  { id: 'gravar', name: ['Gravar a tela', 'Record the screen', 'Grabar la pantalla'], about: ['Tela, webcam, zoom nos cliques e roteiro', 'Screen, webcam, zoom on clicks and script', 'Pantalla, webcam, zoom en los clics y guion'], prepare: begin({ names: ['serra.mp4'], then: ({ page }) => page.evaluate(() => { S.setState({ components: ['ffmpeg', 'gravador', 'whisper', 'aulas'].map(id => ({ id, installed: true, download: 0 })) }); cfg.setSettings('recorder', { camera: false, voice: false, prompter: false, small: false, countdown: 3, fps: 30, zoom: true, script: '' }); }) }),
+    async act(kit) {
+      const { page, say, click, wait } = kit; const box = page.locator('.recorder-window');
+      await say('Em Mídia, clique em Gravar para gravar a tela do computador.', 'In Media, click Record to record the screen of the computer.', 'En Medios, haz clic en Grabar para grabar la pantalla del equipo.');
+      await click(page.locator('.library, .step-panel').getByRole('button', { name: /^Gravar/ })); await box.waitFor(); await wait(0.8);
+      await say('Escolha a tela inteira, uma janela, uma área ou só a webcam.', 'Choose the whole screen, a window, an area or only the webcam.', 'Elige la pantalla completa, una ventana, un área o solo la webcam.');
+      for (const name of ['Uma janela', 'Só a webcam', 'Uma área']) { await kit.over(box.getByRole('tab', { name })); await wait(0.45); }
+      await click(box.getByRole('tab', { name: 'Uma área' })); const shot = await box.locator('.shot').boundingBox(); await kit.drag([shot.x + shot.width * 0.12, shot.y + shot.height * 0.14], [shot.x + shot.width * 0.86, shot.y + shot.height * 0.88]); await wait(0.6); await click(box.getByRole('tab', { name: 'Tela inteira' }));
+      await say('Ao lado, ligue o som, o microfone e a webcam no canto.', 'On the side, turn on the sound, the microphone and the webcam in the corner.', 'Al lado, activa el sonido, el micrófono y la webcam en la esquina.');
+      for (const name of ['Som do computador', 'Microfone', 'Webcam no canto']) { await kit.over(box.getByRole('switch', { name }).or(box.getByLabel(name, { exact: true })).first()); await wait(0.6); }
+      await say('Zoom automático nos cliques aproxima a imagem sozinho onde você clicou.', 'Automatic zoom on clicks brings the picture closer by itself where you clicked.', 'Zoom automático en los clics acerca la imagen solo donde hiciste clic.');
+      await kit.over(box.getByLabel('Zoom automático nos cliques', { exact: true }).first()); await wait(1.2);
+      await say('No Teleprompter, cole o roteiro. Ele rola na sua frente e não sai na gravação.', 'In Teleprompter, paste the script. It scrolls in front of you and does not show in the recording.', 'En Teleprónter, pega el guion. Se desplaza delante de ti y no sale en la grabación.');
+      await click(box.getByRole('switch', { name: /Teleprompter/ }).or(box.getByLabel('Teleprompter', { exact: true })).first()); await wait(0.4); await click(box.getByLabel('Roteiro', { exact: true })); await kit.type('Oi! Hoje vou mostrar a minha viagem para a serra.'); await wait(0.6);
+      await say('Clique em Gravar e espere a contagem.', 'Click Record and wait for the countdown.', 'Haz clic en Grabar y espera la cuenta.');
+      await click(page.locator('.record-go')); await page.locator('.recording-bar').waitFor(); await wait(6);
+      await say('A barra pequena pausa e termina. Ctrl+F9 também termina.', 'The small bar pauses and finishes. Ctrl+F9 also finishes.', 'La barra pequeña pausa y termina. Ctrl+F9 también termina.');
+      await wait(1); await click(page.locator('.recording-bar').getByRole('button', { name: 'Terminar' })); await page.waitForFunction(() => S.getState().project.clips.length > 1, null, { timeout: 25000 });
+      await say('A gravação já entra na linha do tempo, pronta para editar.', 'The recording goes straight to the timeline, ready to edit.', 'La grabación ya entra en la línea de tiempo, lista para editar.'); await wait(1.5);
+    } },
+  { id: 'miniatura', name: ['Criar a miniatura', 'Make the thumbnail', 'Crear la miniatura'], about: ['A capa do vídeo, com título e figuras', 'The cover of the video, with title and shapes', 'La portada del vídeo, con título y figuras'], prepare: begin(),
+    async act(kit) {
+      const { page, say, click, wait } = kit; const box = page.locator('.thumbnail'); const view = () => box.locator('canvas').boundingBox();
+      await say('Na aba Exportar, clique em Criar miniatura.', 'In the Export tab, click Create thumbnail.', 'En la pestaña Exportar, haz clic en Crear miniatura.');
+      await click(step(kit, 'Exportar')); await click(page.locator('.step-panel').getByRole('button', { name: 'Criar miniatura' })); await box.waitFor(); await wait(1);
+      await say('Puxe Momento até a melhor imagem do vídeo.', 'Pull Moment to the best picture of the video.', 'Mueve Momento hasta la mejor imagen del vídeo.');
+      await kit.slide('Momento', 0.45); await wait(1);
+      await say('Um modelo pronto já traz título e cores.', 'A ready template already brings title and colours.', 'Una plantilla lista ya trae título y colores.');
+      await click(box.getByRole('button', { name: 'Suspense' })); await wait(1.3); await click(box.getByRole('button', { name: 'Cores vivas' })); await wait(1.2);
+      await say('Clique no título para escrever o seu e arraste para o lugar.', 'Click the title to write your own and drag it into place.', 'Haz clic en el título para escribir el tuyo y arrástralo a su sitio.');
+      let area = await view(); await kit.drag([area.x + area.width * 0.5, area.y + area.height * 0.82], [area.x + area.width * 0.36, area.y + area.height * 0.8]); const text = box.locator('textarea').first(); await text.waitFor(); await click(text); await page.keyboard.press('Control+a'); await kit.type('SUBI A SERRA'); await wait(0.8);
+      await say('Coloque seta, figurinha ou a sua logo por cima.', 'Put an arrow, a sticker or your logo on top.', 'Pon una flecha, una pegatina o tu logo encima.');
+      await click(box.getByRole('button', { name: 'Seta', exact: true })); await wait(0.5); area = await view(); await kit.drag([area.x + area.width * 0.6, area.y + area.height * 0.5], [area.x + area.width * 0.7, area.y + area.height * 0.32]); await wait(0.6);
+      await say('Escolha o formato e clique em Salvar miniatura. O arquivo já sai no tamanho que o YouTube aceita.', 'Choose the shape and click Save thumbnail. The file already comes out in a size YouTube accepts.', 'Elige el formato y haz clic en Guardar miniatura. El archivo ya sale en un tamaño que YouTube acepta.');
+      await kit.choose(path.join(lab, 'miniatura.jpg')); await wait(1.5); await click(page.getByRole('dialog').getByRole('button', { name: /^Salvar/ })); await wait(2);
+    } },
   { id: 'personalizar', name: ['Deixar do seu jeito', 'Make it yours', 'Ponlo a tu gusto'], about: ['Modos, temas e desempenho', 'Modes, themes and performance', 'Modos, temas y rendimiento'], prepare: begin(),
     async act(kit) {
       const { page, say, click, wait } = kit;
@@ -186,12 +222,14 @@ const LESSONS = [
 
 (async () => {
   fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(lab, { recursive: true });
-  const book = path.join(root, 'src/core/lessons.js'); const { LESSONS: before } = await import(`file://${book}`); const done = new Map(before.map(item => [item.id, item]));
+  const book = path.join(root, 'src/core/lessons.js'); const made = new Map();
   for (const lesson of LESSONS) {
     if (only.length && !only.includes(lesson.id)) continue;
     const { steps, length } = await film(lesson, { address: 'http://localhost:5199/', media, out, lab });
-    done.set(lesson.id, { id: lesson.id, length, name: lesson.name, about: lesson.about, steps });
+    made.set(lesson.id, { id: lesson.id, length, name: lesson.name, about: lesson.about, steps });
   }
+  // Read only now: another run may have written its own lessons meanwhile.
+  const { LESSONS: before } = await import(`file://${book}?${Date.now()}`); const done = new Map([...before.map(item => [item.id, item]), ...made]);
   const text = item => `  { id: '${item.id}', length: ${item.length}, name: ${JSON.stringify(item.name)}, about: ${JSON.stringify(item.about)}, steps: [\n${item.steps.map(([at, texts]) => `    [${at}, ${JSON.stringify(texts)}],`).join('\n')}\n  ] },`;
   fs.writeFileSync(book, `// Written by tools/aulas/gravar.cjs together with the recordings in src-tauri/aulas.\n// Each text in Portuguese, English and Spanish; each step with the second when it starts.\nexport const LESSONS = [\n${LESSONS.filter(item => done.has(item.id)).map(item => text(done.get(item.id))).join('\n')}\n];\n`);
 })().catch(error => { console.error(error); process.exit(1); });

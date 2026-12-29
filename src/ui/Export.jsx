@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CircleAlert, ListPlus, LoaderCircle, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, Image, ListPlus, LoaderCircle, X } from 'lucide-react';
 import { saveDialog } from '../lab.js';
 import { errorText, isCancelled } from '../api.js';
 import * as P from '../core/project.js';
@@ -11,6 +11,7 @@ import { setSettings, useSettings } from './settings.js';
 import { Button, Chips, Dialog, Empty, Row, Section, Select, Slider, Tool, cx } from './kit.jsx';
 import { addToLine, clearLine, doExport, encoders as testEncoders, leaveLine, useLine } from './exportJobs.js';
 import { followedIn } from './tools.js';
+import { showKeys } from './commands.js';
 import { t } from './text.js';
 
 function useEncoders() {
@@ -131,6 +132,7 @@ export function ExportForm({ simple, onClose }) {
     {!power.effects && picture && <p className="hint">{t('Os efeitos desligados na prévia aparecem no arquivo exportado.')}</p>}
     {problem && <p className="problem" role="alert">{problem}</p>}
     <div className="export-go"><span>{facts}</span>{!simple && kind !== 'still' && !(movie && also.length) && <Button icon={ListPlus} disabled={!project.clips.length} onClick={wait}>{t('Pôr na fila')}</Button>}<Button kind="primary big" disabled={!project.clips.length} onClick={movie && also.length ? wait : begin}>{movie && also.length ? t('Exportar {n} vídeos', { n: also.length + 1 }) : t('Exportar')}</Button></div>
+    {picture && project.clips.length > 0 && <Button icon={Image} kind="tool" className="wide" title={showKeys('thumbnail')} onClick={() => S.openPanel('thumbnail')}>{t('Criar miniatura')}</Button>}
     {!project.clips.length && <p className="hint">{t('Coloque algo na linha do tempo para exportar.')}</p>}
   </div>;
 }

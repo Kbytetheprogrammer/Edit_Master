@@ -21,6 +21,15 @@ const TOPICS = [
     ['Salvar', 'Salvar grava o projeto e copia as mídias para uma pasta ao lado dele. O programa também guarda uma cópia sozinho de tempos em tempos e oferece recuperar se fechar de repente.'],
     ['Abrir de novo', 'Os últimos projetos ficam em Acesso rápido, no menu principal. Carregar projeto abre qualquer outro arquivo .emproj.'],
     ['Começar por um modelo', 'Depois de Iniciar projeto, escolha um modelo pronto. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.'],
+    ['Achar qualquer coisa', 'Aperte {search} e escreva o que você quer fazer, como “legenda” ou “tirar o fundo”. O programa mostra a ferramenta e abre o lugar certo.'],
+  ]],
+  ['record', 'Gravar tela', ['gravar'], [
+    ['Começar a gravar', 'Clique em Gravar na biblioteca, ou em Gravar tela no menu principal. Escolha a tela inteira, uma janela, uma área ou só a webcam. Os arquivos ficam na pasta Vídeos, em Edit Master.'],
+    ['Terminar e pausar', 'Ctrl+F9 termina e Ctrl+F10 pausa, mesmo com outro programa na frente. A gravação entra sozinha na linha do tempo.'],
+    ['Webcam no canto', 'A webcam é gravada em um arquivo separado e entra em uma camada própria. Depois de gravar você ainda pode mudar o lugar, o tamanho e a forma.'],
+    ['Zoom nos cliques', 'O programa anota onde você clicou e aproxima a imagem nesses momentos. O zoom fica em quadros-chave, fáceis de mudar ou apagar. Só vale para gravações feitas aqui.'],
+    ['Teleprompter', 'Cole o seu roteiro na janela de gravação. Ele rola enquanto você fala e não aparece no vídeo quando o Edit Master está encolhido.'],
+    ['Ficou travando', 'Em Mais opções, use 30 quadros por segundo e um tamanho menor. O gravador é opcional e pode ser desligado em Configurações, Componentes.'],
   ]],
   ['cut', 'Cortar', ['cortar'], [
     ['Dividir', 'Leve o cursor até o ponto e use a tesoura ou a tecla {split}. {trimStart} tira o que vem antes do cursor, {trimEnd} tira o que vem depois.'],
@@ -41,12 +50,15 @@ const TOPICS = [
     ['Palavra destacada', 'Em Legendas, Estilo, ligue Destacar a palavra falada. Funciona nas legendas criadas pelo programa, que conhecem o tempo de cada palavra.'],
     ['Dois idiomas', 'Em Legendas, Outro idioma, escolha os dois idiomas e clique em Traduzir legendas. A tradução é feita neste computador e entra embaixo da original.'],
     ['Hesitações', 'Em Legendas, Cortar pela fala, clique em Marcar hesitações. O programa marca “é”, “hum” e palavras repetidas, e você confere antes de cortar.'],
+    ['Cortes curtos', 'Em Legendas, Cortes curtos, o programa lê a fala de um vídeo longo e sugere trechos que funcionam sozinhos. Veja cada um no monitor e exporte só os bons, já em pé e com legenda. A escolha é pela fala, sem inteligência artificial na internet.'],
   ]],
   ['effects', 'Transições e efeitos', ['transicoes'], [
     ['Transições', 'Escolha uma transição: ela entra no corte mais perto do cursor. O losango entre dois clipes também abre a biblioteca.'],
     ['Importar transições', 'Em Transições, Minhas, importe arquivos .glsl. O site gl-transitions tem muitos, gratuitos. Eles aparecem com prévia, como os que já vêm prontos.'],
     ['Importar efeitos', 'Em Efeitos, Meus, importe um .glsl do Shadertoy que use uma imagem só. Você também pode guardar os filtros e efeitos de um clipe para usar em outros vídeos.'],
     ['É seguro?', 'Estes arquivos só desenham na tela. Eles não conseguem abrir outros arquivos, usar a internet nem rodar programas. Um arquivo com erro ou pesado demais é recusado na importação.'],
+    ['Esconder rostos e placas', 'Em Efeitos, Esconder rosto ou placa, o programa procura os rostos e o desfoque acompanha cada um. Para uma placa, desenhe um quadro em volta. Assista antes de publicar: um rosto de lado, longe ou coberto pode escapar.'],
+    ['Minha marca', 'Em Elementos, Minha marca, guarde a logo, as cores, a fonte, a abertura e o encerramento. Um clique coloca tudo no vídeo aberto.'],
   ]],
   ['color', 'Cor', ['cor'], [
     ['Cor', 'A aba Cor tem luz, curvas, cores por tom, rodas e LUT. Um filtro pronto pode ser usado junto.'],
@@ -72,13 +84,15 @@ const TOPICS = [
     ['Separar voz e música', 'Selecione o clipe, abra Som e clique em Separar voz e música. O programa cria duas faixas, a voz e o resto, neste computador.'],
     ['Batidas', 'Marcar batidas coloca marcadores no ritmo da música, e os cortes encaixam neles.'],
   ]],
-  ['export', 'Exportar', ['exportar'], [
+  ['export', 'Exportar', ['exportar', 'miniatura'], [
     ['Qual formato', 'MP4 em H.264 abre em qualquer lugar. H.265 gera arquivo menor, mas aparelhos antigos podem não abrir.'],
     ['Só um pedaço', 'Marque o começo com {rangeFrom} e o fim com {rangeTo}. Na exportação, escolha esse trecho.'],
     ['Para o TikTok e o Reels', 'Comece um projeto vertical, ou troque o formato no monitor. Seguir e reenquadrar acompanha a pessoa quando o vídeo original é horizontal.'],
     ['Vários vídeos de uma vez', 'Clique em Pôr na fila para guardar uma exportação e montar outra, com outro formato ou trecho. A fila faz uma de cada vez.'],
     ['Para outro editor', 'Escolha MOV e, em Avançado, ProRes para levar o vídeo a outro programa com a melhor qualidade. O arquivo fica bem maior.'],
     ['Mais rápido', 'Se a placa de vídeo souber converter, ela aparece em Avançado, em Quem faz a conversão. Se não aparecer, o motivo fica escrito ali.'],
+    ['O mesmo vídeo em vários formatos', 'Em Exportar também em, marque os outros formatos. Sai um arquivo para cada um, e a imagem pode ser cortada, ter o fundo desfocado ou seguir a pessoa.'],
+    ['Miniatura', 'Em Exportar, clique em Criar miniatura, ou aperte {thumbnail}. Escolha o momento e um modelo, escreva o título e salve em JPG ou PNG.'],
   ]],
   ['look', 'Tela e aparência', ['personalizar'], [
     ['Tela cheia ou janela', '{window} alterna entre tela cheia e janela. Em Configurações, Painéis e janelas, também existe a janela sem borda.'],

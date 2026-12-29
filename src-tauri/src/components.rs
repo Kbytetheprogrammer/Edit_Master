@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn knows_the_lessons_by_heart() {
-        assert_eq!(LESSON_FILES.iter().filter(|(name, ..)| name.ends_with(".mp4")).count(), 10);
+        assert_eq!(LESSON_FILES.iter().filter(|(name, ..)| name.ends_with(".mp4")).count(), 12);
         assert!(LESSON_FILES.iter().all(|(_, sum, size)| sum.len() == 64 && *size > 1000));
     }
 
