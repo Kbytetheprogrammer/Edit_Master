@@ -1,7 +1,7 @@
 {
   "name": "edit-master",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.9.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,19 +10,28 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
+    "lint": "eslint src",
     "test": "node --test",
     "make:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\CRIAR-SETUP.ps1"
   },
   "dependencies": {
+    "@browsermt/bergamot-translator": "^0.4.9",
+    "@fontsource/anton": "^6.0.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.0.0",
     "lucide-react": "^0.468.0",
+    "onnxruntime-web": "1.31.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "globals": "^17.15.1",
     "vite": "^5.4.11"
   },
   "description": "Editor de vídeo leve, minimalista e de código aberto — Media Hub, exportação MP4 e YouTube Beta"

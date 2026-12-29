@@ -1,6 +1,6 @@
 [package]
 name = "edit-master"
-version = "0.9.1"
+version = "0.9.7"
 description = "Edit Master video editor"
 authors = ["Edit Master"]
 edition = "2021"
@@ -10,21 +10,29 @@ name = "edit_master_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+sha2 = "0.10"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semver = "1"
 sha2 = "0.10"
-trash = "5.2.9"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls", "rustls-tls-native-roots"] }
 base64 = "0.22"
+flate2 = "1"
+bzip2 = "0.6"
+tar = { version = "0.4", default-features = false }
 url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.39"
 keyring = { version = "3.6.3", features = ["windows-native"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+cpal = "0.16"

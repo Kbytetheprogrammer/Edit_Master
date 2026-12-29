@@ -1,9 +1,12 @@
-name: Build Windows Setup
+name: Setup do Edit Master
 
 on:
   push:
     branches:
       - main
+      - v1.0-beta-integrated
+      - claude/edit-master-1.0-polido
+      - claude/project-thread-7nig3r
   workflow_dispatch:
 
 permissions:
@@ -14,37 +17,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-windows:
-    name: Build Edit Master for Windows
+  setup:
+    name: Gerar e testar o setup
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      # Aparecem em Sobre, para distinguir dois setups da mesma versão.
+      EDIT_MASTER_BUILD: ${{ github.run_number }}
+      EDIT_MASTER_COMMIT: ${{ github.sha }}
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Data desta compilação
+        shell: pwsh
+        run: '"EDIT_MASTER_DATE=$((Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:00Z"))" >> $env:GITHUB_ENV'
+
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
-      - name: Set up stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install JavaScript dependencies
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+
+      # Muda só quando o script muda, então todo setup leva as mesmas versões das ferramentas.
+      - name: Guardar FFmpeg e Whisper entre execuções
+        uses: actions/cache@v6
+        with:
+          path: |
+            src-tauri/resources/ffmpeg
+            src-tauri/resources/whisper
+          key: media-tools-${{ hashFiles('installer/prepare-media-tools.ps1') }}
+
+      - name: Preparar FFmpeg e Whisper
+        shell: pwsh
+        run: ./installer/prepare-media-tools.ps1
+
+      - name: Instalar dependências
         run: npm ci
 
-      - name: Run project tests
+      - name: Verificar o código da interface
+        run: npm run lint
+
+      - name: Testes da interface
         run: npm test
 
-      - name: Build the NSIS installer
-        run: npm run tauri:build
+      - name: Testes do motor
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml
 
-      - name: Upload Windows installer
+      # Usa sites de fora. Se um deles estiver fora do ar, o setup continua e o aviso fica no registro.
+      - name: Testar busca sem chave e legendas com fala
+        continue-on-error: true
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture --test-threads=1
+
+      - name: Gerar o setup
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
+      - name: Instalar, abrir e desinstalar neste Windows
+        shell: pwsh
+        run: ./installer/test-setup.ps1 -Setup (Get-Item installer/out/*.exe).FullName
+
+      # archive: false entrega o próprio .exe; sem isso o GitHub embrulha tudo num .zip.
+      - name: Publicar o setup
         uses: actions/upload-artifact@v7
         with:
-          name: Edit-Master-Windows-Setup
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          path: installer/out/*.exe
+          archive: false
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90

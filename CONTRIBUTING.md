@@ -1,6 +1,6 @@
 # Contribua com o Edit Master
 
-O Edit Master é gratuito e de código aberto, com a licença [GPL-3.0](https://github.com/Kbytetheprogrammer/Edit_Master/blob/claude/project-thread-7nig3r/LICENSE). Qualquer pessoa pode usar, estudar, mudar e ajudar a melhorar.
+O Edit Master é gratuito e de código aberto, com a licença [GPL-3.0](LICENSE). Qualquer pessoa pode usar, estudar, mudar e ajudar a melhorar.
 
 ## 👥 Quem fez o projeto
 
@@ -11,12 +11,13 @@ O Edit Master é gratuito e de código aberto, com a licença [GPL-3.0](https://
 
 O seu nome também pode entrar aqui. Quando a sua contribuição for aceita, coloque uma linha nesta tabela no mesmo pull request.
 
-A lista automática do GitHub fica em [Contributors](https://github.com/Kbytetheprogrammer/Edit_Master/graphs/contributors). As partes feitas por outros projetos, com suas licenças, estão em [docs/LICENCAS.md](https://github.com/Kbytetheprogrammer/Edit_Master/blob/claude/project-thread-7nig3r/docs/LICENCAS.md) e [docs/SONS.md](https://github.com/Kbytetheprogrammer/Edit_Master/blob/claude/project-thread-7nig3r/docs/SONS.md).
+A lista automática do GitHub fica em [Contributors](https://github.com/Kbytetheprogrammer/Edit_Master/graphs/contributors). As partes feitas por outros projetos, com suas licenças, estão em [docs/LICENCAS.md](docs/LICENCAS.md) e [docs/SONS.md](docs/SONS.md).
 
 ## 🐞 Achou um defeito?
 
-1. Abra uma [issue](https://github.com/Kbytetheprogrammer/Edit_Master/issues) e conte o que você fez, o que esperava e o que aconteceu.
-2. Coloque a versão, que fica em **Configurações, Sobre**. O relatório do **Diagnóstico completo** ajuda muito.
+1. No programa, abra **Configurações, Sobre** e use **Relatar um problema**. Ele monta o texto para você e mostra tudo antes de enviar.
+2. Se preferir, abra uma [issue](https://github.com/Kbytetheprogrammer/Edit_Master/issues) e conte o que você fez, o que esperava e o que aconteceu.
+3. Coloque a versão e o número da compilação, que ficam em **Configurações, Sobre**. O relatório do **Diagnóstico completo** ajuda muito.
 
 Olhe o relatório antes de publicar e tire o que for pessoal.
 
@@ -26,14 +27,11 @@ Abra uma [issue](https://github.com/Kbytetheprogrammer/Edit_Master/issues) conta
 
 ## 🛠️ Quer mexer no código?
 
-O código mais novo está no branch [`claude/project-thread-7nig3r`](https://github.com/Kbytetheprogrammer/Edit_Master/tree/claude/project-thread-7nig3r), que ainda não entrou no `main`.
-
 Você precisa de Windows 10 ou 11, [Node.js](https://nodejs.org) 22 ou mais novo, [Rust](https://rustup.rs) e as [ferramentas que o Tauri pede](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 git clone https://github.com/Kbytetheprogrammer/Edit_Master.git
 cd Edit_Master
-git switch claude/project-thread-7nig3r
 npm ci
 npm run tauri:dev
 ```
@@ -58,7 +56,7 @@ Depois, crie um branch, faça a mudança e abra um pull request explicando o que
 - **Só material que pode ser distribuído.** Música, imagem, fonte ou modelo novo entra com a licença anotada em `docs/`.
 - **Três idiomas.** Texto novo na tela entra em português, inglês e espanhol em `src/ui/words.js`.
 
-As decisões e a organização do código estão em [docs/EDIT_MASTER_CONTEXT.md](https://github.com/Kbytetheprogrammer/Edit_Master/blob/claude/project-thread-7nig3r/docs/EDIT_MASTER_CONTEXT.md).
+As decisões e a organização do código estão em [docs/EDIT_MASTER_CONTEXT.md](docs/EDIT_MASTER_CONTEXT.md).
 
 ## 📜 Licença
 

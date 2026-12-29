@@ -113,11 +113,11 @@ Entre nossos objetivos estão:
 
 ## 🔓 Código aberto
 
-O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**. O texto completo está em [LICENSE](https://github.com/Kbytetheprogrammer/Edit_Master/blob/v0.9.7-alpha/LICENSE).
+O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**. O texto completo está em [LICENSE](LICENSE).
 
 Isso significa que a comunidade poderá estudar, modificar e redistribuir o software respeitando as condições da licença.
 
-As partes de outros projetos estão em [docs/LICENCAS.md](https://github.com/Kbytetheprogrammer/Edit_Master/blob/v0.9.7-alpha/docs/LICENCAS.md), e as músicas e os efeitos em [docs/SONS.md](https://github.com/Kbytetheprogrammer/Edit_Master/blob/v0.9.7-alpha/docs/SONS.md).
+As partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md), e as músicas e os efeitos em [docs/SONS.md](docs/SONS.md).
 
 Queremos incentivar contribuições, melhorias, correções e novas ideias.
 
