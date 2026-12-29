@@ -271,7 +271,7 @@ async function describe(item) {
   } catch (error) { return { ...item, problem: errorText(error) }; }
 }
 
-const patchMedia = (id, values) => setState(s => ({ media: s.media.map(item => (item.id === id ? { ...item, ...values } : item)) }));
+export const patchMedia = (id, values) => setState(s => ({ media: s.media.map(item => (item.id === id ? { ...item, ...values } : item)) }));
 
 /** Bring files into the library. Returns the new items. */
 export async function importPaths(paths) {

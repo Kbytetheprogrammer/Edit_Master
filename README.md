@@ -58,8 +58,8 @@ Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
 - Separação de voz e música.
 - Sugestão de cortes curtos a partir da fala de um vídeo longo.
 
-O Claude edita por você:
-- Integração opcional, desligada por padrão, com o Claude instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
+O Claude e o ChatGPT editam por você:
+- Integração opcional, desligada por padrão, com o Claude ou o ChatGPT instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
 
 Integrações opcionais, para quem tem a própria chave:
 - OpenAI GPT.

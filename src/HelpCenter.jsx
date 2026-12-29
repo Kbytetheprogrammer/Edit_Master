@@ -21,7 +21,7 @@ const TOPICS = [
     ['Montar', 'Arraste da biblioteca para a linha do tempo, ou clique no + do arquivo. A faixa Principal junta os clipes sem deixar buraco enquanto o ímã estiver ligado. Solte na linha “Nova camada” para pôr algo por cima.'],
     ['Salvar', 'Salvar grava o projeto e copia as mídias para uma pasta ao lado dele. O programa também guarda uma cópia sozinho de tempos em tempos e oferece recuperar se fechar de repente.'],
     ['Abrir de novo', 'Os últimos projetos ficam em Acesso rápido, no menu principal. Carregar projeto abre qualquer outro arquivo .emproj.'],
-    ['Começar por um modelo', 'Depois de Iniciar projeto, escolha um modelo pronto. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.'],
+    ['Começar por um modelo', 'Depois de Iniciar projeto, passe o mouse sobre um modelo para ver a prévia e clique nele. Escolha seus vídeos ou abra com os exemplos e depois arraste cada vídeo da biblioteca para cima do exemplo. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.'],
     ['Achar qualquer coisa', 'Aperte {search} e escreva o que você quer fazer, como “legenda” ou “tirar o fundo”. O programa mostra a ferramenta e abre o lugar certo.'],
   ]],
   ['record', 'Gravar tela', ['gravar'], [

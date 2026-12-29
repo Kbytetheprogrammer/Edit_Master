@@ -43,7 +43,8 @@
     ],
     "resources": {
       "sons/": "sons/",
-      "aulas/": "aulas/"
+      "aulas/": "aulas/",
+      "modelos/": "modelos/"
     },
     "windows": {
       "webviewInstallMode": {

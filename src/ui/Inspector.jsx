@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, MicVocal, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
 import { effectName, transitionOptions } from '../core/own.js';
 import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, settingOf, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
+import { BUNDLED_FONTS } from '../core/templates.js';
 import * as P from '../core/project.js';
 import { MAX_SPEED, MIN_SPEED, clamp, durationOf, endOf, formatTime, localAt, sourceAt } from '../core/time.js';
 import { curveAt } from '../engine/color.js';
@@ -108,8 +109,8 @@ function Background({ clip }) {
 
 let families = null;
 export function useFonts() {
-  const [list, setList] = useState(families || []);
-  useEffect(() => { if (!families) engine('fonts').then(names => { families = names; setList(names); }).catch(() => {}); }, []);
+  const [list, setList] = useState(families || BUNDLED_FONTS);
+  useEffect(() => { if (!families) engine('fonts').then(names => { families = [...new Set([...BUNDLED_FONTS, ...names])]; setList(families); }).catch(() => {}); }, []);
   return list;
 }
 export function TextContent({ clip }) {
