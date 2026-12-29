@@ -123,6 +123,10 @@ As partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md), e a
 
 Queremos incentivar contribuições, melhorias, correções e novas ideias.
 
+### Code signing policy
+
+Quem aprova cada versão, como o setup é gerado e o que o programa envia pela internet: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
 ## 🚧 Estado do projeto
 
 O Edit Master ainda está em desenvolvimento.
@@ -139,9 +143,9 @@ O que já alcançamos:
 - ✅ Instalador Windows simplificado, com escolha do que instalar.
 - ✅ Interface em português, inglês e espanhol, com aulas em vídeo na Ajuda.
 - ✅ Diagnóstico completo dentro do programa, para achar defeitos.
+- ✅ Atualizações automáticas pelo GitHub.
 
 O que vem pela frente:
-- 🎯 Atualizações automáticas pelo GitHub.
 - 🎯 Assinatura digital do instalador, para o Windows não mostrar aviso.
 - 🎯 Mais testes em computadores diferentes, até a versão estável.
 - 🎯 Auditoria de segurança e estabilidade.
