@@ -993,7 +993,8 @@ namespace EditMaster
                 // As animações andam de verdade até o fim antes da foto.
                 double until = Motion.Now + 2.2;
                 while (Motion.Now < until) { Application.DoEvents(); Thread.Sleep(5); }
-                using (Bitmap picture = new Bitmap(ClientSize.Width, ClientSize.Height))
+                Size whole = new Size(S(WindowWidth), S(WindowHeight));
+                using (Bitmap picture = new Bitmap(whole.Width, whole.Height))
                 {
                     using (Graphics g = Graphics.FromImage(picture)) { g.Clear(BackColor); Photograph(this, g, 0, 0); }
                     picture.Save(Path.Combine(folder, name + "-" + (page % PageCount + 1) + (failed ? "-falha" : "") + ".png"));
@@ -1027,7 +1028,9 @@ namespace EditMaster
                 if (!child.Visible) continue;
                 foreach (Control other in shown)
                     if (other.Bounds.IntersectsWith(child.Bounds)) problems.Add(place + ": \"" + Title(child) + "\" fica por cima de \"" + Title(other) + "\"");
-                if (!parent.ClientRectangle.Contains(child.Bounds)) problems.Add(place + ": \"" + Title(child) + "\" sai da área " + parent.ClientRectangle + ", está em " + child.Bounds);
+                // O Windows corta a janela no tamanho do monitor; vale o tamanho para o qual ela foi desenhada.
+                Rectangle room = parent is WizardForm ? new Rectangle(0, 0, S(WindowWidth), S(WindowHeight)) : parent.ClientRectangle;
+                if (!room.Contains(child.Bounds)) problems.Add(place + ": \"" + Title(child) + "\" sai da área " + room + ", está em " + child.Bounds);
                 IFits fits = child as IFits;
                 if (fits != null && !fits.Fits()) problems.Add(place + ": o texto \"" + Title(child) + "\" não cabe");
                 shown.Add(child);

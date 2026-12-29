@@ -17,5 +17,5 @@ foreach ($program in $programs) {
   if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Write-Host }
   if ($process.ExitCode -ne 0) { Write-Host "FALHOU: $program terminou com $($process.ExitCode)"; $bad = $true }
 }
-Remove-Item $programs, $sizes -Force
+Remove-Item ($programs + $sizes) -Force
 if ($bad) { throw "As telas do setup têm problemas." }
