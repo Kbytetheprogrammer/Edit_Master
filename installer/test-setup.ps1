@@ -103,7 +103,7 @@ try {
   $model = Join-Path $env:RUNNER_TEMP "separacao"; New-Item $model -ItemType Directory -Force | Out-Null
   Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2" -OutFile "$model\modelo.tar.bz2"
   & "$env:SystemRoot\System32\tar.exe" -xf "$model\modelo.tar.bz2" -C $model
-  $place = Join-Path $env:LOCALAPPDATA "com.editmaster.desktop\modelos\separacao"; New-Item $place -ItemType Directory -Force | Out-Null
+  $place = Join-Path $env:LOCALAPPDATA "com.editmaster.desktop\dados\modelos\separacao"; New-Item $place -ItemType Directory -Force | Out-Null
   Copy-Item "$model\*\vocals.fp16.onnx" "$place\voz.onnx"; Copy-Item "$model\*\accompaniment.fp16.onnx" "$place\musica.onnx"
   Write-Host "ok  modelo no lugar"
 } catch { Write-Host "aviso  o modelo não foi baixado: $_" }
