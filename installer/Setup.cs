@@ -127,7 +127,7 @@ namespace EditMaster
             const long margin = 100L * 1024 * 1024;
             Dictionary<string, long> needs = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             // A pasta temporária recebe o pacote e o conteúdo aberto durante a instalação.
-            Add(needs, Path.GetTempPath(), Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + new FileInfo(Application.ExecutablePath).Length);
+            Add(needs, Path.GetTempPath(), Payload.App + Payload.Lessons + Payload.Ffmpeg + Payload.Whisper + PackageBytes());
             if (!Updating)
             {
                 Add(needs, Folder, Payload.App + Payload.Lessons);
@@ -139,6 +139,12 @@ namespace EditMaster
                 catch { }
             }
             return null;
+        }
+
+        /// <summary>O tamanho vem de dentro do programa: o arquivo pode ter sido renomeado com o setup aberto.</summary>
+        private static long PackageBytes()
+        {
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("EditMasterPayload.exe")) return source == null ? 0 : source.Length;
         }
 
         private static void Add(Dictionary<string, long> needs, string path, long bytes)
@@ -560,6 +566,8 @@ namespace EditMaster
         {
             string report = Tools.Option(args, "/CONFERIR=");
             if (report.Length > 0) return Rehearse(report, Tools.Option(args, "/FOTOS="));
+            string measure = Tools.Option(args, "/MEDIR=");
+            if (measure.Length > 0) return Measured(measure);
             bool first;
             using (Mutex single = new Mutex(true, @"Global\EditMasterSetup", out first))
             {
@@ -586,6 +594,14 @@ namespace EditMaster
             windows["instalar"] = delegate { return new SetupForm(new InstallPlan(null)); };
             windows["atualizar"] = delegate { return new SetupForm(new InstallPlan(new Installation { Folder = Installation.DefaultFolder(), Version = "0.9.5", MediaRoot = Path.Combine(Installation.DefaultFolder(), "resources") })); };
             return WizardForm.InspectAll(report, folder, windows);
+        }
+
+        private static int Measured(string report)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            using (SetupForm form = new SetupForm(new InstallPlan(null))) form.Measure(report);
+            return 0;
         }
 
         private static bool Wanted(string[] args, string part, bool usual)

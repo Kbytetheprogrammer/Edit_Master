@@ -1002,6 +1002,22 @@ namespace EditMaster
             }
         }
 
+        /// <summary>Quantos quadros por segundo a cena faz de verdade nesta máquina, parada e trocando de tela.</summary>
+        public void Measure(string report)
+        {
+            Show();
+            List<string> lines = new List<string>();
+            for (int page = -1; page < 4; page++)
+            {
+                if (page >= 0) Rehearse(page, false);
+                Picture.Watch();
+                double until = Motion.Now + 2.5;
+                while (Motion.Now < until) { Application.DoEvents(); Thread.Sleep(1); }
+                lines.Add((page < 0 ? "abertura" : "tela " + (page + 1)) + ": " + Picture.Report());
+            }
+            File.WriteAllText(report, String.Join(Environment.NewLine, lines.ToArray()) + Environment.NewLine);
+        }
+
         private static void Photograph(Control parent, Graphics g, int left, int top)
         {
             for (int i = parent.Controls.Count - 1; i >= 0; i--)

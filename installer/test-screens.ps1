@@ -17,5 +17,10 @@ foreach ($program in $programs) {
   if (Test-Path $report) { Get-Content $report -Encoding UTF8 | Write-Host }
   if ($process.ExitCode -ne 0) { Write-Host "FALHOU: $program terminou com $($process.ExitCode)"; $bad = $true }
 }
+Write-Host "`nFluidez nesta máquina:"
+$speed = Join-Path $Photos "fluidez.txt"
+$measure = Start-Process $programs[0] -ArgumentList "/MEDIR=$speed" -PassThru
+if (-not $measure.WaitForExit(60000)) { Stop-Process -Id $measure.Id -Force; $bad = $true }
+if (Test-Path $speed) { Get-Content $speed -Encoding UTF8 | Write-Host } else { Write-Host "FALHOU: a medida não foi feita"; $bad = $true }
 Remove-Item ($programs + $sizes) -Force
 if ($bad) { throw "As telas do setup têm problemas." }
