@@ -180,6 +180,18 @@ Install @("/FFMPEG", "/LESSONS")
 Assert ((Test-Path "$Folder\resources\ffmpeg\ffmpeg.exe") -and -not (Test-Path "$Folder\resources\whisper")) "só o FFmpeg voltou quando foi pedido"
 Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "as aulas voltaram quando foram pedidas"
 
+Write-Host "`n== O programa se atualiza e volta sozinho =="
+# É o que o botão Atualizar faz: chama o setup com o editor ainda aberto e só depois fecha.
+$app = Start-Process (Join-Path $Folder "edit-master.exe") -PassThru
+Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -gt 0 } 45) "o editor está aberto antes de atualizar"
+$update = Start-Process $Setup -ArgumentList "/ATUALIZAR", "/S" -PassThru; $null = $update.Handle
+Start-Sleep -Seconds 4
+Assert (-not $update.HasExited) "o setup espera o editor fechar"
+Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+Assert ($update.WaitForExit(300000) -and $update.ExitCode -eq 0) "a atualização terminou bem (código $($update.ExitCode))"
+Assert (Wait-Until { @(Get-Process edit-master -ErrorAction SilentlyContinue | Where-Object { [Janelas]::Visiveis($_.Id, $false).Count -gt 0 }).Count -eq 1 } 60) "o editor abriu de novo sozinho"
+Get-Process edit-master | ForEach-Object { $_ | Stop-Process -Force; $_.WaitForExit() }
+
 Write-Host "`n== Desinstalação mantendo as preferências =="
 Uninstall @()
 Assert (Test-Path (Join-Path $env:LOCALAPPDATA "com.editmaster.desktop")) "as preferências foram mantidas"

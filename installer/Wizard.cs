@@ -1017,8 +1017,14 @@ namespace EditMaster
         /// </summary>
         public int Measure(string report)
         {
+            // Quantas vezes por segundo esta tela atualiza sem nenhum desenho nosso: é o teto da cena.
+            double began = Motion.Now;
+            int beats = 0;
+            while (Motion.Now - began < 1.5) { if (!NativeMethods.WaitRefresh()) Thread.Sleep(16); beats++; }
+            double ceiling = beats / (Motion.Now - began);
             Show();
             List<string> lines = new List<string>();
+            lines.Add(String.Format(CultureInfo.InvariantCulture, "esta tela: {0:0} atualizações por segundo de verdade, {1:0} declaradas", ceiling, NativeMethods.RefreshRate(Handle)));
             bool bad = false;
             for (int page = -1; page < PageCount; page++)
             {
@@ -1029,8 +1035,8 @@ namespace EditMaster
                 double[] seen = Picture.Measured();
                 string place = page < 0 ? "abertura" : "tela " + (page + 1);
                 if (seen == null) { lines.Add(place + ": a cena parou"); bad = true; continue; }
-                lines.Add(place + String.Format(CultureInfo.InvariantCulture, ": {0:0} quadros por segundo, desenho {1:0.00} ms, intervalo comum {2:0.0} ms, 95% até {3:0.0} ms, maior {4:0.0} ms", seen[0], seen[1], seen[2], seen[3], seen[4]));
-                bad |= seen[1] > 10 || seen[0] < 24;
+                lines.Add(place + String.Format(CultureInfo.InvariantCulture, ": {0:0} quadros por segundo, desenho {1:0.00} ms, intervalo comum {2:0.0} ms, 95% até {3:0.0} ms, maior {4:0.0} ms, copiar para a tela {5:0.00} ms, a cada {6:0} atualizações", seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6]));
+                bad |= seen[1] > 10 || seen[0] < Math.Min(24, ceiling * 0.8);
             }
             File.WriteAllText(report, String.Join(Environment.NewLine, lines.ToArray()) + Environment.NewLine);
             return bad ? 3 : 0;

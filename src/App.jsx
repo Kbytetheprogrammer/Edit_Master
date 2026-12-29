@@ -14,8 +14,11 @@ import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSe
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
 import { stopSound } from './ui/Sounds.jsx';
-import { recordingBusy, useRecording } from './ui/recording.js';
+import { recordingBusy, startKeys, useRecording } from './ui/recording.js';
+import { offerAssistants } from './ui/ClaudeAccess.jsx';
 import { startClaude } from './ui/claude.js';
+import { startUpdates } from './ui/updates.js';
+import { UpdateNotice } from './ui/Update.jsx';
 import { BrandColors } from './ui/Brand.jsx';
 import { lineBusy } from './ui/exportJobs.js';
 import { t } from './ui/text.js';
@@ -120,7 +123,7 @@ function Toast({ id, text, kind, action }) {
 }
 function Toasts() {
   const toasts = S.useStore(s => s.toasts);
-  return <div className="toasts" aria-live="polite">{toasts.map(item => <Toast key={item.id} {...item}/>)}</div>;
+  return <div className="toasts" aria-live="polite"><UpdateNotice/>{toasts.map(item => <Toast key={item.id} {...item}/>)}</div>;
 }
 
 /** Close for good, or wait beside the clock. The first time, the person is asked. */
@@ -174,8 +177,8 @@ async function testAlone() {
 export default function App() {
   const testing = S.useStore(s => s.testing);
   const ready = Boolean(useSettings().editor.mode) && !testing;
-  useEffect(() => { if (!ready) return undefined; const timer = setTimeout(advise, 700); return () => clearTimeout(timer); }, [ready]);
-  useEffect(() => { startSettings(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); const stops = [S.startKeeping(), startClaude()]; return () => stops.forEach(stop => stop()); }, []);
+  useEffect(() => { if (!ready) return undefined; const timer = setTimeout(() => { advise().then(() => setTimeout(() => { if (!lab.on) offerAssistants(); }, 2500)); }, 700); return () => clearTimeout(timer); }, [ready]);
+  useEffect(() => { startSettings(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); const stops = [S.startKeeping(), startClaude(), startUpdates(), startKeys()]; return () => stops.forEach(stop => stop()); }, []);
   useEffect(() => {
     const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.

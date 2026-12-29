@@ -470,3 +470,8 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .claude-sign i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #35c26b; } .claude-sign.busy i { background: var(--accent); animation: blink 1.1s ease-in-out infinite; }
 .claude-setup { display: grid; gap: 18px; } .claude-setup section { display: grid; justify-items: start; gap: 8px; } .claude-setup h4 { font-weight: 600; }
 .claude-setup code { font-family: ui-monospace, Consolas, monospace; font-size: .9rem; overflow-wrap: anywhere; user-select: text; } .claude-line { display: flex; align-items: center; gap: 10px; width: 100%; } .claude-line code { flex: 1; padding: 8px 10px; border-radius: var(--radius); background: var(--raised); }
+/* The notice of a new version, beside the messages */
+.update-card { flex-direction: column; align-items: stretch; width: min(400px, calc(100vw - 32px)); padding: 13px 14px; gap: 11px; }
+.update-card b { font-weight: 600; } .update-card p { margin-top: 3px; color: var(--text-2); }
+.update-card footer { display: flex; align-items: center; gap: 6px; }
+.assistant { width: 100%; } .assistant header { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl); } .assistant header .value { flex: 1; } .assistant details { width: 100%; } .assistant summary { cursor: pointer; color: var(--text-2); }

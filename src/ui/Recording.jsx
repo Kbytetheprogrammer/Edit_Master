@@ -1,18 +1,18 @@
 // The window of the recorder, the small bar that stays while it records and the teleprompter.
 import { useEffect, useRef, useState } from 'react';
-import { AppWindow, Camera, Crop, Mic, Monitor, Pause, Play, Square, Trash2, Volume2 } from 'lucide-react';
+import { AppWindow, Camera, Crop, Mic, Monitor, Pause, Play, RotateCcw, Square, Trash2, Volume2 } from 'lucide-react';
 import { command, engine, errorText } from '../api.js';
 import { formatTime } from '../core/time.js';
+import { targetOf } from '../core/recording.js';
 import { finish, giveUp, openCamera, pause, record, useRecording } from './recording.js';
-import { setSettings, useSettings } from './settings.js';
+import { DEFAULTS, setSettings, useSettings } from './settings.js';
+import { globalComboOf } from './commands.js';
 import * as S from './store.js';
 import { Component, useComponent } from './Components.jsx';
 import { Button, Chips, Dialog, Row, Section, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
 
 const KINDS = [['screen', 'Tela inteira', Monitor], ['window', 'Uma janela', AppWindow], ['area', 'Uma área', Crop], ['camera', 'Só a webcam', Camera]];
-const inScreen = (screen, area) => ({ kind: 'area', id: screen.id, place: { x: screen.x + area.x, y: screen.y + area.y, w: area.w, h: area.h }, inside: area });
-const wholeOf = screen => ({ kind: 'screen', id: screen.id, place: { x: screen.x, y: screen.y, w: screen.w, h: screen.h }, inside: { x: 0, y: 0, w: screen.w, h: screen.h } });
 const even = value => Math.round(value / 2) * 2;
 
 /** What will be recorded, as a picture. In "area" the person draws the rectangle on it. */
@@ -70,24 +70,42 @@ function useDevices() {
   return { cameras: names('videoinput', t('Webcam padrão'), t('Webcam')), microphones: names('audioinput', t('Microfone padrão'), t('Microfone')) };
 }
 
+const keysHint = ({ keyToggle, keyPause, anywhere }) => [keyToggle && (anywhere ? t('{keys} começa e termina, mesmo com outro programa na frente.', { keys: keyToggle }) : t('{keys} termina, mesmo com outro programa na frente.', { keys: keyToggle })), keyPause && t('{keys} pausa.', { keys: keyPause })].filter(Boolean).join(' ');
+
+/** The two keys that work with any program in front. Used here and in the settings. */
+export function RecorderKeys() {
+  const { recorder } = useSettings(); const given = S.useStore(s => s.recorderKeys);
+  const set = values => setSettings('recorder', values);
+  const [waiting, setWaiting] = useState('');
+  const why = { taken: t('Outro programa já usa esta combinação. Escolha outra.'), invalid: t('Use Ctrl ou Alt com uma letra ou um número, ou uma tecla de F1 a F12.'), same: t('As duas ações precisam de teclas diferentes.') };
+  const press = (event, name) => {
+    if (waiting !== name) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === 'Escape') { setWaiting(''); return; }
+    const keys = globalComboOf(event);
+    if (keys) { set({ [name]: keys }); setWaiting(''); }
+  };
+  const line = (name, which, label) => <Row label={label} hint={why[given?.[which]]}><button type="button" className={cx('keys', waiting === name && 'waiting')} aria-label={t('Mudar atalho de {name}', { name: label })} onClick={() => setWaiting(name)} onBlur={() => setWaiting('')} onKeyDown={event => press(event, name)}>{waiting === name ? t('Pressione as teclas') : recorder[name] || t('Nenhum')}</button><Tool icon={RotateCcw} label={t('Voltar ao padrão')} disabled={recorder[name] === DEFAULTS.recorder[name]} onClick={() => set({ [name]: DEFAULTS.recorder[name] })}/></Row>;
+  return <>{line('keyToggle', 'toggle', t('Começar e terminar a gravação'))}{line('keyPause', 'pause', t('Pausar e continuar a gravação'))}
+    <Row label={t('Começar com outro programa na frente')} hint={t('Grava do jeito que a janela do gravador estava da última vez. Desligado, a tecla só termina.')}><Toggle label={t('Começar com outro programa na frente')} value={recorder.anywhere} onChange={anywhere => set({ anywhere })}/></Row></>;
+}
+
 export default function RecordDialog({ onClose }) {
   const { recorder: options, video } = useSettings();
   const set = values => setSettings('recorder', values);
   const { part } = useComponent('gravador'); const { part: ffmpeg } = useComponent('ffmpeg');
-  const [sources, setSources] = useState(null); const [screenId, setScreen] = useState(null); const [windowId, setWindow] = useState(null); const [area, setArea] = useState(null); const [problem, setProblem] = useState('');
+  const [sources, setSources] = useState(null); const [windowId, setWindow] = useState(null); const [problem, setProblem] = useState('');
   const { cameras, microphones } = useDevices();
   const refresh = () => engine('recorder_sources').then(setSources).catch(() => setSources({ screens: [], windows: [] }));
   useEffect(() => { refresh(); window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh); }, []);
   if (part && ffmpeg && !(part.installed && ffmpeg.installed)) return <Dialog title={t('Gravar tela')} size="small" onClose={onClose}><p>{t('Falta uma parte para gravar. Ela pode ser instalada agora.')}</p>{!part.installed && <Row label={t('Gravador de tela')}><Component id="gravador" short/></Row>}{!ffmpeg.installed && <Row label="FFmpeg"><Component id="ffmpeg" short/></Row>}</Dialog>;
   const { screens = [], windows = [], left = [] } = sources || {};
-  const screen = screens.find(item => item.id === screenId) || screens.find(item => item.main) || screens[0];
-  const chosen = windows.find(item => item.id === windowId) || windows[0];
-  const whole = screen && wholeOf(screen);
-  const target = options.kind === 'window' ? chosen && { kind: 'window', id: chosen.id, place: { x: chosen.x, y: chosen.y, w: chosen.w, h: chosen.h }, inside: { x: 0, y: 0, w: chosen.w, h: chosen.h } } : options.kind === 'area' ? screen && area && inScreen(screen, area) : options.kind === 'screen' ? whole : null;
+  const { screen, chosen, area, whole, target } = targetOf(options, { screens, windows }, { windowId });
+  const setArea = place => set({ area: [place.x, place.y, place.w, place.h].join() });
   const shown = options.kind === 'window' ? target : whole;
   const ready = options.kind === 'camera' || target;
   const film = options.camera || options.kind === 'camera';
-  return <Dialog title={t('Gravar tela')} size="large" onClose={onClose} footer={<><span className="grow hint">{t('Enquanto grava: Ctrl+F9 termina e Ctrl+F10 pausa.')}</span><Button kind="primary big" className="record-go" disabled={!ready} onClick={() => record(options, target)}>{t('Gravar')}</Button></>}>
+  return <Dialog title={t('Gravar tela')} size="large" onClose={onClose} footer={<><span className="grow hint">{keysHint(options)}</span><Button kind="primary big" className="record-go" disabled={!ready} onClick={() => record(options, target)}>{t('Gravar')}</Button></>}>
     <div className="recorder-window">
       <div>
         <div className="record-kinds" role="tablist">{KINDS.map(([id, name, Icon]) => <button type="button" role="tab" key={id} aria-selected={options.kind === id} className={cx(options.kind === id && 'active')} onClick={() => { set({ kind: id }); refresh(); }}><Icon size="1.4em" aria-hidden/><span>{t(name)}</span></button>)}</div>
@@ -98,7 +116,7 @@ export default function RecordDialog({ onClose }) {
       </div>
       <div>
         {options.kind === 'window' && windows.length > 0 && <Row label={t('Janela')}><Select label={t('Janela')} value={chosen?.id} onChange={value => setWindow(Number(value))} options={windows.map(item => [item.id, item.title.slice(0, 60)])}/></Row>}
-        {(options.kind === 'screen' || options.kind === 'area') && screens.length > 1 && <Row label={t('Tela')}><Select label={t('Tela')} value={screen?.id} onChange={value => { setScreen(Number(value)); setArea(null); }} options={screens.map((item, index) => [item.id, `${t('Tela {n}', { n: index + 1 })} (${item.w}×${item.h})`])}/></Row>}
+        {(options.kind === 'screen' || options.kind === 'area') && screens.length > 1 && <Row label={t('Tela')}><Select label={t('Tela')} value={screen?.id} onChange={value => set({ screen: String(value), area: '' })} options={screens.map((item, index) => [item.id, `${t('Tela {n}', { n: index + 1 })} (${item.w}×${item.h})`])}/></Row>}
         {options.kind !== 'camera' && <Row label={<><Volume2 size="1.1em"/> {t('Som do computador')}</>}><Toggle label={t('Som do computador')} value={options.sound} onChange={sound => set({ sound })}/></Row>}
         <Row label={<><Mic size="1.1em"/> {t('Microfone')}</>}><Toggle label={t('Microfone')} value={options.voice} onChange={voice => set({ voice })}/></Row>
         {options.voice && microphones.length > 2 && <Select label={t('Microfone')} value={video.microphone} options={microphones} onChange={microphone => setSettings('video', { microphone })}/>}
@@ -109,6 +127,7 @@ export default function RecordDialog({ onClose }) {
         {options.kind !== 'camera' && <Row label={t('Zoom automático nos cliques')} hint={t('Fica em quadros-chave, fáceis de mudar ou tirar.')}><Toggle label={t('Zoom automático nos cliques')} value={options.zoom} onChange={zoom => set({ zoom })}/></Row>}
         <Section title={t('Teleprompter')} open={options.prompter} enabled={options.prompter} onEnable={prompter => set({ prompter })}>{options.prompter && <><textarea rows={5} value={options.script} aria-label={t('Roteiro')} placeholder={t('Cole aqui o que você vai falar. O texto sobe sozinho e não aparece na gravação.')} onChange={event => set({ script: event.target.value })}/>
           <Slider label={t('Velocidade')} value={options.pace} base={22} min={5} max={90} onChange={pace => set({ pace })}/><Slider label={t('Tamanho')} value={options.letters} base={26} min={14} max={60} onChange={letters => set({ letters })}/></>}</Section>
+        <Section title={t('Atalhos')} open={false}><RecorderKeys/></Section>
         <Section title={t('Mais opções')} open={false}>
           {options.kind !== 'camera' && <><Row label={t('Quadros por segundo')} hint={options.fps > 30 ? t('60 pesa mais. Em computador fraco, prefira 30.') : undefined}><Chips label={t('Quadros por segundo')} value={options.fps} onChange={fps => set({ fps })} options={[[15, '15'], [30, '30'], [60, '60']]}/></Row>
             <Row label={t('Tamanho')}><Select label={t('Tamanho')} value={options.height} onChange={height => set({ height: Number(height) })} options={[[0, t('Igual à tela')], [1080, t('Até 1080p')], [720, t('Até 720p, mais leve')]]}/></Row>
@@ -148,9 +167,9 @@ export function RecordingBar() {
       {now.stage === 'counting' ? <b className="recording-count">{now.count || '…'}</b> : <><i className={cx('recording-dot', recording && 'on')}/><time>{formatTime(now.seconds)}</time></>}
       <span className="grow hint">{now.stage === 'saving' ? t('Guardando…') : now.stage === 'paused' ? t('Em pausa') : now.stage === 'counting' ? t('Prepare-se') : ''}</span>
       {now.prompter && <Slider label={t('Velocidade')} value={recorder.pace} min={5} max={90} onChange={pace => setSettings('recorder', { pace })}/>}
-      {(recording || now.stage === 'paused') && <Tool icon={recording ? Pause : Play} label={recording ? t('Pausar') : t('Continuar')} keys="Ctrl+F10" onClick={pause}/>}
+      {(recording || now.stage === 'paused') && <Tool icon={recording ? Pause : Play} label={recording ? t('Pausar') : t('Continuar')} keys={recorder.keyPause} onClick={pause}/>}
       {now.stage !== 'saving' && <Tool icon={Trash2} label={t('Descartar')} onClick={giveUp}/>}
-      <Button kind="danger" icon={Square} disabled={!['recording', 'paused', 'counting'].includes(now.stage)} title="Ctrl+F9" onClick={finish}>{now.stage === 'counting' ? t('Cancelar') : t('Terminar')}</Button>
+      <Button kind="danger" icon={Square} disabled={!['recording', 'paused', 'counting'].includes(now.stage)} title={recorder.keyToggle} onClick={finish}>{now.stage === 'counting' ? t('Cancelar') : t('Terminar')}</Button>
     </div>
     {now.prompter && <Teleprompter script={now.prompter} moving={recording}/>}
   </div>;

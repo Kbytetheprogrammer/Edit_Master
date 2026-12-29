@@ -5,7 +5,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 export const lab = { on: false, blocked: [] };
 
 const HARMLESS = new Set(['get_app_version', 'register_media_paths', 'write_runtime_diagnostic', 'finish_self_test']);
-const PROTECTED = new Set(['derived', 'sounds_add', 'own_font_add', 'sounds_remove', 'store_write', 'store_delete', 'write_text', 'save_still', 'save_recording', 'words', 'speak', 'bake', 'sound_piece', 'sound_done', 'pictures_add', 'pictures_save', 'pictures_remove', 'save_picture', 'brand_keep', 'proxy', 'free_search', 'free_download', 'model_fetch', 'model_remove', 'component_install', 'component_remove', 'recorder_start', 'recorder_stop', 'recorder_piece', 'recorder_close', 'recorder_shot', 'claude_start', 'claude_stop', 'claude_wait', 'claude_answer', 'claude_extension', 'claude_place', 'graphics_choose', 'graphics_measured']);
+const PROTECTED = new Set(['derived', 'sounds_add', 'own_font_add', 'sounds_remove', 'store_write', 'store_delete', 'write_text', 'save_still', 'save_recording', 'words', 'speak', 'bake', 'sound_piece', 'sound_done', 'pictures_add', 'pictures_save', 'pictures_remove', 'save_picture', 'brand_keep', 'proxy', 'free_search', 'free_download', 'model_fetch', 'model_remove', 'component_install', 'component_remove', 'recorder_start', 'recorder_keys', 'recorder_stop', 'recorder_piece', 'recorder_close', 'recorder_shot', 'chatgpt_connect', 'claude_start', 'claude_stop', 'claude_wait', 'claude_answer', 'claude_extension', 'claude_place', 'graphics_choose', 'graphics_measured', 'update_check', 'update_download']);
 
 const note = name => { lab.blocked.push(name); return true; };
 /** Should this call stay inside the diagnostic? */

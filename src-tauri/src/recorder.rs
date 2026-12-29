@@ -343,12 +343,15 @@ impl Pointer {
 #[cfg(target_os = "windows")]
 fn watch_pointer(request: &Request, stop: &AtomicBool) -> Pointer {
     use windows::Win32::Foundation::{HWND, POINT, RECT};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_F10, VK_F9, VK_LBUTTON, VK_RBUTTON};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
     // SAFETY: these calls only read the state of the pointer, of the keys and of a window.
-    let down = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0;
+    let held = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+    let down = |key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY| held(key.0);
+    // Exactly the chosen keys: with Ctrl+F9, Ctrl+Shift+F9 is another shortcut.
+    let pressed_keys = |keys: Option<crate::hotkeys::Keys>| keys.is_some_and(|keys| held(keys.key) && [(1, 0x12), (2, 0x11), (4, 0x10)].iter().all(|(bit, key)| (keys.modifiers & bit != 0) == held(*key)));
     let mut pointer = Pointer::default();
-    let (mut pressed, mut keys, mut round) = (false, false, 0_u32);
+    let (mut pressed, mut keys, mut round) = (false, true, 0_u32);
     while !stop.load(Ordering::Relaxed) {
         let mut place = request.place;
         if request.kind == "window" {
@@ -365,7 +368,9 @@ fn watch_pointer(request: &Request, stop: &AtomicBool) -> Pointer {
             let still = pointer.points.last().is_some_and(|(_, a, b)| (a - x).abs() + (b - y).abs() < 0.002);
             if round % 6 == 0 && inside && !still && pointer.points.len() < 400_000 { pointer.points.push((clock(), x, y)); }
         }
-        let asked = if down(VK_CONTROL) && down(VK_F9) { 1 } else if down(VK_CONTROL) && down(VK_F10) { 2 } else { 0 };
+        // The keys may still be down from starting the recording: `keys` begins as already seen.
+        let [stops, pauses] = crate::hotkeys::chosen();
+        let asked = if pressed_keys(stops) { 1 } else if pressed_keys(pauses) { 2 } else { 0 };
         if asked > 0 && !keys { ASKED.store(asked, Ordering::Relaxed); }
         keys = asked > 0;
         round = round.wrapping_add(1);

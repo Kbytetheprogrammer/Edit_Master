@@ -15,7 +15,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, claude: null, own: 0, ownFonts: [], testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, claude: null, assistants: null, recorderKeys: null, update: { stage: 'idle', info: null, share: 0, shown: false }, own: 0, ownFonts: [], testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;

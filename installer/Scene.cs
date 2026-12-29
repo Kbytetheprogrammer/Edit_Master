@@ -158,7 +158,7 @@ namespace EditMaster
                         Draw_();
                         spent = Motion.Now - start;
                         surface.Show(window);
-                        if (stamps != null) { stamps.Add(Motion.Now); work += spent; }
+                        if (stamps != null) { stamps.Add(Motion.Now); work += spent; showing += Motion.Now - start - spent; }
                     }
                 }
                 catch (Exception problem) { Tools.Log("Cena: " + problem.Message); return; }
@@ -194,20 +194,20 @@ namespace EditMaster
 
         // ---- Medida de fluidez, usada pelo teste --------------------------------------------
         private List<double> stamps;
-        private double work;
-        public void Watch() { lock (gate) { work = 0; stamps = new List<double>(); } }
+        private double work, showing;
+        public void Watch() { lock (gate) { work = showing = 0; stamps = new List<double>(); } }
 
         /// <summary>Quadros por segundo, custo do desenho e intervalo entre quadros, em milissegundos.</summary>
         public double[] Measured()
         {
             List<double> seen;
-            double total;
-            lock (gate) { seen = stamps; stamps = null; total = work; }
+            double total, shown;
+            lock (gate) { seen = stamps; stamps = null; total = work; shown = showing; }
             if (seen == null || seen.Count < 10) return null;
             List<double> gaps = new List<double>();
             for (int i = 1; i < seen.Count; i++) gaps.Add((seen[i] - seen[i - 1]) * 1000);
             gaps.Sort();
-            return new double[] { (seen.Count - 1) / (seen[seen.Count - 1] - seen[0]), total * 1000 / seen.Count, gaps[gaps.Count / 2], gaps[(int)(gaps.Count * 0.95)], gaps[gaps.Count - 1] };
+            return new double[] { (seen.Count - 1) / (seen[seen.Count - 1] - seen[0]), total * 1000 / seen.Count, gaps[gaps.Count / 2], gaps[(int)(gaps.Count * 0.95)], gaps[gaps.Count - 1], shown * 1000 / seen.Count, every };
         }
 
         /// <summary>De 0 a 1. A cena vai até lá suavemente.</summary>

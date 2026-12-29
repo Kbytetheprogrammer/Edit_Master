@@ -17,8 +17,8 @@ fn lessons() {
 
 fn main() {
     lessons();
-    // Which build this is. On a developer's computer these are empty.
-    for name in ["EDIT_MASTER_BUILD", "EDIT_MASTER_DATE", "EDIT_MASTER_COMMIT"] {
+    // Which build this is, and the public key that signs its updates. On a developer's computer these are empty.
+    for name in ["EDIT_MASTER_BUILD", "EDIT_MASTER_DATE", "EDIT_MASTER_COMMIT", "EDIT_MASTER_UPDATE_KEY"] {
         println!("cargo:rerun-if-env-changed={name}");
         println!("cargo:rustc-env={name}={}", std::env::var(name).unwrap_or_default());
     }
