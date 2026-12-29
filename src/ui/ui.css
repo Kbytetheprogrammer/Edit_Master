@@ -367,7 +367,7 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 /* Narrow monitor */
 @container (max-width: 560px) { .timecode .level { display: none; } } @container (max-width: 500px) { .transport { gap: 2px; } .transport .select { display: none; } } @container (max-width: 390px) { .timecode small, .btn.ratio { display: none; } } @container (max-width: 310px) { .transport-end > :first-child, .transport-main > .btn:is(:first-child, :last-child) { display: none; } }
 
-.formats button { padding-inline: 0; } .formats span { font-size: .86rem; }
+.inspector .formats { grid-template-columns: repeat(3, 1fr); } .formats button { padding-inline: 0; } .formats span { font-size: .86rem; }
 
 /* Lessons */
 .lessons { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; padding-top: 6px; } .lessons button { display: block; width: 100%; text-align: left; } .lessons b, .lessons button > small { display: block; } .lessons b { font-size: 1.07rem; margin-top: 8px; }
