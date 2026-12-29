@@ -5,23 +5,13 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Resources = Join-Path $Root "src-tauri\resources"
 $Output = Join-Path $PSScriptRoot "out"
-$Icon = Join-Path $Root "src-tauri\icons\icon-m.ico"
-$Compiler = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 function Get-Bytes([string]$Path) {
   if (-not (Test-Path $Path)) { return 0 }
   [long](Get-ChildItem $Path -File -Recurse | Measure-Object Length -Sum).Sum
 }
 
-# O compilador vem com o Windows, então o setup não depende de instalar nada antes.
-function Build-Window([string]$Source, [string]$Target, [string[]]$Embedded) {
-  $arguments = @("/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001",
-    "/out:$Target", "/win32icon:$Icon", "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')",
-    "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll") + $Embedded +
-    @((Join-Path $PSScriptRoot "Wizard.cs"), (Join-Path $PSScriptRoot $Source))
-  & $Compiler @arguments
-  if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar $Source." }
-}
+. (Join-Path $PSScriptRoot "compile-window.ps1")
 
 foreach ($tool in "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "whisper\whisper-cli.exe", "whisper\ggml-tiny.bin") {
   if (-not (Test-Path (Join-Path $Resources $tool))) { throw "Falta $tool. Rode installer\prepare-media-tools.ps1 antes." }

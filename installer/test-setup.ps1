@@ -42,6 +42,12 @@ function Uninstall([string[]]$Options) {
   Assert (Wait-Until { -not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter "EditMaster-*" -Directory | Where-Object { $_.Name -match "-[0-9a-f]{32}$" }) } 30) "nenhuma pasta temporária ficou para trás"
 }
 
+Write-Host "`n== Telas do instalador =="
+$screens = Join-Path $env:RUNNER_TEMP "telas.txt"
+$check = Start-Process $Setup -ArgumentList "/CONFERIR=$screens" -PassThru -Wait
+if (Test-Path $screens) { Get-Content $screens -Encoding UTF8 | Write-Host }
+Assert ($check.ExitCode -eq 0) "nenhuma opção por cima de outra nem texto cortado (código $($check.ExitCode))"
+
 Write-Host "`n== Instalação completa =="
 Install @()
 foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.exe") + ($Tools | ForEach-Object { "resources\$_" })) {

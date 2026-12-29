@@ -3,6 +3,7 @@
 // Uso sem janela: Setup.exe /S [/DIR=C:\Pasta] [/NOFFMPEG] [/NOWHISPER] [/NOLESSONS] [/NORECORDER] [/NODESKTOP]
 // Sem dizer nada, uma atualização mantém o que já estava instalado e o que tinha sido recusado.
 // /FFMPEG, /WHISPER e /LESSONS trazem de volta uma parte recusada.
+// /CONFERIR=arquivo.txt [/FOTOS=pasta] só confere as telas, para o teste automático.
 // Saída: 0 instalado, 1 falhou, 2 o Edit Master está aberto.
 // O que aconteceu fica em %TEMP%\EditMaster-Setup.log.
 using System;
@@ -60,13 +61,16 @@ namespace EditMaster
     internal sealed class InstallPlan
     {
         public readonly PayloadInfo Payload = PayloadInfo.Read();
-        public readonly Installation Existing = Installation.Find();
+        public readonly Installation Existing;
         public string Folder;
         public string MediaDrive;
         public bool Ffmpeg = true, Whisper = true, Lessons = true, Recorder = true, Desktop = true;
 
-        public InstallPlan()
+        public InstallPlan() : this(Installation.Find()) { }
+
+        public InstallPlan(Installation existing)
         {
+            Existing = existing;
             Folder = Existing == null ? Installation.DefaultFolder() : Existing.Folder;
             MediaDrive = Path.GetPathRoot(Existing == null ? Folder : Existing.MediaRoot);
             if (Existing == null) return;
@@ -223,21 +227,53 @@ namespace EditMaster
     internal sealed class SetupForm : WizardForm
     {
         private const int Welcome = 0, Location_ = 1, Components = 2, Installing = 3, Finished = 4;
-        private readonly InstallPlan plan = new InstallPlan();
+        private readonly InstallPlan plan;
+        private readonly SceneClip editor, ffmpeg, whisper, lessons, recorder;
         private TextBox folderBox;
-        private Label spaceLabel;
+        private Words spaceLabel, percentLabel, tipLabel;
+        private SpaceBar spaceBar;
         private ProgressLine progressLine;
-        private Label percentLabel, statusLabel;
+        private StageRow[] stages;
+        private double started;
+        private int tip;
         private bool openAfter = true;
         private string failure;
 
-        public SetupForm() : base("Edit Master Setup")
+        public SetupForm(InstallPlan plan) : base("Edit Master Setup", false)
         {
+            this.plan = plan;
+            editor = Clip(Color.FromArgb(255, 140, 40), 0, 0f, 0.56f);
+            ffmpeg = Clip(Color.FromArgb(255, 204, 102), 0, 0.56f, 1f);
+            whisper = Clip(Color.FromArgb(72, 196, 180), 1, 0.08f, 0.5f);
+            lessons = Clip(Color.FromArgb(168, 140, 240), 1, 0.5f, 0.92f);
+            recorder = Clip(Color.FromArgb(240, 124, 140), 2, 0.2f, 0.78f);
+            Steps.Count = 3;
             ShowPage(Welcome);
+        }
+
+        private SceneClip Clip(Color tint, int row, float from, float to)
+        {
+            SceneClip clip = new SceneClip(tint, row, from, to);
+            Picture.Clips.Add(clip);
+            return clip;
+        }
+
+        /// <summary>A timeline da cena mostra o que vai ser instalado.</summary>
+        private void ShowChoices()
+        {
+            editor.Name = "Editor"; ffmpeg.Name = "FFmpeg"; whisper.Name = "Whisper";
+            lessons.Name = T("Aulas", "Lessons", "Lecciones");
+            recorder.Name = T("Gravador", "Recorder", "Grabador");
+            ffmpeg.Wanted = plan.Ffmpeg; whisper.Wanted = plan.Whisper; lessons.Wanted = plan.Lessons; recorder.Wanted = plan.Recorder;
         }
 
         protected override void BuildPage(int page)
         {
+            ShowChoices();
+            Picture.Mood = page == Installing ? Mood.Working : page < Installing ? Mood.Waiting : failure != null ? Mood.Failed : Mood.Done;
+            Steps.Visible = page < Installing;
+            Steps.Current = Math.Min(page, 2);
+            Steps.AccessibleName = T("Etapa ", "Step ", "Paso ") + (page + 1) + T(" de 3", " of 3", " de 3");
             switch (page)
             {
                 case Welcome: BuildWelcome(); break;
@@ -246,60 +282,49 @@ namespace EditMaster
                 case Installing: BuildInstalling(); break;
                 default: BuildFinished(); break;
             }
-            Step.Text = page < Installing ? T("Etapa ", "Step ", "Paso ") + (page + 1) + T(" de 3", " of 3", " de 3") : "";
         }
 
         private void BuildWelcome()
         {
-            string version = plan.Payload.Version;
+            Skip(14);
             if (plan.Updating)
-            {
                 Headline(T("Atualizar o Edit Master", "Update Edit Master", "Actualizar Edit Master"),
-                    T("O Edit Master já está neste computador.", "Edit Master is already on this computer.", "Edit Master ya está en este equipo."),
-                    T("Seus projetos, mídias e preferências continuam como estão.", "Your projects, media and preferences stay as they are.", "Tus proyectos, medios y preferencias se conservan."));
-            }
+                    T("O Edit Master já está neste computador. Seus projetos, mídias e preferências continuam como estão.", "Edit Master is already on this computer. Your projects, media and preferences stay as they are.", "Edit Master ya está en este equipo. Tus proyectos, medios y preferencias se conservan."));
             else
-            {
                 Headline(T("Boas-vindas ao Edit Master", "Welcome to Edit Master", "Te damos la bienvenida a Edit Master"),
-                    T("Edição de vídeo no seu computador, sem enviar seus arquivos.", "Video editing on your computer, without uploading your files.", "Edición de video en tu equipo, sin subir tus archivos."),
-                    T("Em poucos passos você escolhe a pasta e o que instalar.", "In a few steps you choose the folder and what to install.", "En pocos pasos eliges la carpeta y qué instalar."));
-            }
-            string[,] rows = {
-                { T("Cortes e timeline", "Cuts and timeline", "Cortes y línea de tiempo"), T("Monte o vídeo com várias trilhas, textos e áudio.", "Build your video with several tracks, titles and audio.", "Monta el video con varias pistas, textos y audio.") },
-                { T("Legendas automáticas", "Automatic captions", "Subtítulos automáticos"), T("O Whisper transcreve no próprio computador.", "Whisper transcribes on this computer.", "Whisper transcribe en el propio equipo.") },
-                { T("Exportação em MP4", "MP4 export", "Exportación en MP4"), T("O FFmpeg gera o arquivo final com o que você vê no monitor.", "FFmpeg renders the final file with what you see in the monitor.", "FFmpeg genera el archivo final con lo que ves en el monitor.") } };
-            for (int i = 0; i < 3; i++)
-            {
-                int y = 158 + i * 58;
-                Content.Controls.Add(new Panel { BackColor = Theme.Orange, Bounds = R(32, y + 3, 3, 40) });
-                AddLabel(rows[i, 0], Theme.Text, 11f, true, R(48, y, 690, 24));
-                AddLabel(rows[i, 1], Theme.Muted, 9.5f, false, R(48, y + 24, 690, 22));
-            }
-            string versions = T("Versão ", "Version ", "Versión ") + version + (plan.Payload.Build.Length > 0 ? T(", compilação ", ", build ", ", compilación ") + plan.Payload.Build : "");
+                    T("Edição de vídeo no seu computador, sem enviar seus arquivos. Em poucos passos está tudo pronto.", "Video editing on your computer, without uploading your files. A few steps and you are ready.", "Edición de video en tu equipo, sin subir tus archivos. En pocos pasos está todo listo."));
+            Skip(12);
+            Place(new FeatureRow("cut", T("Cortes e timeline", "Cuts and timeline", "Cortes y línea de tiempo"), T("Várias trilhas de vídeo, textos e áudio.", "Several video, title and audio tracks.", "Varias pistas de video, textos y audio.")), 50, 16);
+            Place(new FeatureRow("caption", T("Legendas automáticas", "Automatic captions", "Subtítulos automáticos"), T("O Whisper transcreve no próprio computador.", "Whisper transcribes on this computer.", "Whisper transcribe en el propio equipo.")), 50, 16);
+            Place(new FeatureRow("film", T("Exportação em até 4K a 60 FPS", "Export up to 4K at 60 FPS", "Exportación hasta 4K a 60 FPS"), T("O vídeo final sai igual ao que você vê no monitor.", "The final video matches what you see in the monitor.", "El video final sale igual a lo que ves en el monitor.")), 50, 26);
+            string versions = T("Versão ", "Version ", "Versión ") + plan.Payload.Version + (plan.Payload.Build.Length > 0 ? T(", compilação ", ", build ", ", compilación ") + plan.Payload.Build : "");
             if (plan.Updating && plan.Existing.Version.Length > 0) versions += T("  •  instalada: ", "  •  installed: ", "  •  instalada: ") + plan.Existing.Version;
-            AddLabel(versions, Theme.Muted, 9f, false, R(32, 376, ContentWidth, 22));
+            AddLine(versions, Theme.Muted, 9f, 0);
             Buttons(false, true, T("CONTINUAR", "CONTINUE", "CONTINUAR"));
         }
 
         private void BuildLocation()
         {
-            Headline(T("Pasta de instalação", "Installation folder", "Carpeta de instalación"),
-                T("Onde o Edit Master deve ficar?", "Where should Edit Master go?", "¿Dónde debe instalarse Edit Master?"),
+            Skip(14);
+            Headline(T("Onde instalar", "Where to install", "Dónde instalar"),
                 plan.Updating
                     ? T("A atualização usa a mesma pasta. Para mudar de lugar, desinstale primeiro.", "Updates use the same folder. To move it, uninstall first.", "La actualización usa la misma carpeta. Para cambiarla, desinstala primero.")
                     : T("Se não tiver preferência, mantenha a pasta sugerida.", "If you have no preference, keep the suggested folder.", "Si no tienes preferencia, conserva la carpeta sugerida."));
-            Panel frame = new Panel { Bounds = R(32, 164, 590, 42), BackColor = Theme.Line, Padding = new Padding(1) };
+            Skip(14);
+            Panel frame = new Panel { BackColor = Theme.Line, Padding = new Padding(1) };
             Panel inner = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Card };
-            folderBox = new TextBox { Text = plan.Folder, BorderStyle = BorderStyle.None, BackColor = Theme.Card, ForeColor = Theme.Text, Font = Theme.Ui(10.5f, false), Bounds = R(12, 10, 564, 24), ReadOnly = plan.Updating };
+            folderBox = new TextBox { Text = plan.Folder, BorderStyle = BorderStyle.None, BackColor = Theme.Card, ForeColor = Theme.Text, Font = Theme.Ui(10.5f, false), Bounds = R(14, 11, 366, 24), ReadOnly = plan.Updating };
             folderBox.AccessibleName = T("Pasta de instalação", "Installation folder", "Carpeta de instalación");
             folderBox.TextChanged += delegate { ShowSpace(); };
+            folderBox.GotFocus += delegate { frame.BackColor = Theme.Orange; };
+            folderBox.LostFocus += delegate { frame.BackColor = Theme.Line; };
             inner.Controls.Add(folderBox);
             frame.Controls.Add(inner);
-            Content.Controls.Add(frame);
-            FlatActionButton browse = new FlatActionButton(T("PROCURAR", "BROWSE", "BUSCAR"), false) { Bounds = R(634, 164, 134, 42), Enabled = !plan.Updating };
+            FlatActionButton browse = new FlatActionButton(T("PROCURAR", "BROWSE", "BUSCAR"), false) { Enabled = !plan.Updating };
             browse.Click += delegate { Browse(); };
-            Content.Controls.Add(browse);
-            spaceLabel = AddLabel("", Theme.Muted, 9.5f, false, R(32, 216, ContentWidth, 24));
+            PlacePair(frame, 396, browse, 44, 28);
+            spaceBar = Place(new SpaceBar(), 10, 12);
+            spaceLabel = AddLine(" ", Theme.Muted, 9.5f, 0);
             ShowSpace();
             Buttons(true, true, T("CONTINUAR", "CONTINUE", "CONTINUAR"));
         }
@@ -318,95 +343,124 @@ namespace EditMaster
         private void ShowSpace()
         {
             string folder = InstallPlan.NormalizeFolder(folderBox.Text);
+            spaceBar.Used = spaceBar.Extra = 0;
             if (folder == null)
             {
                 spaceLabel.ForeColor = Theme.Warning;
                 spaceLabel.Text = T("Escolha uma pasta em um disco deste computador.", "Choose a folder on a disk of this computer.", "Elige una carpeta en un disco de este equipo.");
                 return;
             }
+            long needed = plan.Payload.App + plan.Payload.Lessons + plan.Payload.Ffmpeg + plan.Payload.Whisper;
+            string free = "?";
+            try
+            {
+                DriveInfo drive = new DriveInfo(folder.Substring(0, 1));
+                free = Tools.Size(drive.AvailableFreeSpace);
+                spaceBar.Used = 1 - (double)drive.AvailableFreeSpace / drive.TotalSize;
+                spaceBar.Extra = (double)needed / drive.TotalSize;
+            }
+            catch { }
             spaceLabel.ForeColor = Theme.Muted;
-            spaceLabel.Text = T("Espaço livre em ", "Free space on ", "Espacio libre en ") + folder.Substring(0, 2) + " " + FreeSpace(folder)
-                + T("  •  instalação completa: ", "  •  full installation: ", "  •  instalación completa: ") + Tools.Size(plan.Payload.App + plan.Payload.Ffmpeg + plan.Payload.Whisper);
-        }
-
-        private static string FreeSpace(string path)
-        {
-            try { return Tools.Size(new DriveInfo(path.Substring(0, 1)).AvailableFreeSpace); } catch { return "?"; }
+            spaceLabel.Text = T("Livre em ", "Free on ", "Libre en ") + folder.Substring(0, 2) + " " + free
+                + T("  •  instalação completa: ", "  •  full installation: ", "  •  instalación completa: ") + Tools.Size(needed);
         }
 
         private void BuildComponents()
         {
             Headline(T("O que instalar", "What to install", "Qué instalar"),
-                T("O editor é sempre instalado. O resto você escolhe.", "The editor is always installed. The rest is up to you.", "El editor siempre se instala. Lo demás lo eliges tú."),
-                T("Tudo aqui também pode ser instalado depois, dentro do programa.", "Everything here can also be installed later, inside the program.", "Todo esto también se puede instalar después, dentro del programa."));
-            AddOption("FFmpeg  (" + Tools.Size(plan.Payload.Ffmpeg) + ")",
-                T("Abre, mostra e exporta os vídeos. Sem ele o editor não trabalha com mídia.", "Opens, shows and exports videos. Without it the editor cannot use media.", "Abre, muestra y exporta los videos. Sin él, el editor no trabaja con medios."),
-                plan.Ffmpeg, true, R(32, 122, ContentWidth, 54), delegate(bool on) { plan.Ffmpeg = on; });
-            AddOption("Whisper  (" + Tools.Size(plan.Payload.Whisper) + ")",
-                T("Cria legendas automáticas sem internet. Usa também o FFmpeg.", "Creates automatic captions offline. It also uses FFmpeg.", "Crea subtítulos automáticos sin internet. También usa FFmpeg."),
-                plan.Whisper, true, R(32, 173, ContentWidth, 54), delegate(bool on) { plan.Whisper = on; });
-            AddOption(T("Aulas em vídeo", "Video lessons", "Lecciones en video") + "  (" + Tools.Size(plan.Payload.Lessons) + ")",
-                T("Mostram na Ajuda como usar cada parte do programa.", "They show in Help how to use each part of the program.", "Muestran en la Ayuda cómo usar cada parte del programa."),
-                plan.Lessons, true, R(32, 224, ContentWidth, 54), delegate(bool on) { plan.Lessons = on; });
-            AddOption(T("Gravador de tela", "Screen recorder", "Grabador de pantalla"),
-                T("Grava a tela, a webcam e o som. Usa o FFmpeg e não ocupa mais espaço.", "Records the screen, the webcam and the sound. It uses FFmpeg and takes no extra space.", "Graba la pantalla, la cámara y el sonido. Usa FFmpeg y no ocupa más espacio."),
-                plan.Recorder, true, R(32, 275, ContentWidth, 54), delegate(bool on) { plan.Recorder = on; });
-            AddOption(T("Atalho na área de trabalho", "Desktop shortcut", "Acceso directo en el escritorio"), "",
-                plan.Desktop, false, R(32, 328, 500, 26), delegate(bool on) { plan.Desktop = on; });
+                T("O editor vem sempre. O resto também pode ser instalado depois, dentro do programa.", "The editor is always included. The rest can also be installed later, inside the program.", "El editor viene siempre. Lo demás también se puede instalar después, en el programa."));
+            const double card = 56, gap = 8;
+            AddOption("film", "FFmpeg", Tools.Size(plan.Payload.Ffmpeg), T("Abre, mostra e exporta os vídeos. Recomendado.", "Opens, shows and exports videos. Recommended.", "Abre, muestra y exporta los videos. Recomendado."),
+                plan.Ffmpeg, card, gap, delegate(bool on) { plan.Ffmpeg = on; ShowChoices(); });
+            AddOption("caption", "Whisper", Tools.Size(plan.Payload.Whisper), T("Legendas automáticas sem internet. Usa o FFmpeg.", "Automatic captions offline. Uses FFmpeg.", "Subtítulos automáticos sin internet. Usa FFmpeg."),
+                plan.Whisper, card, gap, delegate(bool on) { plan.Whisper = on; ShowChoices(); });
+            AddOption("lesson", T("Aulas em vídeo", "Video lessons", "Lecciones en video"), Tools.Size(plan.Payload.Lessons), T("Mostram na Ajuda como usar cada parte.", "They show in Help how to use each part.", "Muestran en la Ayuda cómo usar cada parte."),
+                plan.Lessons, card, gap, delegate(bool on) { plan.Lessons = on; ShowChoices(); });
+            AddOption("record", T("Gravador de tela", "Screen recorder", "Grabador de pantalla"), "", T("Grava a tela, a webcam e o som. Usa o FFmpeg.", "Records screen, webcam and sound. Uses FFmpeg.", "Graba la pantalla, la cámara y el sonido. Usa FFmpeg."),
+                plan.Recorder, card, gap, delegate(bool on) { plan.Recorder = on; ShowChoices(); });
+            AddOption("link", T("Atalho na área de trabalho", "Desktop shortcut", "Acceso directo en el escritorio"), "", "",
+                plan.Desktop, 42, 14, delegate(bool on) { plan.Desktop = on; });
 
-            AddLabel(T("Guardar FFmpeg e Whisper em:", "Store FFmpeg and Whisper on:", "Guardar FFmpeg y Whisper en:"), Theme.Text, 9.5f, false, R(32, 344, 230, 24));
-            ComboBox drives = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Theme.Text, Font = Theme.Ui(9.5f, false), Bounds = R(266, 340, 290, 28) };
+            Picker drives = new Picker();
             drives.AccessibleName = T("Disco das ferramentas", "Tools drive", "Disco de las herramientas");
             List<string> roots = new List<string>();
+            int chosen = -1;
             foreach (DriveInfo drive in DriveInfo.GetDrives())
             {
                 if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
                 roots.Add(drive.Name);
                 bool same = String.Equals(drive.Name, Path.GetPathRoot(plan.Folder), StringComparison.OrdinalIgnoreCase);
-                drives.Items.Add(drive.Name.Substring(0, 2) + "  " + Tools.Size(drive.AvailableFreeSpace) + T(" livres", " free", " libres") + (same ? T("  (junto do editor)", "  (with the editor)", "  (junto al editor)") : ""));
-                if (String.Equals(drive.Name, plan.MediaDrive, StringComparison.OrdinalIgnoreCase)) drives.SelectedIndex = roots.Count - 1;
+                drives.Add(drive.Name.TrimEnd('\\') + "  " + Tools.Size(drive.AvailableFreeSpace) + T(" livres", " free", " libres") + (same ? T(", com o editor", ", with the editor", ", con el editor") : ""));
+                if (String.Equals(drive.Name, plan.MediaDrive, StringComparison.OrdinalIgnoreCase)) chosen = roots.Count - 1;
             }
-            Label target = AddLabel("", Theme.Muted, 9f, false, R(32, 374, ContentWidth, 36));
-            Action describe = delegate { target.Text = T("Editor: ", "Editor: ", "Editor: ") + plan.Folder + "\n" + T("Ferramentas: ", "Tools: ", "Herramientas: ") + plan.MediaRoot; };
-            drives.SelectedIndexChanged += delegate { if (drives.SelectedIndex >= 0) { plan.MediaDrive = roots[drives.SelectedIndex]; describe(); } };
-            describe();
-            Content.Controls.Add(drives);
+            Words label = new Words { Text = T("FFmpeg e Whisper ficam em:", "FFmpeg and Whisper go to:", "FFmpeg y Whisper van en:"), ForeColor = Theme.Text, Font = Theme.Ui(9.5f, false), SingleLine = true, TextAlign = ContentAlignment.MiddleLeft };
+            PlacePair(label, 196, drives, 36, 0);
+            drives.Changed += delegate { if (drives.Selected >= 0) plan.MediaDrive = roots[drives.Selected]; };
+            drives.Selected = chosen;
             Buttons(true, true, plan.Updating ? T("ATUALIZAR", "UPDATE", "ACTUALIZAR") : T("INSTALAR", "INSTALL", "INSTALAR"));
+        }
+
+        private string[] Tips()
+        {
+            return new string[] {
+                T("Dica: Ctrl+K encontra qualquer comando do editor pelo nome.", "Tip: Ctrl+K finds any editor command by name.", "Consejo: Ctrl+K encuentra cualquier comando del editor por su nombre."),
+                T("Dica: a aba no canto superior direito troca entre Iniciante e Profissional.", "Tip: the tab in the top right corner switches between Beginner and Professional.", "Consejo: la pestaña de arriba a la derecha cambia entre Principiante y Profesional."),
+                T("Dica: a tecla S corta o clipe no ponto onde está a agulha.", "Tip: the S key cuts the clip where the playhead is.", "Consejo: la tecla S corta el clip donde está el cabezal."),
+                T("Dica: a Ajuda tem aulas curtas em vídeo, uma para cada assunto.", "Tip: Help has short video lessons, one for each subject.", "Consejo: la Ayuda tiene lecciones cortas en video, una por tema.") };
         }
 
         private void BuildInstalling()
         {
+            Skip(14);
             Headline(plan.Updating ? T("Atualizando", "Updating", "Actualizando") : T("Instalando", "Installing", "Instalando"),
-                T("Isso costuma levar um ou dois minutos.", "This usually takes a minute or two.", "Suele tardar uno o dos minutos."),
-                T("Pode minimizar esta janela e continuar usando o computador.", "You can minimize this window and keep using your computer.", "Puedes minimizar esta ventana y seguir usando el equipo."));
-            percentLabel = AddLabel("0%", Theme.Text, 30f, true, R(28, 176, 300, 62));
-            progressLine = new ProgressLine { Bounds = R(32, 248, ContentWidth, 12) };
-            Content.Controls.Add(progressLine);
-            statusLabel = AddLabel("", Theme.Muted, 10f, false, R(32, 272, ContentWidth, 26));
+                T("Costuma levar um ou dois minutos. Pode minimizar esta janela e continuar usando o computador.", "It usually takes a minute or two. You can minimize this window and keep using your computer.", "Suele tardar uno o dos minutos. Puedes minimizar esta ventana y seguir usando el equipo."));
+            Skip(10);
+            percentLabel = AddText("0%", Theme.Text, 34f, true, 6);
+            progressLine = Place(new ProgressLine(), 14, 28);
+            stages = new StageRow[] {
+                Place(new StageRow(T("Preparar os arquivos", "Prepare the files", "Preparar los archivos")), 28, 8),
+                Place(new StageRow(T("Copiar o editor e as ferramentas", "Copy the editor and tools", "Copiar el editor y las herramientas")), 28, 8),
+                Place(new StageRow(T("Finalizar", "Finish up", "Finalizar")), 28, 24) };
+            stages[0].Active = true;
+            tip = 0;
+            started = Motion.Now;
+            tipLabel = new Words { Text = Tips()[0], ForeColor = Theme.Muted, Font = Theme.Ui(9.5f, false) };
+            Place(tipLabel, 40, 0);
             Buttons(false, false, null);
         }
 
         private void BuildFinished()
         {
+            Skip(14);
+            PlaceSign(failure == null);
             if (failure != null)
             {
                 Headline(T("A instalação não terminou", "Installation did not finish", "La instalación no terminó"),
-                    T("Nenhum projeto ou mídia sua foi alterado.", "None of your projects or media were changed.", "No se modificó ninguno de tus proyectos ni medios."), "");
-                Label details = AddLabel(failure, Theme.Warning, 10.5f, false, R(32, 150, ContentWidth, 160));
-                details.AutoEllipsis = false;
+                    T("Nenhum projeto ou mídia sua foi alterado.", "None of your projects or media were changed.", "No se modificó ninguno de tus proyectos ni medios."));
+                AddText(failure, Theme.Warning, 10f, false, 0);
                 Buttons(false, true, T("TENTAR DE NOVO", "TRY AGAIN", "REINTENTAR"));
                 CancelAction.Text = T("FECHAR", "CLOSE", "CERRAR");
                 return;
             }
-            Headline(plan.Updating ? T("Edit Master atualizado", "Edit Master updated", "Edit Master actualizado") : T("Edit Master instalado", "Edit Master installed", "Edit Master instalado"),
-                T("Tudo pronto para editar.", "Ready to edit.", "Todo listo para editar."),
-                T("Ele está no menu Iniciar", "You will find it in the Start menu", "Está en el menú Inicio") + (plan.Desktop ? T(" e na área de trabalho.", " and on the desktop.", " y en el escritorio.") : "."));
+            Headline(plan.Updating ? T("Atualização pronta", "Update complete", "Actualización lista") : T("Tudo pronto para editar", "Ready to edit", "Todo listo para editar"),
+                T("O Edit Master está no menu Iniciar", "You will find Edit Master in the Start menu", "Edit Master está en el menú Inicio") + (plan.Desktop ? T(" e na área de trabalho.", " and on the desktop.", " y en el escritorio.") : "."));
             string missing = !plan.Ffmpeg
                 ? T("Sem o FFmpeg não dá para exportar em MP4 nem gerar legendas automáticas.", "Without FFmpeg you cannot export MP4 or create automatic captions.", "Sin FFmpeg no se puede exportar en MP4 ni crear subtítulos automáticos.")
                 : !plan.Whisper ? T("As legendas automáticas ficam desligadas até você instalar o Whisper.", "Automatic captions stay off until you install Whisper.", "Los subtítulos automáticos quedan desactivados hasta que instales Whisper.") : "";
-            if (missing.Length > 0) AddLabel(missing, Theme.Warning, 10f, false, R(32, 160, ContentWidth, 26));
-            AddOption(T("Abrir o Edit Master agora", "Open Edit Master now", "Abrir Edit Master ahora"), "", openAfter, false, R(32, 206, 500, 30), delegate(bool on) { openAfter = on; });
+            if (missing.Length > 0) AddText(missing, Theme.Warning, 10f, false, 18);
+            AddOption("film", T("Abrir o Edit Master agora", "Open Edit Master now", "Abrir Edit Master ahora"), "", "", openAfter, 50, 0, delegate(bool on) { openAfter = on; });
             Buttons(false, false, T("CONCLUIR", "FINISH", "FINALIZAR"));
+        }
+
+        protected override int PageCount { get { return 5; } }
+
+        protected override void Rehearse(int page, bool failed)
+        {
+            failure = failed ? T("Alguns arquivos não puderam ser gravados. Feche outros programas, confira se o antivírus bloqueou a instalação e tente de novo.",
+                "Some files could not be written. Close other programs, check whether your antivirus blocked the installation and try again.",
+                "No se pudieron escribir algunos archivos. Cierra otros programas, comprueba si el antivirus bloqueó la instalación e inténtalo de nuevo.") + " (2)" : null;
+            ShowPage(page);
+            if (page == Installing) ReportProgress(64);
         }
 
         protected override void Advance()
@@ -467,10 +521,23 @@ namespace EditMaster
         {
             if (Page != Installing) return;
             progressLine.Value = value;
-            percentLabel.Text = Math.Floor(value).ToString("0") + "%";
-            statusLabel.Text = value < 10 ? T("Preparando os arquivos…", "Preparing files…", "Preparando los archivos…")
-                : value < 99 ? T("Copiando o editor e as ferramentas…", "Copying the editor and tools…", "Copiando el editor y las herramientas…")
-                : T("Finalizando…", "Finishing…", "Finalizando…");
+            Picture.Progress = value / 100;
+            stages[0].Done = value >= 10;
+            stages[1].Active = value >= 10; stages[1].Done = value >= 99;
+            stages[2].Active = value >= 99;
+        }
+
+        protected override void Frame()
+        {
+            if (Page != Installing || percentLabel == null || percentLabel.IsDisposed) return;
+            string percent = Math.Floor(progressLine.Shown + 0.01).ToString("0") + "%";
+            if (percentLabel.Text != percent) { percentLabel.Text = percent; progressLine.AccessibleName = percent; }
+            string[] tips = Tips();
+            int now = (int)((Motion.Now - started) / 7) % tips.Length;
+            if (now == tip) return;
+            tip = now;
+            tipLabel.Text = tips[now];
+            tipLabel.Entry.Begin(0, 1);
         }
 
         private void OpenApp()
@@ -491,6 +558,8 @@ namespace EditMaster
         [STAThread]
         private static int Main(string[] args)
         {
+            string report = Tools.Option(args, "/CONFERIR=");
+            if (report.Length > 0) return Rehearse(report, Tools.Option(args, "/FOTOS="));
             bool first;
             using (Mutex single = new Mutex(true, @"Global\EditMasterSetup", out first))
             {
@@ -503,9 +572,20 @@ namespace EditMaster
                 if (silent) return InstallSilently(args);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new SetupForm());
+                Application.Run(new SetupForm(new InstallPlan()));
                 return 0;
             }
+        }
+
+        /// <summary>Confere as telas de instalar e de atualizar sem mudar nada no computador.</summary>
+        private static int Rehearse(string report, string folder)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Dictionary<string, Func<WizardForm>> windows = new Dictionary<string, Func<WizardForm>>();
+            windows["instalar"] = delegate { return new SetupForm(new InstallPlan(null)); };
+            windows["atualizar"] = delegate { return new SetupForm(new InstallPlan(new Installation { Folder = Installation.DefaultFolder(), Version = "0.9.5", MediaRoot = Path.Combine(Installation.DefaultFolder(), "resources") })); };
+            return WizardForm.InspectAll(report, folder, windows);
         }
 
         private static bool Wanted(string[] args, string part, bool usual)
