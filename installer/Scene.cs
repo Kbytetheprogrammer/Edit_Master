@@ -245,9 +245,9 @@ namespace EditMaster
             if (grow <= 0.01f) { g.Restore(saved); return; }
             g.ScaleTransform(size / 256f * grow, size / 256f * grow);
             Color orange = asleep ? Color.FromArgb(120, 104, 90) : Theme.Orange;
-            using (GraphicsPath frame = Theme.Rounded(new RectangleF(-118, -118, 236, 236), 56))
+            using (GraphicsPath frame = Theme.Rounded(new RectangleF(-118, -118, 236, 236), 42))
             using (SolidBrush brush = new SolidBrush(orange)) g.FillPath(brush, frame);
-            using (GraphicsPath inside = Theme.Rounded(new RectangleF(-108, -108, 216, 216), 47))
+            using (GraphicsPath inside = Theme.Rounded(new RectangleF(-108, -108, 216, 216), 33))
             using (SolidBrush brush = new SolidBrush(Ink))
             {
                 g.FillPath(brush, inside);
@@ -256,25 +256,26 @@ namespace EditMaster
             float slide = Motion.Out((t - 0.22) / 0.42), drop = Motion.Back((t - 0.38) / 0.5), dot = Motion.Back((t - 0.85) / 0.3);
             using (SolidBrush white = new SolidBrush(Color.FromArgb(250, 250, 250)))
             {
-                float x = -90 - 130 * (1 - slide);
-                g.FillPolygon(white, new PointF[] { new PointF(x, -44), new PointF(x + 57, -44), new PointF(x + 57, -27), new PointF(x + 20, -27), new PointF(x + 20, -11), new PointF(x + 53, -11),
-                    new PointF(x + 53, 6), new PointF(x + 20, 6), new PointF(x + 20, 21), new PointF(x + 58, 21), new PointF(x + 58, 38), new PointF(x, 38) });
-                g.FillEllipse(white, -17 - 7 * dot, 51 - 7 * dot, 14 * dot, 14 * dot);
+                // E e M com a mesma altura e o mesmo peso; o quadrado laranja é um quadrado de verdade.
+                float x = -91 - 130 * (1 - slide);
+                g.FillPolygon(white, new PointF[] { new PointF(x, -42), new PointF(x + 66, -42), new PointF(x + 66, -22), new PointF(x + 26, -22), new PointF(x + 26, -10), new PointF(x + 61, -10),
+                    new PointF(x + 61, 10), new PointF(x + 26, 10), new PointF(x + 26, 22), new PointF(x + 66, 22), new PointF(x + 66, 42), new PointF(x, 42) });
+                g.FillEllipse(white, -12 - 8 * dot, 34 - 8 * dot, 16 * dot, 16 * dot);
             }
             g.TranslateTransform(0, -260 * (1 - drop));
-            using (GraphicsPath tile = Theme.Rounded(new RectangleF(-6, -78, 107, 156), 26))
+            using (GraphicsPath tile = Theme.Rounded(new RectangleF(3, -46, 92, 92), 16))
             using (SolidBrush brush = new SolidBrush(orange)) g.FillPath(brush, tile);
-            using (SolidBrush brush = new SolidBrush(Ink)) g.FillPolygon(brush, Letter(4, -46, 87, 88));
+            using (SolidBrush brush = new SolidBrush(Ink)) g.FillPolygon(brush, Letter(14, -31, 70, 62));
             g.Restore(saved);
         }
 
         private static PointF[] Letter(float x, float y, float w, float h)
         {
-            float t = w * .2f;
+            float t = w * .27f;
             return new PointF[] {
-                new PointF(x, y + h), new PointF(x, y), new PointF(x + t * 1.25f, y), new PointF(x + w / 2, y + h * .58f),
-                new PointF(x + w - t * 1.25f, y), new PointF(x + w, y), new PointF(x + w, y + h), new PointF(x + w - t, y + h),
-                new PointF(x + w - t, y + h * .38f), new PointF(x + w / 2, y + h * .92f), new PointF(x + t, y + h * .38f), new PointF(x + t, y + h) };
+                new PointF(x, y + h), new PointF(x, y), new PointF(x + t * 1.1f, y), new PointF(x + w / 2, y + h * .44f),
+                new PointF(x + w - t * 1.1f, y), new PointF(x + w, y), new PointF(x + w, y + h), new PointF(x + w - t, y + h),
+                new PointF(x + w - t, y + h * .48f), new PointF(x + w / 2, y + h * .95f), new PointF(x + t, y + h * .48f), new PointF(x + t, y + h) };
         }
 
         /// <summary>O nascer do sol acompanha a instalação; o pôr do sol, a desinstalação.</summary>
