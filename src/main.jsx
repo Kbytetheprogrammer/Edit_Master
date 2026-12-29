@@ -11,6 +11,7 @@ import "@fontsource/anton/latin-400.css";
 import "./ui/ui.css";
 import "./ui/hubs.css";
 import "./ui/motion.css";
+import { openWithAnimation } from "./ui/opening.js";
 
 installRuntimeDiagnosticHandlers();
 
@@ -39,4 +40,6 @@ if (!mountNode) {
       <WindowBar />
     </React.StrictMode>
   );
+  // It is only decoration: whatever goes wrong with it, the program is already open.
+  openWithAnimation().catch(() => {});
 }

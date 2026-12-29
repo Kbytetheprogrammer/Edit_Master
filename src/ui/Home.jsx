@@ -58,7 +58,8 @@ export default function Home() {
   const { recents, recovery, step } = S.useStore(s => ({ recents: s.recents, recovery: s.recovery, step: s.homeStep }));
   const { look } = useSettings();
   const back = () => S.setState({ homeStep: 'start' });
-  useEffect(() => { S.loadRecents(); }, []);
+  // The logo that came from the opening is already in place; the next time the menu enters by itself.
+  useEffect(() => { S.loadRecents(); return () => { delete document.documentElement.dataset.opened; }; }, []);
   useEffect(() => {
     if (step !== 'format') return undefined;
     const keys = event => { if (event.key === 'Escape' && !S.getState().dialog) back(); };
