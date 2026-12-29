@@ -15,6 +15,7 @@ import Timeline from './Timeline.jsx';
 import { ExportForm } from './Export.jsx';
 import { zoomOnClicks } from './recording.js';
 import { t } from './text.js';
+import { ClaudeSign } from './ClaudeAccess.jsx';
 import mark from '../assets/brand/edit-master-symbol.png';
 
 const MENUS = {
@@ -52,7 +53,7 @@ function TopBar({ simple }) {
       {simple ? <ProjectName/> : <nav className="menubar"><Menu name={t('Arquivo')} items={MENUS.file}/><Menu name={t('Editar')} items={MENUS.edit}/><Menu name={t('Ver')} items={() => MENUS.view(settings)}/><Menu name={t('Ferramentas')} items={MENUS.tools}/><button type="button" className="menu-button" onClick={() => run('help')}>{t('Ajuda')}</button></nav>}</div>
     {simple ? <Steps/> : <ProjectName/>}
     <div>{settings.look.clock && <Clock/>}
-      <ModeTab simple={simple}/>
+      <ClaudeSign/><ModeTab simple={simple}/>
       {settings.look.gear === 'right' && gear}
       {!simple && <Button kind="primary" onClick={() => run('export')}>{t('Exportar')}</Button>}</div>
   </header>;

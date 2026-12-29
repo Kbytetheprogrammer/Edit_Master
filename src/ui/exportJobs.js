@@ -27,6 +27,7 @@ const listeners = new Set();
 const tell = next => { line = next; listeners.forEach(listener => listener()); };
 const patch = (id, values) => tell(line.map(job => (job.id === id ? { ...job, ...values } : job)));
 export const useLine = () => useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => line);
+export const getLine = () => line;
 export const lineBusy = () => line.some(job => job.state === 'working' || job.state === 'waiting');
 
 /** The montage goes as it is now: what is edited later does not change what waits. */

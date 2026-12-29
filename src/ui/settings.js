@@ -29,6 +29,7 @@ export const DEFAULTS = {
   captions: { quality: 'tiny', from: 'pt', to: 'en', second: true },
   storage: { mediaFolder: '', freeFolder: '' },
   layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
+  claude: { on: false },
   shortcuts: {},
 };
 
@@ -69,6 +70,8 @@ let settings = load();
 setLanguage(settings.language);
 const listeners = new Set();
 export const getSettings = () => settings;
+/** Be told of every change, outside the interface. */
+export const onSettings = listener => { listeners.add(listener); return () => listeners.delete(listener); };
 export const useSettings = () => useSyncExternalStore(callback => { listeners.add(callback); return () => listeners.delete(callback); }, getSettings);
 
 /** Full screen, window or window without border: the desktop side does it. */

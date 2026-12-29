@@ -213,6 +213,11 @@ const checks = {
     yield ['Tratar só o som', async () => { const { media: made } = await treat({ ...P.clipFromMedia(item('som')), out: 2 }, media, { ...NO_STEPS, denoise: true, reverse: true }); near(made.duration, 2, 0.2, 'Duração'); }];
     yield ['Prévia leve', async () => { const made = await engine('proxy', { path: item('video').path, start: 0, duration: 3, job: 'diagnostico' }); near(made.duration, 3, 0.15, 'Duração'); }];
     yield ['Gravador de tela', async () => { const state = await engine('components'); const wanted = state.find?.(part => part.id === 'gravador'); if (wanted && !wanted.installed) throw new Skip('O gravador está desligado neste computador.'); const found = await engine('recorder_sources'); expect(found.screens?.length > 0, `Nenhuma tela foi encontrada: ${JSON.stringify(found).slice(0, 300)}`); return `${found.screens.length} tela(s), ${found.windows?.length || 0} janela(s).`; }];
+    yield ['Conexão para o Claude', async () => {
+      const { default: list } = await import('../core/claudeTools.json'); const { server, tools: count } = await engine('claude_check');
+      expect(server?.name === 'edit-master', `Quem respondeu foi ${JSON.stringify(server)}.`); expect(count === list.length, `${count} comandos anunciados; o programa tem ${list.length}.`);
+      const { path } = await engine('claude_extension', { language: 0 }); expect(/\.mcpb$/.test(path), `Extensão criada em ${path}.`); return `${count} comandos.`;
+    }];
     yield ['Fontes do computador', async () => { const list = await engine('fonts'); expect(list.length > 3, `Só ${list.length} fontes encontradas.`); return `${list.length} famílias.`; }];
     yield ['Guardar e apagar cópias', async () => {
       const text = `{"acento":"ação ${Date.now()}"}`;

@@ -112,7 +112,7 @@ async function* isolated(work) {
 }
 
 export async function* screenChecks({ full }, tools) {
-  const { expect, material, Failure, Skip, draw, likeness } = tools;
+  const { expect, material, item, Failure, Skip, draw, likeness } = tools;
   const media = await material();
   yield* isolated(async function* visit(stage) {
     const clean = (steps = []) => { const errors = stage.take(); if (errors.length) { const failure = new Failure(errors.map(error => error.message).join('\n'), steps); failure.stack = errors[0].stack; throw failure; } };
@@ -206,6 +206,24 @@ export async function* screenChecks({ full }, tools) {
       }
       for (const [name, profile] of Object.entries(PROFILES)) { setSettings('power', { ...profile, profile: name }); await settle(); clean([`Perfil ${name}`]); count += 1; }
       setSettings('power', base.power); return `${count} opções.`;
+    })];
+    yield ['Pedidos do Claude', guarded(['Montar um vídeo pelos comandos que o Claude usa'], async () => {
+      const { doForClaude } = await import('../ui/claude.js'); const kept = S.getState();
+      const ask = async (name, input = {}) => { const reply = await doForClaude(name, input); expect(!reply.error, `${name}: ${reply.error}`); const wrong = problemsOf(S.getState().project, S.getState().media); expect(!wrong.length, `${name}: ${wrong.join(' ')}`); return reply; };
+      const first = async (name, input) => (await ask(name, input)).result.clips[0].id; const refused = async (name, input) => expect((await doForClaude(name, input)).error, `${name} aceitou um pedido errado: ${JSON.stringify(input)}`);
+      try {
+        S.setState({ project: P.createProject('Teste', { height: 360, fps: 30 }), media, past: [], future: [], selection: [], nest: [] }); await settle();
+        const video = await first('add_media', { media_id: item('video').id, to: 2 }); const photo = await first('add_media', { media_id: item('foto').id, to: 2 });
+        const layer = await first('add_media', { media_id: item('foto').id, at: 0.5, to: 1, layer: true }); const text = await first('add_text', { content: 'Olá', at: 0, seconds: 1.5, params: { yaw: 20 } });
+        await ask('add_element', { kind: 'emoji', value: '🔥', at: 1 }); await ask('add_element', { kind: 'shape', value: 'star', at: 1 }); await ask('add_element', { kind: 'adjustment', at: 0 });
+        await ask('change_clips', { ids: [layer, text], params: { opacity: 70, pitch: 15 }, animation_in: { id: 'turn3d' }, loop: 'sway3d' }); await ask('set_keyframes', { id: layer, param: 'scale', keys: [{ time: 0, value: 20 }, { time: 1, value: 60 }] });
+        await ask('set_transition', { id: photo, transition: TRANSITIONS[0][0] }); await ask('split_clip', { time: 1, id: video }); await ask('trim_clip', { id: photo, edge: 'end', time: 3 }); await ask('move_clip', { id: text, start: 1 });
+        await ask('set_format', { format: '9:16' }); await ask('go_to', { time: 1 }); await ask('list_options', { kind: 'params' });
+        const seen = await ask('see_frame', { time: 1 }); expect(seen.picture?.length > 2000, 'O quadro veio vazio.');
+        await ask('delete_clips', { ids: [text] }); await ask('undo'); expect(P.clipById(S.getState().project, text), 'Desfazer não trouxe o texto de volta.');
+        await refused('change_clips', { ids: ['nada'] }); await refused('add_media', { media_id: 'nada' }); await refused('import_media', { paths: ['\\\\servidor\\a.mp4'] }); await refused('trim_clip', { id: video, edge: 'meio', time: 1 }); await refused('nada', {});
+        return `${S.getState().project.clips.length} clipes montados.`;
+      } finally { S.setState({ project: kept.project, media: kept.media, past: kept.past, future: kept.future, selection: [], nest: kept.nest }); await settle(); }
     })];
     yield ['Clipe composto por dentro', guarded(['Abrir o composto', 'Dividir dentro dele', 'Voltar'], async () => {
       await mode('pro'); load(tools, media); await pause(100);

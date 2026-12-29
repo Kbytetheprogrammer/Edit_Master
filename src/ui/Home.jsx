@@ -6,6 +6,7 @@ import { engine } from '../api.js';
 import * as S from './store.js';
 import { getSettings, useSettings } from './settings.js';
 import { Button, Tool, cx } from './kit.jsx';
+import { ClaudeSign } from './ClaudeAccess.jsx';
 import { showKeys } from './commands.js';
 import { t } from './text.js';
 
@@ -67,7 +68,7 @@ export default function Home() {
     return () => window.removeEventListener('keydown', keys);
   }, [step]);
   return <main className="home">
-    <header className={cx(look.gear === 'right' && 'mirrored')}><button type="button" className="gear" aria-label={t('Configurações')} title={`${t('Configurações')} (${showKeys('settings')})`} onClick={() => S.openPanel('settings')}><Settings strokeWidth={1.6} aria-hidden/></button><span className="grow"/><button type="button" className="menu-button" title={showKeys('record')} onClick={() => S.openPanel('recorder')}>{t('Gravar tela')}</button><button type="button" className="menu-button" onClick={() => S.openPanel('help')}>{t('Ajuda')}</button></header>
+    <header className={cx(look.gear === 'right' && 'mirrored')}><button type="button" className="gear" aria-label={t('Configurações')} title={`${t('Configurações')} (${showKeys('settings')})`} onClick={() => S.openPanel('settings')}><Settings strokeWidth={1.6} aria-hidden/></button><span className="grow"/><ClaudeSign/><button type="button" className="menu-button" title={showKeys('record')} onClick={() => S.openPanel('recorder')}>{t('Gravar tela')}</button><button type="button" className="menu-button" onClick={() => S.openPanel('help')}>{t('Ajuda')}</button></header>
     {recovery && <div className="recovery" role="status"><p><b>{t('O programa fechou sem salvar “{name}”.', { name: recovery.name })}</b> {t('Última cópia: {when}.', { when: ago(recovery.at) })}</p><Button kind="primary" onClick={S.recover}>{t('Recuperar')}</Button><Button kind="tool" onClick={S.discardRecovery}>{t('Descartar')}</Button></div>}
     <div className="home-body">{step === 'format' ? <ChooseFormat onBack={back}/> : <Start recents={recents}/>}</div>
   </main>;

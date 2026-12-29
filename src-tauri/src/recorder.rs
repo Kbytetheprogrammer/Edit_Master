@@ -46,7 +46,7 @@ struct Request {
 /// Where the recordings are kept: they are originals, not something the editor can make again.
 static FOLDER: LazyLock<Mutex<PathBuf>> = LazyLock::new(|| Mutex::new(std::env::temp_dir().join("Edit Master")));
 pub fn set_folder(folder: PathBuf) { *lock(&FOLDER) = folder; }
-fn folder() -> Outcome<PathBuf> {
+pub(crate) fn folder() -> Outcome<PathBuf> {
     let folder = lock(&FOLDER).clone();
     fs::create_dir_all(&folder).map_err(|error| format!("Não foi possível criar a pasta das gravações: {error}"))?;
     Ok(folder)

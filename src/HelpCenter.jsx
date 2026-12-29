@@ -42,6 +42,7 @@ const TOPICS = [
   ]],
   ['text', 'Texto', ['texto'], [
     ['Títulos', 'Escolha um modelo em Texto. Mova e gire direto no monitor. Fonte, contorno, sombra e animação ficam nos ajustes do texto.'],
+    ['Texto transparente e em 3D', 'Selecione o texto. Opacidade fica junto da cor. Em Giro 3D, Pitch inclina o texto para cima ou para baixo e Yaw vira para os lados, como uma placa.'],
     ['Textos e fontes', 'Em Texto, Meus textos, importe fontes TTF, OTF ou WOFF e guarde o estilo de um texto pronto. Clique com o botão direito em um estilo para salvar em arquivo e mandar para outra pessoa.'],
     ['Memes', 'Em Texto, Memes, procure imagens livres ou abra a busca no navegador. A imagem que você salvar pode ser guardada em Meus memes, e em Desenhar você escreve e desenha por cima dela.'],
   ]],
@@ -68,6 +69,7 @@ const TOPICS = [
   ['image', 'Imagem e movimento', ['movimento'], [
     ['Fundo verde', 'Na aba Básico, em Fundo, ligue o fundo verde e clique na cor dentro do monitor. Remover fundo recorta pessoas sem tela verde.'],
     ['Quadros-chave', 'O losango ao lado de cada ajuste marca o valor naquele instante. Marque outro valor mais à frente e o programa faz o caminho entre os dois.'],
+    ['Giro 3D', 'Na aba Básico, em Giro 3D, incline e vire a imagem. Marque um quadro-chave no começo e outro no fim para ela girar sozinha. Também há entradas e movimentos prontos em 3D nas animações.'],
     ['Gráfico do movimento', 'Na aba Movimento, arraste os pontos e as alças do gráfico para deixar o caminho mais suave ou mais brusco.'],
     ['Várias camadas', 'O que está na faixa de cima cobre o que está embaixo. Mesclagem, máscara e opacidade mudam como elas se misturam.'],
     ['Clipe composto', 'Junte vários clipes em um só com {compound}. Dois cliques abrem o que está dentro para editar; Voltar, no alto da linha do tempo, sai dele.'],
@@ -99,6 +101,13 @@ const TOPICS = [
     ['Engrenagem', 'As configurações abrem pela engrenagem no canto de cima. O lado dela muda em Configurações, Painéis e janelas.'],
     ['Temas', 'Em Configurações, Personalização, escolha um tema, crie o seu ou use cantos retos ou redondos. Fontes e papel de parede têm abas próprias.'],
     ['Animações', 'O perfil Completo usa todas as animações. Em Otimização dá para escolher menos, ou desligar.'],
+  ]],
+  ['claude', 'Editar com o Claude', [], [
+    ['O que é', 'O Claude, a inteligência artificial da Anthropic, pode mexer no Edit Master deste computador para você. Vem desligado e é opcional.'],
+    ['Como ligar', 'Em Configurações, Claude, ligue Deixar o Claude editar e clique em Instalar no Claude. É preciso ter o Claude para Windows instalado e uma conta.'],
+    ['Como pedir', 'Escreva no Claude o que você quer e diga onde estão os arquivos, por exemplo: “importe os vídeos da pasta Gravações, corte os silêncios, coloque legendas e uma música calma”.'],
+    ['Você continua no comando', 'Cada edição aparece na tela e volta com {undo}. O aviso Claude, no alto, mostra o que ele está fazendo e desliga a integração. Ele não apaga arquivos do computador e cada exportação ganha um nome novo.'],
+    ['Não conectou', 'Deixe a integração ligada, feche o Claude de vez e abra de novo. Se o Edit Master mudar de pasta, clique em Instalar no Claude outra vez.'],
   ]],
   ['slow', 'Está lento', [], [
     ['Perfil Ultra leve', 'Em Configurações, Otimização, escolha o perfil Ultra leve. Ele desliga o que mais pesa na prévia; a exportação continua completa.'],

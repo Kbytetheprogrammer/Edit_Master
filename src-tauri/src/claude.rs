@@ -169,8 +169,43 @@ pub fn call(operation: &str, input: &Value) -> Option<Result<Value, String>> {
             if input["open"] == true { crate::system::shell_open(&path.to_string_lossy())?; }
             Ok(json!({ "path": path }))
         }),
+        "claude_check" => check(),
+        "claude_place" => place(&input["name"], &input["extension"], &input["taken"]),
         _ => return None,
     })
+}
+
+/// Used by the diagnostic: start this program as Claude does and read the list of tools.
+fn check() -> Result<Value, String> {
+    use std::process::Stdio;
+    let failed = |error: io::Error| format!("A conexão para o Claude não abriu: {error}");
+    let mut child = crate::system::quiet_command(program()).arg("--claude").arg(std::env::temp_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(failed)?;
+    let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": LEGACY[0], "capabilities": {}, "clientInfo": { "name": "check", "version": "1" } } });
+    let ask = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
+    // Closing the input, when `input` goes away, ends the other side.
+    let sent = child.stdin.take().map(|mut input| input.write_all(format!("{hello}\n{ask}\n").as_bytes()));
+    let (send, receive) = channel();
+    if let Some(output) = child.stdout.take() { std::thread::spawn(move || { let mut text = String::new(); let _ = BufReader::new(output).read_to_string(&mut text); let _ = send.send(text); }); }
+    let text = receive.recv_timeout(Duration::from_secs(20));
+    let _ = child.kill(); let _ = child.wait();
+    sent.transpose().map_err(failed)?;
+    let replies: Vec<Value> = text.map_err(|_| "A conexão para o Claude não respondeu.")?.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
+    Ok(json!({ "server": replies.first().map(|reply| reply["result"]["serverInfo"].clone()), "tools": replies.get(1).and_then(|reply| reply["result"]["tools"].as_array()).map_or(0, Vec::len) }))
+}
+
+/// A name in the Edit Master folder of Videos that no file uses and no waiting export will use.
+fn place(name: &Value, extension: &Value, taken: &Value) -> Result<Value, String> {
+    let extension = extension.as_str().filter(|value| ["mp4", "emproj"].contains(value)).ok_or("Formato desconhecido.")?;
+    let clean: String = name.as_str().unwrap_or("").chars().map(|letter| if letter.is_control() || "\\/:*?\"<>|".contains(letter) { ' ' } else { letter }).take(80).collect();
+    let clean = clean.trim_matches(|letter: char| letter.is_whitespace() || letter == '.');
+    // Windows keeps these names for devices, with any extension.
+    let first = clean.split('.').next().unwrap_or("").trim().to_ascii_uppercase();
+    let device = ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str()) || (first.len() == 4 && (first.starts_with("COM") || first.starts_with("LPT")));
+    let clean = if clean.is_empty() || device { "Video" } else { clean };
+    let folder = crate::recorder::folder()?;
+    let used = |path: &Path| path.exists() || taken.as_array().is_some_and(|list| list.iter().any(|item| item.as_str() == path.to_str()));
+    (1..10_000).map(|index| folder.join(if index == 1 { format!("{clean}.{extension}") } else { format!("{clean} ({index}).{extension}") }))
+        .find(|path| !used(path)).map(|path| json!({ "path": path })).ok_or_else(|| "Há arquivos demais com esse nome.".into())
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +252,7 @@ fn wake_program(folder: &Path) -> bool {
     #[allow(unreachable_code)]
     {
         let limit = Instant::now() + Duration::from_secs(60);
-        while Instant::now() < limit { std::thread::sleep(Duration::from_millis(500)); if awake() { return true; } }
+        while Instant::now() < limit { std::thread::sleep(Duration::from_millis(500)); if awake() { return true; } if !address(folder).exists() { break; } }
         false
     }
 }
@@ -240,6 +275,8 @@ fn use_tool(folder: &Path, params: &Value) -> Value {
         Ok(reply) => reply,
         Err(false) => json!({ "error": OFF }),
         Err(true) if wake_program(folder) => ask(folder, name, &input, patience).unwrap_or_else(|_| json!({ "error": "Edit Master closed before answering." })),
+        // It opened and the person had turned the integration off.
+        Err(true) if !address(folder).exists() => json!({ "error": OFF }),
         Err(true) => json!({ "error": "Edit Master is closed and did not open by itself. Ask the person to open it." }),
     })
 }

@@ -2,7 +2,7 @@
 // requests (claude.rs); here each one becomes the same edit the person would do, with undo.
 import { engine, errorText } from '../api.js';
 import { lab } from '../lab.js';
-import TOOLS from '../core/claudeTools.json' with { type: 'json' };
+import TOOLS from '../core/claudeTools.json';
 import { ANIMATIONS, BLENDS, CAPTION_STYLES, EASINGS, EFFECTS, FILTERS, FORMATS, LOOPS, MASKS, PARAMS, SHAPES, TEXT_ANIMATIONS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import { Refused, changeClips, checkInput, clipOf, describeClip, describeProject, dress, localFile, setKeyframes } from '../core/claude.js';
 import * as P from '../core/project.js';
@@ -93,7 +93,10 @@ const WORK = {
   async import_media({ paths }) {
     const wanted = paths.map(localFile);
     const items = await S.importPaths(wanted);
-    if (!items.length) refuse('None of the files could be imported. Check the paths and that they are video, sound or picture files.');
+    // What could not be read does not stay in the library of the person.
+    const broken = S.getState().media.filter(item => item.problem && wanted.includes(item.path));
+    if (broken.length) S.setState(s => ({ media: s.media.filter(item => !broken.includes(item)) }));
+    if (!items.length) refuse(`None of the files could be imported. ${broken.map(item => t(item.problem)).join(' ') || 'Check the paths and that they are video, sound or picture files.'}`);
     return { result: { media: items.map(item => ({ id: item.id, name: item.name, type: item.type, seconds: item.duration || undefined, size: item.width ? `${item.width}x${item.height}` : undefined })), ...(items.length < wanted.length && { not_imported: wanted.length - items.length }) } };
   },
   add_media({ media_id: id, at, from, to, layer }) {
@@ -106,7 +109,8 @@ const WORK = {
       if (last - first < 0.04) refuse(`"to" must come after "from"; the file lasts ${seconds(item.duration)} s.`);
       clip = { ...clip, in: first, out: last };
     }
-    return enter(clip, at, layer && item.type !== 'audio' ? layerOf(S.getState().project) : null);
+    const { project } = S.getState(); const main = !layer && item.type !== 'audio';
+    return enter(clip, at ?? (main ? P.clipsOn(project, P.mainTrack(project).id).reduce((end, other) => Math.max(end, endOf(other)), 0) : undefined), layer && !main && item.type !== 'audio' ? layerOf(project) : null);
   },
   async add_sound({ id, at, volume }) {
     if (!S.getState().sounds) await S.loadSounds();
@@ -238,16 +242,18 @@ async function listen() {
   try {
     const about = await engine('claude_start', { language: getLanguage() });
     show({ ready: true, program: about.program, problem: '' });
-    while (getSettings().claude.on) {
+    // The diagnostic uses the interface by itself: requests wait until it ends.
+    while (getSettings().claude.on || lab.on) {
+      if (lab.on) { await new Promise(resolve => setTimeout(resolve, 1000)); continue; }
       const asked = await engine('claude_wait');
       if (!asked) continue;
       show({ doing: asked.name });
-      const result = lab.on ? { error: 'The diagnostic of the program is running. Try again when it ends.' } : await doForClaude(asked.name, asked.input);
+      const result = await doForClaude(asked.name, asked.input);
       await engine('claude_answer', { id: asked.id, result });
       show({ doing: '', last: asked.name, count: (S.getState().claude?.count || 0) + 1 });
     }
   } catch (error) {
-    if (!lab.on) { show({ ready: false, problem: errorText(error) }); S.fail(t('A integração com o Claude parou.'), error); setSettings('claude', { on: false }); }
+    show({ ready: false, problem: errorText(error) }); S.fail(t('A integração com o Claude parou.'), error); setSettings('claude', { on: false });
   }
   await engine('claude_stop').catch(() => {});
   show({ ready: false, doing: '' });
@@ -257,6 +263,8 @@ async function listen() {
 /** Follow the switch of the settings. */
 export function startClaude() {
   const look = () => { if (getSettings().claude.on && !lab.on) void listen(); else if (running && !lab.on) engine('claude_stop').catch(() => {}); };
+  // Turned off: an address left by a program that did not close well must not stay.
+  if (!getSettings().claude.on && !lab.on) engine('claude_stop').catch(() => {});
   look();
   return onSettings(look);
 }

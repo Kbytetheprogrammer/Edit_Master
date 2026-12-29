@@ -1,6 +1,6 @@
 // Settings window: categories on the left, one short page at a time, and a search over all of them.
 import { useEffect, useRef, useState } from 'react';
-import { AppWindow, Blocks, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, Play, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
+import { AppWindow, Blocks, Bot, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, Play, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
 import { openDialog, saveDialog } from '../lab.js';
 import { FORMATS } from '../core/catalog.js';
 import { uid } from '../core/project.js';
@@ -11,6 +11,7 @@ import { COMMANDS, comboOf, keysOf, showKeys } from './commands.js';
 import { PROFILES, PROFILE_NAMES, SHAPES, allThemes, currentTheme, getSettings, loadFontFile, resetSettings, setSettings, useSettings } from './settings.js';
 import { openingKind, playOpening } from './opening.js';
 import { contrast } from './themes.js';
+import { ClaudeSetup } from './ClaudeAccess.jsx';
 import { COMPONENTS, Component } from './Components.jsx';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
@@ -213,6 +214,11 @@ function pages(settings, search) {
     ['components', 'Componentes', Blocks, null, [
       ['Partes que podem ser instaladas a qualquer momento', Object.entries(COMPONENTS).map(([id, [name, about]]) => row(name, about, <Component id={id}/>))],
     ]],
+    ['claude', 'Claude', Bot, null, [
+      ['Claude no Edit Master', [toggle('Deixar o Claude editar', 'O Claude deste computador passa a poder abrir o programa, importar arquivos, montar, legendar e exportar. Cada edição aparece na tela e pode ser desfeita.', settings.claude.on, on => setSettings('claude', { on })),
+        { label: t('O que o Claude recebe'), full: <p className="hint">{t('Os seus arquivos ficam neste computador. O Claude recebe a lista de clipes, os textos do projeto e imagens dos quadros que ele pedir para ver, e isso vai para a sua conta do Claude.')}</p> }]],
+      ['Conectar', [{ label: t('Conectar'), full: <ClaudeSetup/> }]],
+    ]],
     ['storage', 'Armazenamento', HardDrive, ['storage'], [
       ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Cópias leves e tratadas', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],
     ]],
@@ -220,6 +226,7 @@ function pages(settings, search) {
     ['updates', 'Atualizações', RefreshCw, null, [['Versão', [row('Versão instalada', '', <Version/>), row('Instalar uma versão nova', 'Escolha o setup que você baixou. Projetos e ajustes continuam.', <Button icon={Download} onClick={update}>{t('Escolher setup')}</Button>)]]]],
     ['privacy', 'Privacidade', ShieldCheck, null, [['Neste computador', [
       { label: t('Privacidade'), full: <p className="hint">{t('Edição, legendas, tradução, recorte de pessoas e rastreamento são feitos neste computador. O programa só usa a internet para baixar modelos, buscar no Media Hub, publicar no YouTube e nos serviços com chave que você ligar.')}</p> },
+      settings.claude.on && { label: t('Integração com o Claude'), full: <p className="hint">{t('A integração com o Claude está ligada. O que ele recebe está na página Claude.')}</p> },
       row('Lista de projetos recentes', '', <Button onClick={() => { S.getState().recents.forEach(item => S.forget(item.path)); S.notify(t('Lista apagada.'), 'ok'); }}>{t('Apagar')}</Button>), row('Relatórios de falhas', 'Ficam só neste computador.', <><Button onClick={() => S.setState({ dialog: null, testing: true })}>{t('Ver')}</Button><Button onClick={() => { clearRuntimeDiagnostics(); S.notify(t('Relatórios apagados.'), 'ok'); }}>{t('Apagar')}</Button></>)]]]],
     ['about', 'Sobre', Info, null, [['Edit Master', [
       { label: t('Sobre'), full: <p className="hint">{t('Editor de vídeo livre e de código aberto, feito para computadores fracos e intermediários.')}</p> }, row('Versão instalada', '', <Version/>), row('Componentes', 'FFmpeg, Whisper.cpp, MediaPipe, Tauri, React e Lucide, cada um com sua licença.', null), row('Diagnóstico completo', 'Procura defeitos no programa inteiro e diz onde estão. Só roda quando você pede.', <Button icon={Cpu} onClick={() => S.setState({ dialog: null, testing: true })}>{t('Abrir')}</Button>), row('Remover do computador', '', <Button icon={AppWindow} onClick={uninstall}>{t('Desinstalar')}</Button>)]]]],

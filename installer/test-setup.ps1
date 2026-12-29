@@ -125,6 +125,24 @@ Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -eq 0 } 10) "a j
 Install @()
 Assert ($app.HasExited) "o setup encerra o aplicativo que só espera em segundo plano"
 
+Write-Host "`n== Claude abre o programa fechado =="
+Get-Process edit-master -ErrorAction SilentlyContinue | Stop-Process -Force
+$data = Join-Path $env:LOCALAPPDATA "com.editmaster.desktop\dados"
+# O endereço de uma vez anterior: a integração estava ligada quando o programa fechou.
+[IO.File]::WriteAllText((Join-Path $data "claude.json"), '{"port":1,"key":"x"}')
+$how = New-Object Diagnostics.ProcessStartInfo $main, "--claude"
+$how.UseShellExecute = $false; $how.RedirectStandardInput = $true; $how.RedirectStandardOutput = $true
+$claude = [Diagnostics.Process]::Start($how)
+$claude.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'); $claude.StandardInput.Flush()
+Assert ($claude.StandardOutput.ReadLine() -match '"edit-master"') "a conexão responde sem abrir janela"
+$claude.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_project","arguments":{}}}'); $claude.StandardInput.Flush()
+Assert (Wait-Until { @(Get-Process edit-master | Where-Object { $_.Id -ne $claude.Id -and [Janelas]::Visiveis($_.Id, $false).Count -gt 0 }).Count -eq 1 } 45) "um pedido do Claude abre o programa"
+$opened = Get-Process edit-master | Where-Object { $_.Id -ne $claude.Id }
+$opened | Stop-Process -Force; $opened | ForEach-Object { $_.WaitForExit() }
+Install @()
+Assert ($claude.WaitForExit(5000)) "o setup encerra a conexão que o Claude deixou aberta"
+Remove-Item (Join-Path $data "claude.json") -Force -ErrorAction SilentlyContinue
+
 Write-Host "`n== Modelo da separação de voz =="
 # No computador da pessoa o próprio programa baixa este arquivo, no primeiro uso.
 try {

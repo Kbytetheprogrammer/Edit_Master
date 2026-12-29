@@ -15,7 +15,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, own: 0, ownFonts: [], testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, claude: null, own: 0, ownFonts: [], testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -452,11 +452,11 @@ export async function openProject(path = null) {
 
 const mediaInfo = media => Object.fromEntries(media.map(({ id, width, height, fps, hasAudio, alpha, duration, codec, derived }) => [id, { width, height, fps, hasAudio, alpha, duration, codec, derived }]));
 let saving = null;
-export async function saveProject({ as = false, quiet = false } = {}) {
+export async function saveProject({ as = false, quiet = false, path: chosen = '' } = {}) {
   if (saving) return saving;
   // The first time the project gets a name, which belongs to the whole.
   if (as || !state.filePath) closeCompound(0);
-  let path = state.filePath;
+  let path = chosen || state.filePath;
   if (as || !path) {
     if (quiet) return false;
     path = await saveDialog({ title: t('Salvar projeto'), defaultPath: `${state.project.name.replace(/[\\/:*?"<>|]/g, '')}.emproj`, filters: [{ name: t('Projeto do Edit Master'), extensions: ['emproj'] }] });
