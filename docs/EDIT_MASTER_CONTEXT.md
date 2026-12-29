@@ -9,7 +9,7 @@
 - Repositório: https://github.com/Kbytetheprogrammer/Edit_Master
 - Branch de trabalho: `claude/project-thread-7nig3r` (PR 5), criada sobre `claude/edit-master-1.0-polido`
 - Aplicativo: Edit Master
-- Versão atual: 0.9.5, a última antes da 1.0. A 1.0 fica com poucas adições, atualização automática pelo GitHub e correções.
+- Versão atual: 0.9.7, pedida pelo responsável depois de testar a 0.9.5. A 1.0 só começa quando ele pedir. A 1.0 fica com poucas adições, atualização automática pelo GitHub e correções.
 - Ao mudar a versão, altere `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `installer/Wizard.cs` e `installer/app.manifest`.
 - Tecnologias principais: Tauri 2, React, JavaScript, Rust, FFmpeg/FFprobe, Whisper.cpp e GitHub Actions.
 - Alvo inicial de distribuição: Windows, instalador NSIS em um único `.exe`.
@@ -41,6 +41,20 @@ Escopo planejado para 1.0:
 10. Armazenamento de mídia em outra unidade/pasta (por exemplo, aplicativo no SSD e arquivos de vídeo no HD), preservando os originais.
 11. Instalação e desinstalação Windows confiáveis, com instalador NSIS único.
 12. Revisão de estabilidade, segurança, desempenho, licenças e empacotamento.
+
+## Decisões da 0.9.7 (não desfazer sem o responsável pedir)
+
+- O nome mostrado é sempre **Edit Master**, nunca "Edit_Master". O letreiro do menu principal é "EDIT" e "MASTER" num bloco laranja.
+- **Menu principal** simples: Iniciar projeto, Carregar projeto, Acesso rápido e uma engrenagem só, no canto escolhido em Painéis e janelas. O formato do vídeo é escolhido depois de Iniciar projeto.
+- **FFmpeg e Whisper** do setup são usados sozinhos. Não há o que escolher.
+- **Sons prontos** em `src-tauri/sons` (só CC0, ver `docs/SONS.md`). Música da NCS e áudios de memes famosos não podem ir dentro do programa: a licença não deixa redistribuir. A pessoa guarda os dela em Meus sons.
+- **Três perfis** (Ultra leve, Equilibrado, Completo) mais os ajustes de cada item. As animações fazem parte do perfil. Na primeira abertura o programa olha memória, processador e placa de vídeo, só neste computador, e recomenda um perfil.
+- **Importar** transições (`.glsl` do gl-transitions), efeitos (`.glsl` do Shadertoy de uma imagem), textos e estilos (`.emestilo`) e fontes. Tudo passa por `clean()` em `src/core/own.js` e pelo teste de `src/ui/ownTest.js`. Um arquivo importado só desenha: não roda programa.
+- **Tela cheia por padrão**, com janela e janela sem borda. Sempre há botões para minimizar e fechar (`WindowBar.jsx`, fora da barreira de erro).
+
+## Aulas em vídeo
+
+`node tools/aulas/gravar.cjs <pasta com as cenas> [aula]` abre o editor de verdade num navegador, faz a aula e grava `src-tauri/aulas/*.webm` e `src/core/lessons.js`. Ao mudar a tela que uma aula mostra, grave de novo só essa aula. Na aula de legendas a resposta do Whisper é um texto de exemplo, porque as cenas não têm fala.
 
 ## Decisões da 0.9.5 (não desfazer sem o responsável pedir)
 
@@ -117,7 +131,7 @@ Só roda quando alguém pede: Configurações › Sobre, ou Ctrl+Shift+D. Testa 
 
 ## Próximas prioridades
 
-1. Teste da 0.9.5 pelo responsável num computador real e correção do que aparecer.
+1. Teste da 0.9.7 pelo responsável num computador real e correção do que aparecer.
 2. 1.0: poucas adições, atualização automática pelo GitHub Releases e assinatura do setup.
 
 ## Critério para declarar 1.0 oficial

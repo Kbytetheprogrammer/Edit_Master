@@ -9,7 +9,7 @@ import { menuItem, run, showKeys } from './commands.js';
 import { setSettings, useSettings } from './settings.js';
 import { Button, Chips, Section, Slider, Splitter, Tool, cx, openMenu } from './kit.jsx';
 import Library, { AudioPanel, CaptionsPanel, EffectsPanel, ElementsPanel, FiltersPanel, MediaPanel, TextPanel, TransitionsPanel } from './Library.jsx';
-import Inspector, { Animations, CanvasSettings, Param, Silences, TextContent, TextStyle, Transform, TransitionSettings, Volume, setSpeed } from './Inspector.jsx';
+import Inspector, { Animations, CanvasSettings, Param, Silences, TextContent, TextStyle, Transform, Volume, setSpeed } from './Inspector.jsx';
 import Monitor from './Monitor.jsx';
 import Timeline from './Timeline.jsx';
 import { ExportForm } from './Export.jsx';
@@ -97,11 +97,10 @@ function TextStep({ clip }) {
   return <><Chips label={t('Texto')} value={part} onChange={setPart} options={[['text', t('Títulos')], ['captions', t('Legendas')]]}/>
     {clip?.text && !clip.caption && part === 'text' ? <div className="panel-body"><TextContent clip={clip}/><TextStyle clip={clip} simple/><Section title={t('Animações')}><Animations clip={clip} simple/></Section><Button className="wide" onClick={() => S.select([])}>{t('Criar outro texto')}</Button></div> : part === 'text' ? <TextPanel/> : <CaptionsPanel simple/>}</>;
 }
-function EffectsStep({ clip, joint }) {
+function EffectsStep({ clip }) {
   const [part, setPart] = useState('transitions');
   const Body = { transitions: TransitionsPanel, filters: FiltersPanel, effects: EffectsPanel, elements: ElementsPanel }[part];
   return <><Chips label={t('Efeitos')} value={part} onChange={setPart} options={[['transitions', t('Transições')], ['filters', t('Filtros')], ['effects', t('Efeitos')], ['elements', t('Elementos')]]}/>
-    {joint?.transition && part === 'transitions' && <div className="panel-body short"><TransitionSettings clip={joint}/></div>}
     <Body simple/>
     {clip && P.PICTURE.has(clip.type) && part === 'filters' && <div className="panel-body short"><Section title={t('Luz e cor')} open={false}>{['brightness', 'contrast', 'saturation', 'temperature'].map(name => <Param key={name} clip={clip} name={name} simple/>)}</Section></div>}</>;
 }
@@ -111,16 +110,15 @@ function Steps() {
   return <nav className="steps" role="tablist" aria-label={t('Etapas')}>{STEPS.map(([id, name, Icon]) => <button type="button" role="tab" key={id} aria-selected={step === id} className={cx(step === id && 'active')} onClick={() => S.setState({ step: id })}><Icon size="1.35em" aria-hidden/><span>{t(name)}</span></button>)}</nav>;
 }
 function StepPanel() {
-  const { step, project, selection, transition } = S.useStore(s => ({ step: s.step, project: s.project, selection: s.selection, transition: s.transition }));
+  const { step, project, selection } = S.useStore(s => ({ step: s.step, project: s.project, selection: s.selection }));
   const clip = selection.length ? P.clipById(project, selection[0]) : null;
-  const joint = transition ? P.clipById(project, transition) : null;
   return <aside className="step-panel panel" aria-label={t(STEPS.find(item => item[0] === step)[1])}>
     {clip && step !== 'export' && <ProNote clip={clip}/>}
     {step === 'media' && <><MediaPanel/><div className="panel-body short"><Section title={t('Formato do vídeo')}><CanvasSettings simple/></Section></div></>}
     {step === 'cut' && <CutStep clip={clip}/>}
     {step === 'text' && <TextStep key={`${clip?.id}`} clip={clip}/>}
     {step === 'audio' && <>{clip && ['video', 'audio', 'compound'].includes(clip.type) && <div className="panel-body short"><Section title={t('Som do clipe')}><Volume clip={clip} simple/></Section>{clip.type === 'audio' && <Button className="wide" onClick={() => Tools.duck(25)}>{t('Abaixar a música quando alguém fala')}</Button>}</div>}<AudioPanel/></>}
-    {step === 'effects' && <EffectsStep clip={clip} joint={joint}/>}
+    {step === 'effects' && <EffectsStep clip={clip}/>}
     {step === 'export' && <div className="panel-body"><ExportForm simple/></div>}
   </aside>;
 }

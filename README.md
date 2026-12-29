@@ -72,11 +72,11 @@ Entre nossos objetivos estão:
 
 ## 🔓 Código aberto
 
-O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**.
+O Edit Master utiliza a licença **GNU General Public License v3.0 (GPL-3.0)**. O texto completo está em [LICENSE](LICENSE).
 
 Isso significa que a comunidade poderá estudar, modificar e redistribuir o software respeitando as condições da licença.
 
-As licenças das partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md).
+As licenças das partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md). As músicas e os efeitos que vêm no programa são de domínio público (CC0) e estão listados em [docs/SONS.md](docs/SONS.md).
 
 Queremos incentivar contribuições, melhorias, correções e novas ideias.
 
@@ -86,7 +86,7 @@ O Edit Master ainda está em desenvolvimento.
 
 As funcionalidades passam por implementação, testes e aperfeiçoamento antes de serem consideradas estáveis.
 
-A 0.9.5 é a última versão antes da 1.0. Achou um defeito? Abra Configurações, Sobre, Diagnóstico completo, e mande o relatório junto.
+A 0.9.7 é a versão de testes antes da 1.0. Achou um defeito? Abra Configurações, Sobre, Diagnóstico completo, e mande o relatório junto.
 
 ## 🤝 Contribua
 

@@ -2,7 +2,8 @@
 import { Component } from 'react';
 import { createRoot } from 'react-dom/client';
 import { errorText } from '../api.js';
-import { TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
+import { FORMATS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
+import { KINDS, forgetOwn, ownItems } from '../core/own.js';
 import * as P from '../core/project.js';
 import { sceneAt } from '../core/scene.js';
 import { lab } from '../lab.js';
@@ -10,6 +11,7 @@ import * as S from '../ui/store.js';
 import { COMMANDS, keysOf, run } from '../ui/commands.js';
 import { keepStorage, restoreStorage } from '../storage.js';
 import { DEFAULTS, PROFILES, allThemes, currentTheme, getSettings, setSettings } from '../ui/settings.js';
+import { t } from '../ui/text.js';
 import { contrast } from '../ui/themes.js';
 import { dice, problemsOf } from './fuzz.js';
 
@@ -92,6 +94,7 @@ const load = (tools, media) => S.setState({ screen: 'editor', project: showcase(
 /** Settings, storage and open project return to what they were, even after a failure. */
 async function* isolated(work) {
   const before = { ...S.getState() }; const settings = getSettings();
+  const mine = new Set(KINDS.flatMap(kind => ownItems(kind)).map(item => item.id));
   let stage = null;
   keepStorage();
   lab.on = true; lab.blocked = [];
@@ -101,6 +104,7 @@ async function* isolated(work) {
     await stage?.close();
     setSettings(null, settings);
     restoreStorage();
+    for (const item of KINDS.flatMap(kind => ownItems(kind))) if (!mine.has(item.id)) forgetOwn(item.id);
     S.setState({ ...before, toasts: [], tasks: before.tasks });
     lab.on = false;
   }
@@ -116,7 +120,10 @@ export async function* screenChecks({ full }, tools) {
     /** Run and, if the screen broke, put it back together for the next check. */
     const guarded = (steps, work) => async () => { try { const result = await work(); await settle(); clean(steps); return result; } catch (error) { await remount(); throw error; } };
 
-    yield ['Tela inicial e primeira abertura', guarded(['Abrir o programa'], async () => { S.setState({ screen: 'home', dialog: null }); await settle(); expect(stage.host.querySelector('.home'), 'A tela inicial não apareceu.'); await mode(''); expect(stage.host.querySelector('.welcome'), 'A pergunta do modo não apareceu.'); await mode('pro'); })];
+    yield ['Tela inicial e primeira abertura', guarded(['Abrir o programa'], async () => { S.setState({ screen: 'home', homeStep: 'start', dialog: null }); await settle(); expect(stage.host.querySelector('.home .start'), 'O menu principal não apareceu.');
+      const start = [...stage.host.querySelectorAll('.start button')].find(button => button.textContent.includes(t('Iniciar projeto'))); expect(start, 'Falta o botão Iniciar projeto.'); start.click(); await settle(); await pause(60);
+      expect(stage.host.querySelectorAll('.choose .new-formats button').length === FORMATS.length, 'Os formatos não apareceram depois de Iniciar projeto.'); S.setState({ homeStep: 'start' }); await settle();
+      for (const side of ['right', 'left']) { setSettings('look', { gear: side }); await settle(); expect(stage.host.querySelectorAll('.home .gear').length === 1, 'O menu principal precisa ter uma engrenagem só.'); } await mode(''); expect(stage.host.querySelector('.welcome'), 'A pergunta do modo não apareceu.'); await mode('pro'); })];
     yield ['Abrir o editor', guarded(['Abrir um projeto com um clipe de cada tipo'], async () => { load(tools, media); for (let wait = 0; wait < 60 && !(S.getPlayer() && stage.host.querySelector('.timeline')); wait += 1) await pause(100); expect(stage.host.querySelector('.timeline'), 'O editor não apareceu.'); expect(S.getPlayer(), 'O monitor não abriu.'); })];
     yield ['Reproduzir', guarded(['Reproduzir por 1,5 s'], async () => { const player = S.getPlayer(); player.seek(0); player.play(); await pause(1500); const time = player.time; player.pause(); expect(time > 0.3, `O cursor andou só ${time.toFixed(2)} s em 1,5 s.`); return `Andou ${time.toFixed(2)} s em 1,5 s.`; })];
     yield ['Monitor igual à exportação', guarded(['Parar em 1,2 s'], async () => {
@@ -177,7 +184,7 @@ export async function* screenChecks({ full }, tools) {
     yield ['Idiomas', guarded(['Trocar o idioma'], async () => { for (const language of LANGUAGES) { setSettings('language', language); for (const value of ['pro', 'beginner']) { await mode(value); clean([`Idioma ${language}`]); } S.setState({ dialog: { name: 'settings', props: {} } }); await pause(100); S.setState({ dialog: null }); } setSettings('language', 'pt-BR'); })];
     yield ['Opções de aparência e desempenho', guarded(['Ligar e desligar cada opção'], async () => {
       const base = getSettings(); let count = 0;
-      const options = { shape: ['round', 'square'], density: ['compact', 'normal', 'wide'], scrollbars: ['thin', 'normal', 'wide'], cursor: ['normal', 'large'], radius: [0, 18] };
+      const options = { shape: ['round', 'square'], density: ['compact', 'normal', 'wide'], scrollbars: ['thin', 'normal', 'wide'], cursor: ['normal', 'large'], radius: [0, 18], gear: ['left', 'right'], window: ['window', 'borderless', 'full'], motion: ['full', 'normal', 'light'] };
       for (const group of ['look', 'editor', 'power']) for (const [key, value] of Object.entries(DEFAULTS[group])) {
         const values = typeof value === 'boolean' ? [true, false] : options[key] || []; if (key === 'mode') continue;
         for (const next of values) { setSettings(group, { [key]: next }); await settle(); clean([`${group}.${key} = ${next}`]); count += 1; }
@@ -190,12 +197,12 @@ export async function* screenChecks({ full }, tools) {
   });
 }
 
-const AVOID = /^(AI Hub|Media Hub|YouTube|Buscar sons gratuitos|Gravar narração|Tela cheia)/;
+const AVOID = /^(Ouvir |AI Hub|Media Hub|YouTube|Buscar sons gratuitos|Gravar narração|Tela cheia)/;
 
 /** One random step on the interface. Returns what was done, in words. */
 async function randomStep(stage, random) {
   if (random.chance(0.3)) {
-    const id = random.pick(Object.keys(COMMANDS).filter(name => !['fullscreen', 'new', 'open'].includes(name)));
+    const id = random.pick(Object.keys(COMMANDS).filter(name => !['fullscreen', 'window', 'new', 'open'].includes(name)));
     run(id); return `Comando “${COMMANDS[id][0]}”`;
   }
   if (random.chance(0.12)) { const time = random.real(0, S.getPlayer()?.end || 1); S.getPlayer()?.seek(time); return `Cursor em ${time.toFixed(2)} s`; }

@@ -1,10 +1,13 @@
 // Complete diagnostic. Runs only when asked. Each check says what it did, what it expected and
 // what came back, so that a failure can be repeated and found in the code.
-import { command, desktop, engine, errorText } from '../api.js';
+import { command, desktop, engine, errorText, fileUrl } from '../api.js';
 import { ANIMATIONS, BLENDS, CAPTION_STYLES, EFFECTS, FILTERS, FORMATS, LAYOUTS, LOOPS, MASKS, SHAPES, SPEED_CURVES, TEXT_ANIMATIONS, TEXT_STYLES, TRANSITIONS, VOICES } from '../core/catalog.js';
 import * as C from '../core/captions.js';
+import { LESSONS } from '../core/lessons.js';
+import { clean, forgetOwn, registerOwn } from '../core/own.js';
 import * as P from '../core/project.js';
 import { audioPlan } from '../core/scene.js';
+import { MUSIC, SOUNDS } from '../core/sounds.js';
 import { durationOf, endOf } from '../core/time.js';
 import { findBeats, findSilences, levelsOf } from '../engine/analysis.js';
 import { parseCube } from '../engine/color.js';
@@ -12,6 +15,8 @@ import { FrameMaker, exportSound, exportStill, exportVideo } from '../engine/exp
 import { NO_STEPS, process as treat } from '../engine/processing.js';
 import { parseSrt } from '../editing.js';
 import { buildDiagnosticReport } from '../diagnosticsScan.js';
+import { join } from '../ui/Sounds.jsx';
+import { tryShader } from '../ui/ownTest.js';
 import { ACTIONS, dice, problemsOf, session } from './fuzz.js';
 
 export const GROUPS = [
@@ -54,6 +59,24 @@ async function draw(project, time, { width = 160, height = 90, list = media } = 
 const difference = (a, b) => { let sum = 0; for (let index = 0; index < a.length; index += 1) sum += Math.abs(a[index] - b[index]); return sum / a.length; };
 const likeness = (a, b) => { let sum = 0; for (let index = 0; index < a.length; index += 1) sum += (a[index] - b[index]) ** 2; return sum ? 10 * Math.log10(255 * 255 / (sum / a.length)) : 99; };
 const blank = pixels => { for (let index = 4; index < pixels.length; index += 4) if (Math.abs(pixels[index] - pixels[0]) + Math.abs(pixels[index + 1] - pixels[1]) + Math.abs(pixels[index + 2] - pixels[2]) > 12) return false; return true; };
+
+/** Opens a sound or video the way the interface plays it. Returns what is wrong, or ''. */
+const playable = (tag, path, seconds) => new Promise(resolve => {
+  const player = document.createElement(tag); player.preload = 'metadata'; player.muted = true;
+  const done = text => { clearTimeout(timer); player.onloadedmetadata = null; player.onerror = null; player.removeAttribute('src'); player.load(); resolve(text); };
+  const timer = setTimeout(() => done('não abriu em 15 s'), 15000);
+  player.onloadedmetadata = () => done(Math.abs(player.duration - seconds) > Math.max(1.2, seconds * 0.05) ? `dura ${player.duration.toFixed(1)} s, esperado ${seconds} s` : '');
+  player.onerror = () => done('não abriu');
+  player.src = fileUrl(path);
+});
+async function openAll(tag, files) {
+  const wrong = []; const list = [...files];
+  await Promise.all(Array.from({ length: 8 }, async () => { for (let file = list.shift(); file; file = list.shift()) { const problem = await playable(tag, ...file); if (problem) wrong.push(`${file[0]}: ${problem}`); } }));
+  expect(!wrong.length, wrong.slice(0, 12).join('\n')); return `${files.length} arquivos.`;
+}
+/** An imported transition and effect, small enough to know the answer. */
+const OWN_TRANSITION = { kind: 'transition', name: 'Teste', code: 'uniform float corte; // = 0.5\nvec4 transition(vec2 uv){ return uv.x < progress + corte - 0.5 ? getToColor(uv) : getFromColor(uv); }' };
+const OWN_EFFECT = { kind: 'effect', name: 'Teste', code: 'void mainImage(out vec4 cor, in vec2 ponto){ cor = vec4(1.0) - texture(iChannel0, ponto / iResolution.xy); }' };
 
 /** Lists in which every pair of values of two different features appears together at least once. */
 export function pairs(factors, random) {
@@ -110,6 +133,8 @@ const checks = {
       expect(!desktop || kinds[0][1], `O WebView não toca H.264, nem as prévias leves. ${line}`);
       return line;
     }];
+    yield ['Músicas e efeitos do programa', async () => { const { folder } = await engine('sounds'); return openAll('audio', [...MUSIC.map(([id, , , , length]) => [join(folder, 'sons', 'musicas', `${id}.ogg`), length]), ...SOUNDS.map(([id, , , , length]) => [join(folder, 'sons', 'efeitos', `${id}.ogg`), length])]); }];
+    yield ['Aulas em vídeo', async () => { const { folder } = await engine('sounds'); return openAll('video', LESSONS.map(lesson => [join(folder, 'aulas', `${lesson.id}.webm`), lesson.length])); }];
     yield ['Conversão pela placa de vídeo', async () => { const list = await engine('encoders'); return list.length ? list.map(entry => `${entry.codec} ${entry.device}`).join(', ') : 'Nenhuma; a conversão usa o processador.'; }];
   },
 
@@ -185,6 +210,23 @@ const checks = {
       const project = projectOf([clipOf('foto', { start: 0, out: 2 }), clipOf('vidro', { start: 2, out: 2, transition: { id, d: 1 } })]);
       const shots = []; for (const time of [1.2, 2, 2.4]) shots.push(await draw(project, time));
       expect(difference(shots[0], shots[1]) > 0.1 || difference(shots[1], shots[2]) > 0.1, 'A imagem não muda durante a transição.');
+    }];
+    yield ['Transição e efeito importados', async () => {
+      const [change, look] = [registerOwn(OWN_TRANSITION, { visiting: true }), registerOwn(OWN_EFFECT, { visiting: true })];
+      try {
+        tryShader(change); tryShader(look);
+        const project = projectOf([clipOf('foto', { start: 0, out: 2 }), clipOf('vidro', { start: 2, out: 2, transition: { id: change.id, d: 1 } })]);
+        const shots = []; for (const time of [1.6, 2, 2.4]) shots.push(await draw(project, time));
+        expect(difference(shots[0], shots[2]) > 1, 'A transição importada não mudou a imagem.');
+        expect(difference(await draw(projectOf([clipOf('foto', { fx: [{ id: look.id, amount: 100 }] })]), 1), plain) > 5, 'O efeito importado não mudou a imagem.');
+      } finally { forgetOwn(change.id); forgetOwn(look.id); }
+    }];
+    yield ['Arquivo importado com defeito é recusado', async () => {
+      const broken = clean({ ...OWN_EFFECT, code: 'void mainImage(out vec4 cor, in vec2 ponto){ cor = nada; }' }); let refused = '';
+      try { tryShader(broken); } catch (error) { refused = errorText(error); }
+      expect(/tem um erro/.test(refused), `Um código com erro devia ser recusado. Veio: ${refused || 'aceito'}`);
+      const hostile = clean({ kind: 'text', name: 'x', text: { size: 1e9, color: 'url(https://exemplo)', script: 'alert(1)' } });
+      expect(hostile.text.size === 40 && !hostile.text.color && !hostile.text.script, 'Valores perigosos passaram pela limpeza.');
     }];
     const text = (name, style, fields = {}) => [name, async () => { const project = projectOf([{ ...P.textClip('Olá, mundo! Ação 123', style), out: 3, ...fields }]); expect(!blank(await draw(project, 1, { width: 320, height: 180 })), 'O texto não apareceu.'); }];
     for (const style of TEXT_STYLES) yield text(`Modelo de texto ${style[1]}`, style);

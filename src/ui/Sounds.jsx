@@ -30,12 +30,12 @@ function listen(path) {
   own.play().catch(error => { if (audio !== own) return; stopSound(); if (error.name !== 'AbortError') S.fail(t('Não foi possível tocar este som.'), error); });
 }
 
-const join = (folder, ...parts) => { const bar = folder.includes('\\') ? '\\' : '/'; return [folder.replace(/[\\/]$/, ''), ...parts].join(bar); };
+export const join = (folder, ...parts) => { const bar = folder.includes('\\') ? '\\' : '/'; return [folder.replace(/[\\/]$/, ''), ...parts].join(bar); };
 const nameOf = names => names[{ en: 1, es: 2 }[getLanguage()] || 0];
 
 /** What each part of the library shows: { path, name, author, length, group }. */
 export function soundsOf(kind, folder, own) {
-  if (kind === 'music') return MUSIC.map(([id, group, name, author, length]) => ({ path: join(folder, 'sons', 'musicas', `${id}.ogg`), group, name, author, length, free: true }));
+  if (kind === 'music') return MUSIC.map(([id, group, name, author, length]) => ({ path: join(folder, 'sons', 'musicas', `${id}.ogg`), group, name, author, length, free: true, music: true }));
   if (kind === 'effects') return SOUNDS.map(([id, group, names, author, length]) => ({ path: join(folder, 'sons', 'efeitos', `${id}.ogg`), group, name: nameOf(names), all: names.join(' '), author, length, free: true }));
   return own;
 }

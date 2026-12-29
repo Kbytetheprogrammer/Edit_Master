@@ -47,7 +47,8 @@ if ($LASTEXITCODE -ne 0) { throw "A compilação do aplicativo falhou." }
 $package = Get-ChildItem $bundle -Filter "*-setup.exe" | Select-Object -First 1
 if (-not $package) { throw "O pacote NSIS não foi gerado em $bundle." }
 
-$app = (Get-Item (Join-Path $Root "src-tauri\target\release\edit-master.exe")).Length + (Get-Bytes $uninstallerDir)
+$app = (Get-Item (Join-Path $Root "src-tauri\target\release\edit-master.exe")).Length + (Get-Bytes $uninstallerDir) +
+  (Get-Bytes (Join-Path $Root "src-tauri\sons")) + (Get-Bytes (Join-Path $Root "src-tauri\aulas"))
 $sizes = Join-Path $Output "payload.ini"
 [IO.File]::WriteAllLines($sizes, @("Version=$version", "App=$app",
   "Ffmpeg=$(Get-Bytes (Join-Path $Resources 'ffmpeg'))", "Whisper=$(Get-Bytes (Join-Path $Resources 'whisper'))"))

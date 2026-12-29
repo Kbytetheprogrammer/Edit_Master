@@ -47,6 +47,8 @@ Install @()
 foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.exe") + ($Tools | ForEach-Object { "resources\$_" })) {
   Assert (Test-Path (Join-Path $Folder $file)) "$file instalado"
 }
+Assert (@(Get-ChildItem "$Folder\sons" -Filter *.ogg -Recurse).Count -eq 194) "músicas e efeitos instalados"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.webm).Count -eq 10) "aulas em vídeo instaladas"
 Assert ((Test-Path $StartMenu) -and (Test-Path $Desktop)) "atalhos do menu Iniciar e da área de trabalho"
 $entry = Get-ItemProperty $Key
 Assert ($entry.UninstallString -eq "`"$Folder\EditMasterUninstaller.exe`"") "o Windows abre o desinstalador próprio"

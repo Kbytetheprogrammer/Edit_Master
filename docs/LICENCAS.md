@@ -11,5 +11,7 @@
 | [React](https://react.dev) | Interface | MIT |
 | [Lucide](https://lucide.dev) | Ícones | ISC |
 | [Barlow](https://github.com/jpt/barlow) | Fonte da interface | SIL OFL 1.1 |
+| [Anton](https://github.com/googlefonts/AntonFont) | Letreiro do menu principal quando o Windows não tem a Impact | SIL OFL 1.1 |
+| Músicas e efeitos sonoros | Biblioteca de sons | CC0 1.0, lista completa em [SONS.md](SONS.md) |
 
 A mídia baixada pelo Media Hub tem a licença indicada em cada resultado. O programa usa a API do Openverse, mas não é feito nem aprovado por ele, pela Wikimedia ou pela NASA.

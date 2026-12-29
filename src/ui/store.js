@@ -175,7 +175,14 @@ export function insert(clips, { time = now(), trackId = null } = {}) {
   edit(project => P.addClips(project, clips, { time, trackId }));
   select(clips.map(clip => clip.id));
 }
-export const insertMedia = (items, place) => insert(items.filter(item => !item.missing).map(item => { const clip = P.clipFromMedia(item); return item.type === 'image' && !(item.duration > 0) ? { ...clip, out: getSettings().editor.stillSeconds } : clip; }), place);
+const endOfPicture = () => state.project.clips.reduce((end, clip) => (clip.type === 'audio' ? end : Math.max(end, endOf(clip))), 0);
+/** `fit`: background music that would pass the end of the video stops with it. */
+export const insertMedia = (items, place, fit) => {
+  const room = fit ? endOfPicture() - (place?.time ?? now()) : 0;
+  const clips = items.filter(item => !item.missing).map(item => { const clip = P.clipFromMedia(item); return item.type === 'image' && !(item.duration > 0) ? { ...clip, out: getSettings().editor.stillSeconds } : room > 1 && item.duration > room ? { ...clip, out: room, fadeOut: Math.min(1.5, room / 4) } : clip; });
+  insert(clips, place);
+  if (room > 1 && items.some(item => item.duration > room)) notify(t('A música termina junto com o vídeo. Puxe a borda dela para aumentar.'));
+};
 
 export function freeze() {
   const time = now();
@@ -508,7 +515,7 @@ export const lookAtMachine = () => (looking ||= (async () => {
   } catch { looking = null; }
   return state.machine;
 })());
-export const describeMachine = ({ threads, memory, graphics }) => [graphics, memory > 0 && t('{n} GB de memória', { n: Math.round(memory) }), threads > 0 && t('{n} núcleos', { n: threads })].filter(Boolean).join(' · ');
+export const describeMachine = ({ threads, memory, graphics }) => [graphics, memory > 0 && t('{n} GB de memória', { n: Math.round(memory) }), threads > 0 && t('{n} threads', { n: threads })].filter(Boolean).join(' · ');
 
 export async function loadTools() { try { setState({ tools: await command('get_bundled_media_tools') || {} }); } catch { /* not installed */ } }
 

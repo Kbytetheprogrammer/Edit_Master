@@ -95,7 +95,7 @@ export const newSticker = symbol => P.newClip('sticker', { name: symbol, symbol,
 export function insertPayload(payload, place) {
   const spot = place && { time: place.time, trackId: place.trackId };
   if (payload.kind === 'media') S.insertMedia(payload.ids.map(S.mediaOf).filter(Boolean), spot);
-  else if (payload.kind === 'sound') S.importSound(payload.sound).then(item => { if (item) S.insertMedia([item], spot); });
+  else if (payload.kind === 'sound') S.importSound(payload.sound).then(item => { if (item) S.insertMedia([item], spot, payload.sound.music); });
   else if (payload.kind === 'text') S.insert([newText(payload.style)], spot);
   else if (payload.kind === 'shape') S.insert([newShape(payload.id)], spot);
   else if (payload.kind === 'sticker') S.insert([newSticker(payload.symbol)], spot);
