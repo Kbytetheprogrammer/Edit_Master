@@ -52,6 +52,22 @@ Escopo planejado para 1.0:
 - **Importar** transições (`.glsl` do gl-transitions), efeitos (`.glsl` do Shadertoy de uma imagem), textos e estilos (`.emestilo`) e fontes. Tudo passa por `clean()` em `src/core/own.js` e pelo teste de `src/ui/ownTest.js`. Um arquivo importado só desenha: não roda programa.
 - **Tela cheia por padrão**, com janela e janela sem borda. Sempre há botões para minimizar e fechar (`WindowBar.jsx`, fora da barreira de erro).
 
+### Segunda rodada da 0.9.7
+
+A primeira 0.9.7 não foi publicada. Esta é a primeira pública. O que mudou por pedido do responsável:
+
+- **Aulas** em H.264 (`.mp4`), cada uma na aba do seu assunto na Ajuda. A primeira 0.9.7 dizia "não está instalada" para qualquer falha do vídeo, e o diagnóstico só lia os arquivos, sem abrir a Ajuda. Agora `screens.jsx` abre cada aula e espera ela andar.
+- **Componentes** (`src-tauri/src/components.rs`): FFmpeg, Whisper e aulas entram e saem a qualquer hora, no setup ou no programa. O gravador é um interruptor, porque usa o FFmpeg e não traz arquivo próprio.
+- **Placa de vídeo** (`graphics.rs`): a lista vem do Windows (DXGI). Com duas placas o programa mede as duas; a escolha fica em Otimização. A opção do WebView2 só é usada com duas placas de verdade.
+- **Segundo plano**: ligado em computador bom, desligado em fraco.
+- **Memes** por busca na internet e importação. Foto de banco com marca d'água não vai dentro do programa: a licença não deixa.
+- **Gravador** (`recorder.rs`, `src/ui/recording.js`): tela pelo `ddagrab` e janela pelo `gfxcapture` do FFmpeg, com `gdigrab` se falhar, som do computador pelo cpal, webcam e microfone pelo WebView2, cada um em seu arquivo. Os cliques ficam num arquivo ao lado e viram zoom em quadros-chave (`src/core/recording.js`). Inspirado nas ideias do OBS, sem usar nada dele.
+- **Esconder rosto ou placa** (`src/core/censor.js`, `src/engine/vision.js`): camada de ajuste com máscara em quadros-chave. A placa precisa de um quadro desenhado pela pessoa.
+- **Cortes curtos** (`src/core/highlights.js`): regras sobre a fala, sem modelo de IA.
+- **Minha marca** (`src/core/brand.js`), **miniatura** (`src/ui/thumbnail.js`), **vários formatos** (`src/core/shapes.js`), **busca** com Ctrl+K (`src/ui/Palette.jsx`), **abertura** (`src/ui/opening.js`).
+- **Bipe em palavrão: cancelado pelo responsável.** Não criar.
+- **Atualização automática pelo GitHub: só na 1.0.**
+
 ## Aulas em vídeo
 
 `node tools/aulas/gravar.cjs <pasta com as cenas> [aula]` abre o editor de verdade num navegador, faz a aula e grava `src-tauri/aulas/*.mp4` e `src/core/lessons.js`. Ao mudar a tela que uma aula mostra, grave de novo só essa aula. Na aula de legendas a resposta do Whisper é um texto de exemplo, porque as cenas não têm fala.
@@ -79,6 +95,9 @@ Escopo planejado para 1.0:
 | `src/ui/` | Editor, biblioteca, ajustes, linha do tempo, monitor, configurações, temas e estado (`store.js`) |
 | `src/diagnostics/` | Diagnóstico completo |
 | `src-tauri/src/engine.rs` | Motor de vídeo. Uma operação por nome em `call()` |
+| `src-tauri/src/recorder.rs` | Gravador de tela e som do computador |
+| `src-tauri/src/components.rs` | O que pode ser instalado depois: FFmpeg, Whisper, aulas e gravador |
+| `src-tauri/src/graphics.rs` | Lista das placas de vídeo |
 | `src-tauri/src/online.rs` | Busca de mídia sem chave e download dos modelos |
 
 A faixa 0 é a de baixo (Principal). Projetos da 0.9.1 são convertidos ao abrir.
@@ -147,5 +166,5 @@ Não publicar como estável apenas porque o CI passou. Exigir:
 
 ---
 
-**Última consolidação deste documento:** 2026-12-28.  
+**Última consolidação deste documento:** 2026-12-29.  
 **Branch de referência:** `claude/project-thread-7nig3r`.

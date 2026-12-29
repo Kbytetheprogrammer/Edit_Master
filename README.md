@@ -92,7 +92,7 @@ A 0.9.7 é a versão de testes antes da 1.0. Achou um defeito? Abra Configuraç�
 
 Você pode acompanhar o desenvolvimento, relatar problemas, sugerir melhorias e participar da evolução do projeto.
 
-Toda contribuição construtiva é bem-vinda. 
+Toda contribuição construtiva é bem-vinda. O arquivo [CONTRIBUTING.md](CONTRIBUTING.md) mostra quem fez o projeto e como participar.
 
 pode me mandar mensagem nesse discord:@kbyte_thebeast
 futuramente seremos abertos a doações
