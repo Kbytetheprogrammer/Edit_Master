@@ -8,6 +8,7 @@ import { chosenCard, graphicsName, recommend, strongEnough } from '../core/machi
 import { receive } from '../core/own.js';
 import { durationOf, endOf, finite, localAt, sourceAt, clamp } from '../core/time.js';
 import { process as runSteps, stepsOf } from '../engine/processing.js';
+import { animationOf } from '../engine/stills.js';
 import { getSettings, setSettings } from './settings.js';
 import { t } from './text.js';
 
@@ -221,6 +222,14 @@ export const insertMedia = (items, place, fit) => {
   if (room > 1 && items.some(item => item.duration > room)) notify(t('A música termina junto com o vídeo. Puxe a borda dela para aumentar.'));
 };
 
+/** A GIF goes over what is already there, smaller than the frame, and repeats for a few seconds. */
+export function insertGif(media, { scale = 60, place = null } = {}) {
+  const clip = P.clipFromMedia(media); const alone = !state.project.clips.some(item => P.PICTURE.has(item.type)) && scale > 50; const round = media.duration > 0 ? Math.max(1, Math.ceil(4 / media.duration)) * media.duration : 4;
+  const full = { ...clip, out: Math.min(round, Math.max(6, media.duration || 0)), p: { ...clip.p, scale: alone ? 100 : scale } }; const time = place?.time ?? now(); const main = state.project.tracks.find(item => item.main)?.id;
+  // Any track but the main one: the first with room there, or a new one.
+  insert([full], { time, trackId: alone ? null : place?.trackId && place.trackId !== main ? place.trackId : 'over' });
+}
+
 export function freeze() {
   const time = now();
   const clip = selectedClips().find(item => item.type === 'video' && time >= item.start && time < endOf(item)) || state.project.clips.find(item => item.type === 'video' && P.trackOf(state.project, item)?.main && time >= item.start && time < endOf(item));
@@ -265,6 +274,7 @@ export const MEDIA_EXTENSIONS = ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'wmv
 async function describe(item) {
   try {
     const info = await engine('probe', { path: item.path });
+    if (item.type === 'image' && /\.webp$/i.test(item.path) && !(info.duration > 0.15 && info.width)) Object.assign(info, await animationOf(item.path), { alpha: true });
     const animated = item.type === 'image' && /\.(gif|webp|png)$/i.test(item.path) && info.duration > 0.15;
     const type = item.type === 'video' && !info.hasVideo ? 'audio' : item.type;
     return { ...item, type, duration: type === 'image' && !animated ? 0 : info.duration, width: info.width, height: info.height, fps: info.fps, hasAudio: type !== 'image' && info.hasAudio, alpha: Boolean(info.alpha), codec: info.codec };

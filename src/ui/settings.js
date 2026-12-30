@@ -32,6 +32,7 @@ export const DEFAULTS = {
   claude: { on: false },
   // `auto` was `download`, off, in 1.0: a new name, so that the new default also reaches who already had the program.
   updates: { check: true, auto: true, atOpen: true, skipped: '' },
+  lessons: { volume: 0.8, muted: false },
   shortcuts: {},
 };
 

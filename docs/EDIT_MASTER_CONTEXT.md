@@ -9,7 +9,7 @@
 - Repositório: https://github.com/Kbytetheprogrammer/Edit_Master
 - Branch de trabalho: `claude/project-thread-7nig3r` (PR 5), criada sobre `claude/edit-master-1.0-polido`
 - Aplicativo: Edit Master
-- Versão publicada: 1.0.0, em 30/12/2026. A 1.0.1 melhora só a atualização automática.
+- Versão publicada: 1.0.0, em 30/12/2026. A 1.0.1 traz atualização que se instala ao abrir, GIFs, narração nas aulas, a linha do tempo que vai e volta e a logo em 3D.
 - Ao mudar a versão, altere `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `installer/Wizard.cs` e `installer/app.manifest`.
 - Tecnologias principais: Tauri 2, React, JavaScript, Rust, FFmpeg/FFprobe, Whisper.cpp e GitHub Actions.
 - Alvo inicial de distribuição: Windows, instalador NSIS em um único `.exe`.
@@ -153,6 +153,8 @@ Só roda quando alguém pede: Configurações › Sobre, ou Ctrl+Shift+D. Testa 
 - A Incursão é nossa versão da tendência: uma cópia virada do mesmo vídeo, com máscara no meio da tela. Não leva música, nome nem marca de terceiros.
 - **Atualização** (`src-tauri/src/updates.rs`): lê `atualizacao.json` da última versão publicada no GitHub, confere a assinatura Ed25519 e o SHA-256 do setup e só então o abre com `/ATUALIZAR`. A chave privada fica no segredo `EDIT_MASTER_SIGNING_KEY`; a pública entra no programa durante o build. Sem o segredo, o build sai com a atualização desligada. O GitHub não devolve pré-lançamento como última versão.
 - **Quando procurar** (1.0.1, `src/core/updating.js`): a cada abertura, na volta do ícone perto do relógio, ao entrar em Atualizações e, com o programa aberto, a cada 12 horas. O download começa sozinho, nunca durante gravação ou exportação, e uma tentativa que não terminou só recomeça sozinha depois de 12 horas. Quem publica precisa lembrar que o aviso da versão nova segue as regras da versão que a pessoa já tem.
+- **Aulas com narração** (1.0.1, `tools/aulas`): o que a voz diz fica em `falas.cjs`, separado do passo escrito. `voz.py` fala com o Kokoro (Apache-2.0; vozes `pf_dora`, escolhida pelo kbyte, `af_heart` e `ef_dora`), e `gravar.cjs` filma no ritmo da voz: `|` corta a fala em partes e `cue()` espera a parte seguinte. O português vai dentro do MP4; inglês e espanhol em `.ogg`, tocados junto pelo reprodutor da Ajuda. A música é `drifting-piano`, uns 10 dB abaixo da voz e mais baixa ainda enquanto ela fala. Grave a partir de uma cópia parada da página: mudar o código durante a filmagem estraga a gravação.
+- **GIFs** (1.0.1, `src/ui/Gifs.jsx`, `src/core/gifs.js`): GIPHY e Tenor ficaram de fora, porque pedem chave e proíbem guardar cópias. A busca usa Commons e Openverse, só com GIFs que se mexem. As figurinhas são WebP em `src-tauri/figurinhas`, feitas por `tools/figurinhas`. O FFmpeg não mede WebP animado: quem mede é `animationOf`, em `stills.js`.
 - **Assistentes** (`src-tauri/src/assistants.rs`): reconhece Claude, ChatGPT e Codex pelas pastas deles. No ChatGPT, escreve só a nossa entrada em `~/.codex/config.toml` e guarda uma cópia do arquivo.
 - **Atalhos do gravador** (`src-tauri/src/hotkeys.rs`): teclas globais do Windows. Fora de uma gravação, só a de começar fica registrada, e a pessoa pode desligar.
 - **Animação do setup** (`installer/Scene.cs`): uma linha de execução própria desenha junto com a tela. `/MEDIR=arquivo` mede os quadros; o teste liga a animação porque o Windows do Actions vem com ela desligada.

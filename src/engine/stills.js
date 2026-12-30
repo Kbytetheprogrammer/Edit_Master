@@ -27,6 +27,14 @@ async function open(item) {
   return { bitmap: smaller };
 }
 
+/** Length and size of an animated picture, for the format that the probe cannot read (WebP). `duration` 0 when it does not move. */
+export async function animationOf(path) {
+  try {
+    const { decoder, bitmap, total } = await open({ path }); if (bitmap) { const size = { width: bitmap.width, height: bitmap.height, duration: 0 }; bitmap.close(); return size; }
+    const { image } = await decoder.decode({ frameIndex: 0 }); const size = { width: image.displayWidth, height: image.displayHeight, duration: total }; image.close(); decoder.close(); return size;
+  } catch { return { width: 0, height: 0, duration: 0 }; }
+}
+
 async function animate(entry, item, clock) {
   const at = clock % entry.total;
   const index = Math.max(0, entry.ends.findIndex(end => at < end));

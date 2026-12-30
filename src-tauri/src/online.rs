@@ -105,6 +105,22 @@ fn opens(kind: &str, extension: &str) -> bool {
     }
 }
 
+/// GIFs that move say so at the start of the file, in the part that asks for the repetition.
+fn moves(bytes: &[u8]) -> bool { bytes.starts_with(b"GIF8") && bytes.windows(11).any(|part| part == b"NETSCAPE2.0") }
+
+/// The Commons tells the frames of each GIF: the still ones and the huge ones stay out. The light ones move in the list too.
+fn only_moving(answer: &mut Value) {
+    let Some(pages) = answer.pointer_mut("/query/pages").and_then(Value::as_object_mut) else { return };
+    pages.retain(|_, page| {
+        let Some(info) = page.pointer("/imageinfo/0") else { return true };
+        let frames = list(info, "/metadata").iter().find(|item| item["name"] == "frameCount").and_then(|item| item["value"].as_u64()).unwrap_or(0);
+        frames > 1 && info["size"].as_u64().unwrap_or(0) <= 15_000_000
+    });
+    for page in pages.values_mut() {
+        if let Some(info) = page.pointer_mut("/imageinfo/0") { if info["size"].as_u64().unwrap_or(u64::MAX) <= 1_500_000 { info["thumburl"] = info["url"].clone(); } }
+    }
+}
+
 fn from_openverse(answer: &Value, kind: &str) -> Vec<Found> {
     list(answer, "/results").iter().map(|item| {
         let license = text(item, "/license");
@@ -161,34 +177,54 @@ fn from_nasa(answer: &Value, kind: &str) -> Vec<Found> {
     }).filter(|item| item.file.ends_with("collection.json")).collect()
 }
 
-fn search_one(source: &str, kind: &str, words: &str, page: u64, open_use: bool) -> Outcome<Vec<Found>> {
+fn search_one(source: &str, wanted: &str, words: &str, page: u64, open_use: bool) -> Outcome<Vec<Found>> {
     let client = client(Duration::from_secs(25))?;
     let number = page.to_string();
+    // A GIF is a picture that has to move.
+    let gif = wanted == "gif";
+    let kind = if gif { "image" } else { wanted };
     match source {
         "openverse" => {
             let address = format!("https://api.openverse.org/v1/{}/", if kind == "image" { "images" } else { "audio" });
             let mut query = vec![("q", words), ("page_size", "20"), ("page", &number)];
             if open_use { query.push(("license_type", "commercial,modification")); }
-            Ok(from_openverse(&read_json(&client, &address, &query)?, kind))
+            if gif { query.push(("extension", "gif")); }
+            let mut found = from_openverse(&read_json(&client, &address, &query)?, kind);
+            if gif {
+                // Many of them are old still drawings: the start of each file tells.
+                let moving: Vec<bool> = std::thread::scope(|scope| {
+                    let looking: Vec<_> = found.iter().map(|item| { let client = &client; scope.spawn(move || {
+                        let Some(response) = Url::parse(&item.file).ok().and_then(|url| send(client, url).ok()) else { return false };
+                        let mut start = Vec::new();
+                        response.take(4096).read_to_end(&mut start).is_ok() && moves(&start)
+                    }) }).collect();
+                    looking.into_iter().map(|look| look.join().unwrap_or(false)).collect()
+                });
+                let mut moving = moving.into_iter();
+                found.retain(|_| moving.next().unwrap_or(false));
+                for item in &mut found { item.preview_url = item.file.clone(); }
+            }
+            Ok(found)
         }
         "commons" => {
-            let search = format!("{words} filetype:{}", if kind == "image" { "bitmap" } else { kind });
+            let search = if gif { format!("{words} filemime:image/gif") } else { format!("{words} filetype:{}", if kind == "image" { "bitmap" } else { kind }) };
             let skip = ((page - 1) * 20).to_string();
             let mut query = vec![("action", "query"), ("format", "json"), ("generator", "search"), ("gsrsearch", search.as_str()), ("gsrnamespace", "6"), ("gsrlimit", "20"), ("gsroffset", &skip)];
             // Photos answer to `imageinfo`; only films and sounds have `videoinfo`, with the lighter copies.
-            query.extend(if kind == "image" { [("prop", "imageinfo"), ("iiprop", "url|size|mime|extmetadata"), ("iiurlwidth", "320")] } else { [("prop", "videoinfo"), ("viprop", "url|size|mime|extmetadata|derivatives"), ("viurlwidth", "320")] });
+            query.extend(if kind == "image" { [("prop", "imageinfo"), ("iiprop", if gif { "url|size|mime|extmetadata|metadata" } else { "url|size|mime|extmetadata" }), ("iiurlwidth", "320")] } else { [("prop", "videoinfo"), ("viprop", "url|size|mime|extmetadata|derivatives"), ("viurlwidth", "320")] });
             let mut query: Vec<(String, String)> = query.into_iter().map(|(key, value)| (key.into(), value.into())).collect();
             let mut found = Vec::new();
             // The site may hand the details of the files over in parts, or say it is too busy (with code 200).
             for attempt in 0..4 {
                 let pairs = query.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect::<Vec<_>>();
-                let answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &pairs)?;
+                let mut answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &pairs)?;
                 if cfg!(test) { eprintln!("   commons, pedido {attempt}: {}", answer.to_string().chars().take(500).collect::<String>()); }
                 if let Some(code) = answer.pointer("/error/code").and_then(Value::as_str) {
                     if attempt == 3 || !["busy", "limit", "lag"].iter().any(|word| code.contains(word)) { return Err("A Wikimedia Commons está ocupada agora. Tente de novo em alguns minutos.".into()); }
                     std::thread::sleep(Duration::from_millis(1500 * (attempt + 1)));
                     continue;
                 }
+                if gif { only_moving(&mut answer); }
                 found.extend(from_commons(&answer, kind));
                 // `gsroffset` is the next page of the search; the other keys are the rest of this one.
                 let rest = answer["continue"].as_object().filter(|rest| !rest.contains_key("gsroffset")).cloned().unwrap_or_default();
@@ -217,6 +253,7 @@ fn search(request: SearchRequest) -> Outcome<Value> {
         "image" => &["openverse", "commons", "nasa"],
         // Without words, what is popular now.
         "meme" => if words.is_empty() { &["imgflip"] } else { &["imgflip", "openverse", "commons"] },
+        "gif" => &["commons", "openverse"],
         "video" => &["commons", "nasa"],
         "audio" => &["openverse", "commons"],
         _ => return Err("Tipo de mídia desconhecido.".into()),
@@ -519,13 +556,24 @@ mod tests {
         assert_eq!((found[0].author.as_str(), found[0].preview_url.as_str()), ("NASA/JSC", "https://i/t.jpg"));
     }
 
+    #[test]
+    fn keeps_only_the_gifs_that_move() {
+        let page = |id: u64, frames: u64, size: u64| json!({ "pageid": id, "index": id, "title": format!("File:G{id}.gif"), "imageinfo": [{ "url": format!("https://u.org/{id}.gif"), "thumburl": "https://u.org/t.gif", "size": size,
+            "metadata": [{ "name": "looped", "value": true }, { "name": "frameCount", "value": frames }], "extmetadata": { "LicenseShortName": { "value": "CC0" } } }] });
+        let mut answer = json!({ "query": { "pages": { "1": page(1, 1, 900), "2": page(2, 12, 900), "3": page(3, 90, 40_000_000), "4": page(4, 8, 5_000_000) } } });
+        only_moving(&mut answer);
+        let found = from_commons(&answer, "image");
+        assert_eq!(found.iter().map(|item| (item.name.as_str(), item.preview_url.as_str())).collect::<Vec<_>>(), [("G2", "https://u.org/2.gif"), ("G4", "https://u.org/t.gif")]);
+        assert!(moves(b"GIF89a\x01\x00\x21\xff\x0bNETSCAPE2.0\x03") && !moves(b"GIF89a\x01\x00,") && !moves(b"\x89PNG NETSCAPE2.0"));
+    }
+
     /// Asks the real sites. Run with `cargo test -- --ignored sites`.
     #[test]
     #[ignore = "usa a internet"]
     fn sites_answer_without_a_key() {
         let folder = std::env::temp_dir().join(format!("edit-master-{}", Uuid::new_v4()));
         let mut failures = Vec::new();
-        for (source, kind) in [("openverse", "image"), ("openverse", "audio"), ("commons", "image"), ("commons", "video"), ("commons", "audio"), ("nasa", "image"), ("nasa", "video"), ("nasa", "audio")] {
+        for (source, kind) in [("openverse", "image"), ("openverse", "audio"), ("commons", "image"), ("commons", "gif"), ("openverse", "gif"), ("commons", "video"), ("commons", "audio"), ("nasa", "image"), ("nasa", "video"), ("nasa", "audio")] {
             let result = search_one(source, kind, "ocean", 1, true).and_then(|items| {
                 let first = items.first().cloned().ok_or("nada encontrado")?;
                 eprintln!("{source} {kind}: {} itens, “{}”, {}, {}", items.len(), first.name, first.author, first.license);

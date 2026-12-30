@@ -201,7 +201,7 @@ export default function Timeline({ simple = false }) {
   const held = useRef(false); const away = useRef(false);
   const hold = useCallback(value => { held.current = value; }, []);
   /** The person moved the timeline: from here on the playhead does not pull it back while it is out of sight. */
-  const byHand = useCallback(() => { requestAnimationFrame(() => { const element = scroller.current; if (!element) return; const at = S.now() * S.getState().zoom - element.scrollLeft; away.current = at < 0 || at > element.clientWidth; }); }, []);
+  const byHand = useCallback(() => { away.current = true; requestAnimationFrame(() => { const element = scroller.current; if (!element) return; const at = S.now() * S.getState().zoom - element.scrollLeft; away.current = at < 0 || at > element.clientWidth - 60; }); }, []);
   const walk = direction => { const element = scroller.current; element.scrollTo({ left: element.scrollLeft + direction * element.clientWidth * 0.7, behavior: settings.look.animations ? 'smooth' : 'auto' }); away.current = true; };
   const reveal = () => { const element = scroller.current; away.current = false; element.scrollLeft = Math.max(0, S.now() * zoom - element.clientWidth / 2); };
 
@@ -217,7 +217,7 @@ export default function Timeline({ simple = false }) {
       if (!step || held.current) return;
       if (S.getState().playing && Math.abs(step) < 2.5) {
         // Who moved the timeline to look at another part stays there, until the playhead shows up again.
-        if (away.current && at >= 0 && at <= wide) away.current = false;
+        if (away.current && at >= 0 && at <= wide - 60) away.current = false;
         if (followPlayhead && !away.current && (at > wide - 60 || at < 0)) element.scrollLeft = Math.max(0, at < 0 ? x - wide + 80 : x - 80);
       } else { away.current = false; if (at < 0 || at > wide) element.scrollLeft = Math.max(0, x - wide / 2); }
     };

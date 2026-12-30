@@ -19,6 +19,7 @@ import { applyFilter, applyLayout, applyTransition, insertPayload, longest, newP
 import { Captioner, Translator } from './Captioning.jsx';
 import { paint, paintText, refreshSample } from './previews.js';
 import Memes, { drawOver, keepPictures } from './Memes.jsx';
+import Gifs from './Gifs.jsx';
 import BrandPanel from './Brand.jsx';
 import Highlights from './Highlights.jsx';
 import { SoundLibrary } from './Sounds.jsx';
@@ -157,8 +158,9 @@ function ShapeTile({ kind, name }) {
 }
 export function ElementsPanel({ simple }) {
   const [part, setPart] = S.usePart('elements', 'stickers');
-  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['shapes', 'Formas'], ['layouts', 'Telas divididas'], ['brand', 'Minha marca'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
+  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['gifs', 'GIFs'], ['shapes', 'Formas'], ['layouts', 'Telas divididas'], ['brand', 'Minha marca'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
     {part === 'stickers' && <><Button icon={Plus} onClick={async () => { const items = await S.importFiles(); if (items.length) insertPayload({ kind: 'media', ids: items.map(item => item.id) }); }}>{t('Usar uma imagem ou GIF')}</Button><div className="stickers">{STICKERS.map(symbol => <button type="button" key={symbol} aria-label={symbol} onClick={() => insertPayload({ kind: 'sticker', symbol })}>{symbol}</button>)}</div></>}
+    {part === 'gifs' && <Gifs/>}
     {part === 'brand' && <BrandPanel/>}
     {part === 'shapes' && <><Button className="wide" icon={Plus} onClick={() => S.insert([newProgressBar()], { time: 0 })}>{t('Barra de progresso do vídeo')}</Button><div className="tiles small">{SHAPES.map(([id, name]) => <ShapeTile key={id} kind={id} name={name}/>)}</div></>}
     {part === 'layouts' && <><p className="hint">{t('Selecione dois ou mais clipes e escolha o desenho.')}</p><div className="tiles small">{LAYOUTS.map(([id, name, cells]) => <button type="button" key={id} className="tile layout" title={t(name)} aria-label={t(name)} onClick={() => applyLayout(id)}><svg viewBox="0 0 160 90">{cells.map(([x, y, w, h], index) => <rect key={index} x={x * 160 + 2} y={y * 90 + 2} width={w * 160 - 4} height={h * 90 - 4}/>)}</svg></button>)}</div></>}
