@@ -13,23 +13,22 @@ jobs:
               try:
                   r=u.urlopen(u.Request(a,headers=H),timeout=25); return r.status,(r.read(n) if n else r.read())
               except Exception as e: return str(e)[:80],(e.read()[:300] if hasattr(e,'read') else b'')
-          for w in ['ocean','cat','happy','dance','fire']:
-              for extra in [{'license_type':'commercial,modification','extension':'gif'},{'extension':'gif'}]:
-                  s,b=get('https://api.openverse.org/v1/images/?'+q.urlencode({'q':w,'page_size':20,**extra}))
+          for w in ['ocean','cat','happy','dance','fire','gato']:
+              T=[]
+              for pg in (1,2):
+                  s,b=get('https://api.openverse.org/v1/images/?'+q.urlencode({'q':w,'page_size':20,'page':pg,'license_type':'commercial,modification','extension':'gif'}))
                   try: d=json.loads(b)
-                  except Exception: print(w,extra,s,b[:300]); continue
-                  print('##',w,len(extra),s,d.get('result_count'),len(d.get('results',[])))
-                  if len(extra)==2:
-                      for i in d['results'][:20]:
-                          st,c=get(i['url'],65536); k=c.find(b'NETSCAPE2.0')
-                          print('  ',i['source'],i['license'],i.get('filesize'),st,c[:6],k,i['url'][:110]); time.sleep(.3)
-              time.sleep(2)
-              s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','generator':'search','gsrsearch':w+' filemime:image/gif','gsrnamespace':6,'gsrlimit':20,'prop':'imageinfo','iiprop':'url|size|mime|metadata'}))
+                  except Exception: print('##',w,s,b[:200]); continue
+                  print('##',w,s,d.get('result_count'),len(d['results']),sorted({i['source'] for i in d['results']})); T+=['File:'+q.unquote(i['url'].split('/')[-1]) for i in d['results'] if 'upload.wikimedia.org' in i['url']]
+              s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','titles':'|'.join(T),'prop':'imageinfo','iiprop':'url|size|mime|extmetadata|metadata','iiurlwidth':320}))
               try: d=json.loads(b)
-              except Exception: print('commons',s,b[:200]); continue
-              P=d.get('query',{}).get('pages',{}); print('commons',w,s,len(P),d.get('error',{}).get('code'))
-              for p in list(P.values())[:20]:
-                  i=p.get('imageinfo',[{}])[0]; m={x['name']:x['value'] for x in (i.get('metadata') or []) if x['name'] in('frameCount','looped')}
-                  print('   ',p['title'][:50],i.get('size'),m)
+              except Exception: print('   titles',s,b[:200]); continue
+              P=d.get('query',{}).get('pages',{}); M=0
+              for p in P.values():
+                  i=p.get('imageinfo',[{}])[0]; f=[x['value'] for x in (i.get('metadata') or []) if x['name']=='frameCount']
+                  if f and f[0]>1: M+=1; print('     ',p['title'][:70],i['size'],f)
+              print('   titles',w,s,'pedidos',len(T),'voltaram',len(P),'sem info',sum('imageinfo' not in p for p in P.values()),'movem',M,'continue',list(d.get('continue',{})),d.get('error',{}).get('code'),len(b))
+              s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','generator':'search','gsrsearch':w+' filemime:image/gif','gsrnamespace':6,'gsrlimit':20,'prop':'imageinfo','iiprop':'size'}))
+              print('   busca',s,b[:120]); time.sleep(4)
           P
           python3 s.py
