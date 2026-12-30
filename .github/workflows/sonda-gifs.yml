@@ -1,0 +1,35 @@
+name: Sonda dos GIFs
+on: { push: { branches: ['claude/project-thread-8kspli'] } }
+permissions: { contents: read }
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat > s.py <<'P'
+          import json,urllib.request as u,urllib.parse as q,time
+          H={'User-Agent':'EditMaster/1.0 (open source video editor)'}
+          def get(a,n=None):
+              try:
+                  r=u.urlopen(u.Request(a,headers=H),timeout=25); return r.status,(r.read(n) if n else r.read())
+              except Exception as e: return str(e)[:80],(e.read()[:300] if hasattr(e,'read') else b'')
+          for w in ['ocean','cat','happy','dance','fire']:
+              for extra in [{'license_type':'commercial,modification','extension':'gif'},{'extension':'gif'}]:
+                  s,b=get('https://api.openverse.org/v1/images/?'+q.urlencode({'q':w,'page_size':20,**extra}))
+                  try: d=json.loads(b)
+                  except Exception: print(w,extra,s,b[:300]); continue
+                  print('##',w,len(extra),s,d.get('result_count'),len(d.get('results',[])))
+                  if len(extra)==2:
+                      for i in d['results'][:20]:
+                          st,c=get(i['url'],65536); k=c.find(b'NETSCAPE2.0')
+                          print('  ',i['source'],i['license'],i.get('filesize'),st,c[:6],k,i['url'][:110]); time.sleep(.3)
+              time.sleep(2)
+              s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','generator':'search','gsrsearch':w+' filemime:image/gif','gsrnamespace':6,'gsrlimit':20,'prop':'imageinfo','iiprop':'url|size|mime|metadata'}))
+              try: d=json.loads(b)
+              except Exception: print('commons',s,b[:200]); continue
+              P=d.get('query',{}).get('pages',{}); print('commons',w,s,len(P),d.get('error',{}).get('code'))
+              for p in list(P.values())[:20]:
+                  i=p.get('imageinfo',[{}])[0]; m={x['name']:x['value'] for x in (i.get('metadata') or []) if x['name'] in('frameCount','looped')}
+                  print('   ',p['title'][:50],i.get('size'),m)
+          P
+          python3 s.py
