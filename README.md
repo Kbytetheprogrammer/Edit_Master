@@ -33,16 +33,23 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 |---|---|
 | ![Modelos de vídeo](docs/imagens/modelos.webp) | ![Preparar um modelo](docs/imagens/modelo-aberto.webp) |
 
+| Figurinhas animadas e GIFs | Aulas narradas na Ajuda |
+|---|---|
+| ![Figurinhas animadas e GIFs](docs/imagens/gifs.webp) | ![Aula narrada na Ajuda](docs/imagens/aula.webp) |
+
+<sub>Figurinhas das imagens: Noto Animated Emoji, do Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).</sub>
+
 ## 🎬 Recursos e funcionalidades
 
 ### Edição de vídeo
 - Dois modos: Iniciante, com um passo por vez em abas, e Profissional, com tudo na tela. Dá para trocar a qualquer momento.
-- Timeline com múltiplas faixas, encaixe automático, grupos, marcadores e clipes compostos.
+- Timeline com múltiplas faixas, encaixe automático, grupos, marcadores e clipes compostos. Dá para ir e voltar por ela a qualquer momento, também com o vídeo tocando.
 - Recorte e divisão de clipes, corte pela fala e várias câmeras alinhadas pelo som.
 - Organização de vídeos, imagens e áudios.
 - Ferramentas de texto e sobreposição, com opacidade, animações, máscaras e fundo verde.
 - Controles de volume e áudio, narração, equalizador e redução de ruído.
 - 46 músicas e 148 efeitos sonoros prontos, de domínio público.
+- 69 figurinhas animadas prontas, busca de GIFs livres sem chave e um lugar para guardar os seus.
 - Transições, filtros e efeitos visuais, com opção de importar os seus.
 - Giro em 3D de vídeos, imagens e textos, com Pitch e Yaw.
 - Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
@@ -76,6 +83,7 @@ Integrações opcionais, para quem tem a própria chave:
 Biblioteca integrada para pesquisar e utilizar, sem precisar de chave, no Openverse, na Wikimedia Commons e na NASA:
 - Fotografias.
 - Vídeos de stock.
+- GIFs animados.
 - Efeitos sonoros.
 - Recursos de áudio.
 
@@ -89,6 +97,10 @@ As integrações respeitam as licenças e condições de utilização de cada fo
 - Aceleração por hardware quando compatível.
 - Criação de miniaturas.
 - Publicação direta no YouTube, com as credenciais de quem publica.
+
+### Ajuda e atualizações
+- 12 aulas curtas em vídeo dentro do programa, com narração em português, inglês e espanhol, música baixa e botão de volume.
+- Atualização automática: o programa procura a versão nova ao abrir, baixa sozinho e instala na abertura seguinte, nunca no meio de uma edição. Cada parte pode ser desligada.
 
 ## ⚡ Desempenho
 
@@ -147,9 +159,10 @@ O que já alcançamos:
 - ✅ Integração opcional com o Claude e o ChatGPT instalados no computador.
 - ✅ Publicação no YouTube.
 - ✅ Instalador Windows próprio e simplificado, com escolha do que instalar.
-- ✅ Interface em português, inglês e espanhol, com aulas em vídeo na Ajuda.
+- ✅ Interface em português, inglês e espanhol, com aulas em vídeo narradas na Ajuda.
 - ✅ Diagnóstico completo dentro do programa, para achar defeitos.
-- ✅ Atualizações automáticas pelo GitHub, conferidas antes de instalar.
+- ✅ Figurinhas animadas e GIFs na prévia e no vídeo exportado.
+- ✅ Atualizações automáticas pelo GitHub, conferidas antes de instalar, que entram sozinhas ao abrir o programa.
 
 O que vem pela frente:
 - 🎯 Assinatura digital do instalador, para o Windows não mostrar aviso.
