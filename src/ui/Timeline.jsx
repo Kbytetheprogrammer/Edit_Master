@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, AudioLines, Blend, Boxes, Eye, EyeOff, Flag, Image as ImageIcon, Lock, LockOpen, Magnet, Minus, Plus, Redo2, Scissors, Shapes, Snowflake, SlidersHorizontal, SmilePlus, Star, Trash2, Type, Undo2, Video, Volume2, VolumeX, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, AudioLines, Blend, Boxes, ChevronsLeft, ChevronsRight, Crosshair, Eye, EyeOff, Flag, Image as ImageIcon, Lock, LockOpen, Magnet, Minus, Plus, Redo2, Scissors, Shapes, Snowflake, SlidersHorizontal, SmilePlus, Star, Trash2, Type, Undo2, Video, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import * as P from '../core/project.js';
 import { clamp, durationOf, endOf, formatTime, localAt } from '../core/time.js';
 import { levelsOf, waveColumns } from '../engine/analysis.js';
@@ -91,7 +91,7 @@ const Clip = memo(function Clip({ clip, media, zoom, height, selected, locked, s
   </div>;
 });
 
-function Ruler({ zoom, view, fps, markers, range }) {
+function Ruler({ zoom, view, fps, markers, range, onHold }) {
   const canvas = useRef(null);
   const [left, right] = view;
   useLayoutEffect(() => {
@@ -115,9 +115,20 @@ function Ruler({ zoom, view, fps, markers, range }) {
   });
   const drag = event => {
     if (event.button !== 0) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const seek = next => S.getPlayer()?.seek((next.clientX - box.left) / zoom);
-    S.getPlayer()?.pause(); seek(event); follow(event, seek);
+    // Past the edges the timeline runs along with the playhead, both ways, even with the pointer still.
+    const ruler = event.currentTarget; const element = ruler.closest('.timeline-scroll');
+    const seek = () => S.getPlayer()?.seek(Math.max(0, (clamp(place, ...edges()) - ruler.getBoundingClientRect().left) / zoom));
+    const edges = () => { const bounds = element.getBoundingClientRect(); return [bounds.left, bounds.right]; };
+    let place = event.clientX; let timer = 0;
+    const run = () => {
+      const [first, last] = edges(); const past = place < first + 24 ? place - first - 24 : place > last - 24 ? place - last + 24 : 0;
+      const before = element.scrollLeft;
+      if (past) element.scrollLeft += clamp(past * 0.5, -40, 40);
+      if (element.scrollLeft !== before) seek();
+      timer = requestAnimationFrame(run);
+    };
+    S.getPlayer()?.pause(); seek(); timer = requestAnimationFrame(run); onHold(true);
+    follow(event, next => { place = next.clientX; seek(); }, () => { cancelAnimationFrame(timer); onHold(false); });
   };
   return <div className="ruler" onPointerDown={drag}><canvas ref={canvas} style={{ left, width: right - left }}/>
     {range && <i className="range" style={{ left: range.from * zoom, width: (range.to - range.from) * zoom }}/>}
@@ -187,14 +198,28 @@ export default function Timeline({ simple = false }) {
   }, []);
   useEffect(() => { const observer = new ResizeObserver(readView); observer.observe(scroller.current); return () => observer.disconnect(); }, [readView]);
 
+  const held = useRef(false); const away = useRef(false);
+  const hold = useCallback(value => { held.current = value; }, []);
+  /** The person moved the timeline: from here on the playhead does not pull it back while it is out of sight. */
+  const byHand = useCallback(() => { requestAnimationFrame(() => { const element = scroller.current; if (!element) return; const at = S.now() * S.getState().zoom - element.scrollLeft; away.current = at < 0 || at > element.clientWidth; }); }, []);
+  const walk = direction => { const element = scroller.current; element.scrollTo({ left: element.scrollLeft + direction * element.clientWidth * 0.7, behavior: settings.look.animations ? 'smooth' : 'auto' }); away.current = true; };
+  const reveal = () => { const element = scroller.current; away.current = false; element.scrollLeft = Math.max(0, S.now() * zoom - element.clientWidth / 2); };
+
   // The playhead moves without redrawing the rest.
   useEffect(() => {
+    let last = S.now();
     const place = time => {
       if (!head.current) return;
-      const x = time * zoom;
+      const x = time * zoom; const step = time - last; last = time;
       head.current.style.transform = `translateX(${x}px)`;
       const element = scroller.current;
-      if (followPlayhead && S.getState().playing && (x > element.scrollLeft + element.clientWidth - 60 || x < element.scrollLeft)) element.scrollLeft = Math.max(0, x - 80);
+      const wide = element.clientWidth; const at = x - element.scrollLeft;
+      if (!step || held.current) return;
+      if (S.getState().playing && Math.abs(step) < 2.5) {
+        // Who moved the timeline to look at another part stays there, until the playhead shows up again.
+        if (away.current && at >= 0 && at <= wide) away.current = false;
+        if (followPlayhead && !away.current && (at > wide - 60 || at < 0)) element.scrollLeft = Math.max(0, at < 0 ? x - wide + 80 : x - 80);
+      } else { away.current = false; if (at < 0 || at > wide) element.scrollLeft = Math.max(0, x - wide / 2); }
     };
     place(S.now());
     return S.onClock(place);
@@ -217,13 +242,26 @@ export default function Timeline({ simple = false }) {
         const x = event.clientX - element.getBoundingClientRect().left;
         anchor.current = { time: (element.scrollLeft + x) / S.getState().zoom, x };
         S.setState(s => ({ zoom: clamp(s.zoom * Math.exp(-event.deltaY * 0.002), 2, 600) }));
-      } else if (event.shiftKey && !event.deltaX) { event.preventDefault(); element.scrollLeft += event.deltaY; }
+        return;
+      }
+      // With every track in sight, or over the ruler, the plain wheel goes back and forward in time.
+      const level = event.shiftKey || event.target.closest('.ruler') || element.scrollHeight <= element.clientHeight + 1;
+      if (level && !event.deltaX) { event.preventDefault(); element.scrollLeft += event.deltaY; }
+      byHand();
+    };
+    // The middle button holds the timeline and drags it; the scroll bar is a press on the element itself.
+    const press = event => {
+      if (event.button === 0 && event.target === element) { follow(event, byHand, byHand); return; }
+      if (event.button !== 1) return;
+      event.preventDefault();
+      const [x, y, left, top] = [event.clientX, event.clientY, element.scrollLeft, element.scrollTop];
+      follow(event, next => { element.scrollLeft = left - next.clientX + x; element.scrollTop = top - next.clientY + y; byHand(); });
     };
     const fit = () => { const length = P.projectEnd(S.getState().project); if (length) { S.setState({ zoom: clamp((element.clientWidth - 40) / length, 2, 600) }); element.scrollLeft = 0; } };
-    element.addEventListener('wheel', wheel, { passive: false });
+    element.addEventListener('wheel', wheel, { passive: false }); element.addEventListener('pointerdown', press);
     window.addEventListener('ajustar-linha', fit);
-    return () => { element.removeEventListener('wheel', wheel); window.removeEventListener('ajustar-linha', fit); };
-  }, []);
+    return () => { element.removeEventListener('wheel', wheel); element.removeEventListener('pointerdown', press); window.removeEventListener('ajustar-linha', fit); };
+  }, [byHand]);
 
   const placeOf = event => { const area = scroller.current.querySelector('.lanes').getBoundingClientRect(); return { x: event.clientX - area.left, y: event.clientY - area.top }; };
   const reach = 9 / zoom;
@@ -353,6 +391,7 @@ export default function Timeline({ simple = false }) {
       {!simple && <><Tool icon={Flag} label={t('Marcador')} keys={showKeys('marker')} onClick={() => run('marker')}/><i className="gap"/>
         <Tool icon={Magnet} label={t('Ímã da faixa principal')} keys={showKeys('magnet')} active={project.magnet} onClick={() => run('magnet')}/><Tool icon={ArrowLeftRight} label={t('Encaixe automático')} keys={showKeys('snap')} active={snap} onClick={() => run('snap')}/></>}
       <span className="grow"/>
+      <Tool icon={ChevronsLeft} label={t('Voltar na linha do tempo')} disabled={view[0] <= 0} onClick={() => walk(-1)}/><Tool icon={Crosshair} label={t('Ir até a agulha')} onClick={reveal}/><Tool icon={ChevronsRight} label={t('Avançar na linha do tempo')} disabled={view[1] >= width - 1} onClick={() => walk(1)}/><i className="gap"/>
       <Tool icon={Minus} label={t('Afastar a linha do tempo')} keys={showKeys('zoomOut')} onClick={() => run('zoomOut')}/>
       <input type="range" className="zoom" aria-label={t('Zoom da linha do tempo')} min={Math.log(2)} max={Math.log(600)} step="0.01" value={Math.log(zoom)} onChange={event => S.setState({ zoom: Math.exp(Number(event.target.value)) })}/>
       <Tool icon={Plus} label={t('Aproximar a linha do tempo')} keys={showKeys('zoomIn')} onClick={() => run('zoomIn')}/><Tool icon={ZoomIn} label={t('Ver tudo na linha do tempo')} keys={showKeys('zoomFit')} onClick={() => run('zoomFit')}/>
@@ -361,7 +400,7 @@ export default function Timeline({ simple = false }) {
       <div className="track-heads" ref={heads}><div style={{ height: HEAD + SPARE }}/>{rows.map(row => <TrackHead key={row.track.id} {...row} simple={simple}/>)}<div style={{ height: 40 }}/></div>
       <div className="timeline-scroll" ref={scroller} onScroll={readView}>
         <div className="timeline-area" style={{ width, minHeight: `max(100%, ${tall + HEAD + 40}px)` }}>
-          <Ruler zoom={zoom} view={view} fps={project.canvas.fps} markers={project.markers} range={range}/>
+          <Ruler zoom={zoom} view={view} fps={project.canvas.fps} markers={project.markers} range={range} onHold={hold}/>
           <div className={cx('lanes', settling && !drag && 'gliding')} ref={lanes} onPointerDown={onEmpty}>
             <div className={cx('lane spare', drag?.target === 'new' && 'target')} style={{ top: 0, height: SPARE }}>{(receiving || drag) && <span>{t('Nova camada')}</span>}</div>
             {rows.map(({ track, top, height }) => <div key={track.id} className={cx('lane', track.kind, track.main && 'main', track.hidden && 'off', drag?.target === track.id && 'target')} style={{ top, height }}/>)}

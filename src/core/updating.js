@@ -6,6 +6,9 @@ export const EVERY = 12 * HOUR;
 /** `when`: "open" (the program opened or came back from beside the clock), "page" (Atualizações) or "hour". */
 export const mayLook = ({ when, now, last, check, busy }) => Boolean(check) && !busy && (when !== 'hour' || !(now - last < EVERY && now >= last));
 
+/** At the opening, with nothing on the screen yet. A version that was refused or failed once waits for a click. */
+export const mayInstall = ({ id, check, atOpen, skipped, stopped, free }) => Boolean(id && check && atOpen && free) && skipped !== id && stopped?.id !== id;
+
 const recent = (mark, id, now) => mark?.id === id && now >= mark.at && now - mark.at < EVERY;
 /**
  * The notice and the download after a look that nobody asked for.

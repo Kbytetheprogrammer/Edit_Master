@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { command, desktop, engine, isCancelled, longJob } from '../api.js';
 import { lab } from '../lab.js';
 import { finite } from '../core/time.js';
-import { afterLook, mayLook } from '../core/updating.js';
+import { afterLook, mayInstall, mayLook } from '../core/updating.js';
 import { safeStorageGet, safeStorageSet } from '../storage.js';
 import * as S from './store.js';
 import { getSettings, setSettings } from './settings.js';
@@ -13,7 +13,7 @@ import { lineBusy } from './exportJobs.js';
 import { t } from './text.js';
 
 const LAST = 'edit-master-update-checked'; const AFTER = 'edit-master-update-after';
-const LATER = 'edit-master-update-later'; const TRIED = 'edit-master-update-tried';
+const LATER = 'edit-master-update-later'; const TRIED = 'edit-master-update-tried'; const STOPPED = 'edit-master-update-stopped';
 const read = name => { try { return JSON.parse(safeStorageGet(name, 'null')); } catch { return null; } };
 /** Remember that this version was put off, or that its download started by itself. */
 const mark = (name, info) => safeStorageSet(name, JSON.stringify({ id: idOf(info), at: Date.now() }));
@@ -24,7 +24,7 @@ const idOf = info => `${info.version}+${info.build}`;
 /** `stage`: idle, checking, current, found, downloading, ready, installing. `shown`: the notice is on the screen. */
 /** Without `when` the person asked: they get the answer, whatever it is. */
 export async function checkUpdate({ when = '' } = {}) {
-  if (['checking', 'downloading', 'installing'].includes(S.getState().update.stage)) return;
+  if (['checking', 'downloading', 'installing', 'opening'].includes(S.getState().update.stage)) return;
   const before = S.getState().update;
   patch({ stage: 'checking', problem: '' });
   try {
@@ -60,7 +60,7 @@ export function busyWith() {
   return '';
 }
 
-export async function installUpdate() {
+export async function installUpdate({ quiet = false } = {}) {
   const busy = busyWith();
   if (busy) { S.notify(busy); return; }
   // The project is always saved first, whatever the settings say about closing.
@@ -69,7 +69,7 @@ export async function installUpdate() {
   safeStorageSet(AFTER, JSON.stringify({ path, from: idOf(await engine('about').catch(() => ({}))) }));
   patch({ stage: 'installing' });
   try { await command('install_update'); }
-  catch (error) { safeStorageSet(AFTER, ''); patch({ stage: 'ready' }); S.fail(t('Não foi possível atualizar.'), error); }
+  catch (error) { safeStorageSet(AFTER, ''); patch({ stage: 'ready', refuse: null }); if (quiet) S.notify(t('A atualização ficou para depois. Ela está em Configurações, Atualizações.')); else S.fail(t('Não foi possível atualizar.'), error); }
 }
 
 export function later() { mark(LATER, S.getState().update.info); patch({ shown: false }); }
@@ -93,11 +93,41 @@ export function look(when) {
   if (mayLook({ when, now: Date.now(), last: Number(safeStorageGet(LAST, '0')), check: getSettings().updates.check, busy: recordingBusy() || lineBusy() })) checkUpdate({ when });
 }
 
+const pause = time => new Promise(done => { setTimeout(done, time); });
+const free = () => { const s = S.getState(); return s.screen === 'home' && !s.dialog && !s.testing && !s.recovery && !recordingBusy() && !lineBusy(); };
+/** The version already on the disk enters now, before any work, behind a curtain with a way out. */
+let entering = false;
+async function installAtOpening() {
+  if (entering) return true;
+  entering = true;
+  try { return await enter(); } finally { entering = false; }
+}
+async function enter() {
+  if (!desktop || lab.on || await command('self_test').catch(() => false)) return false;
+  const paper = await engine('update_waiting').catch(() => null);
+  if (!paper) return false;
+  const { check, atOpen, skipped } = getSettings().updates;
+  const allowed = () => mayInstall({ id: idOf(paper), check, atOpen, skipped, stopped: read(STOPPED), free: free() });
+  if (!allowed()) return false;
+  let refused = false;
+  patch({ stage: 'opening', info: paper, shown: false, refuse: () => { refused = true; mark(STOPPED, paper); } });
+  // GitHub is asked again: a version that was taken down does not enter. Without internet, it stays for another day.
+  const [info] = await Promise.all([Promise.race([engine('update_check').catch(() => null), pause(6000)]), pause(3000)]);
+  while (document.documentElement.dataset.opening !== undefined) await pause(200);
+  const good = info?.ready && !refused && allowed();
+  patch({ stage: info?.ready ? 'ready' : 'idle', info: info || null });
+  if (!good) { patch({ refuse: null }); return false; }
+  mark(STOPPED, paper); // if it comes back in the same version, something went wrong: no second time by itself
+  await installUpdate({ quiet: true });
+  return S.getState().update.stage === 'installing';
+}
+const opened = async wait => { if (await installAtOpening().catch(() => false)) return; await pause(wait); look('open'); };
+
 /** Ask GitHub a little after each opening, when the window comes back from beside the clock, and now and then while it stays open. */
 export function startUpdates() {
   if (!desktop) return () => {};
-  welcomeBack();
-  const first = setTimeout(look, 9000, 'open'); const timer = setInterval(look, 3_600_000, 'hour');
-  const back = listen('janela-de-volta', () => look('open'));
-  return () => { clearTimeout(first); clearInterval(timer); back.then(stop => stop()).catch(() => {}); };
+  welcomeBack(); opened(6000);
+  const timer = setInterval(look, 3_600_000, 'hour');
+  const back = listen('janela-de-volta', () => opened(0));
+  return () => { clearInterval(timer); back.then(stop => stop()).catch(() => {}); };
 }

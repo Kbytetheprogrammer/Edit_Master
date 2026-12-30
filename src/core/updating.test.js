@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EVERY, afterLook, mayLook } from './updating.js';
+import { EVERY, afterLook, mayInstall, mayLook } from './updating.js';
 
 const now = 1_800_000_000_000;
 const info = { available: true, installs: true, ready: false };
@@ -30,4 +30,10 @@ test('respeita quem pulou, adiou ou ficou sem internet no meio', () => {
   assert.deepEqual(look({ tried: mark }), { shown: true, download: false }, 'não recomeça o download a cada abertura');
   assert.deepEqual(look({ tried: { ...mark, at: now - EVERY } }), { shown: false, download: true });
   assert.deepEqual(look({ tried: { ...mark, id: '1.0.1+225' } }), { shown: false, download: true }, 'outra versão é outra conversa');
+});
+
+test('ao abrir, instala uma vez só e nunca por cima de um trabalho', () => {
+  const ask = values => mayInstall({ id: '1.0.2+230', check: true, atOpen: true, skipped: '', stopped: null, free: true, ...values });
+  assert.ok(ask({}) && ask({ stopped: { id: '1.0.1+225' } }));
+  for (const no of [{ id: '' }, { check: false }, { atOpen: false }, { skipped: '1.0.2+230' }, { stopped: { id: '1.0.2+230' } }, { free: false }]) assert.ok(!ask(no), JSON.stringify(no));
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { command } from '../api.js';
 import * as S from './store.js';
@@ -24,6 +24,19 @@ export function UpdateNotice() {
   const { stage } = useRecording();
   if (!update.shown || !update.info || playing || dialog || stage !== 'idle' || !['found', 'ready'].includes(update.stage)) return null;
   return <Card info={update.info} stage={update.stage}/>;
+}
+
+/** The small window at the opening while a version already downloaded enters. */
+export function UpdateCurtain() {
+  const { stage, info, refuse } = S.useStore(s => s.update);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => { if (stage !== 'opening') setLeaving(false); }, [stage]);
+  if (!(stage === 'opening' || (stage === 'installing' && refuse)) || leaving || !info) return null;
+  return <div className="update-curtain" role="alertdialog" aria-label={t('Atualização')}><div>
+    <p className="wordmark" aria-hidden><span>EDIT</span><strong>MASTER</strong></p>
+    <b role="status">{t('Atualizando para a versão {name}', { name: nameOf(info) })}</b><i className="update-run" aria-hidden/>
+    <p>{t('Se o Windows pedir permissão, escolha Sim. O programa abre de novo sozinho.')}</p>
+    {stage === 'opening' && <Button autoFocus onClick={() => { refuse(); setLeaving(true); }}>{t('Agora não')}</Button>}</div></div>;
 }
 
 /** The line of "Atualizações" in the settings. */

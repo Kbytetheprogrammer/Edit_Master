@@ -1913,7 +1913,15 @@ export const WORDS = [
   ["Depois de Iniciar projeto, passe o mouse sobre um modelo para ver a prévia e clique nele. Escolha seus vídeos ou abra com os exemplos e depois arraste cada vídeo da biblioteca para cima do exemplo. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.", "After Start project, hover a template to see the preview and click it. Choose your videos, or open it with the examples and then drag each video from the library over its example. To make your own, build a project and use File, Save as template.", "Después de Iniciar proyecto, pasa el ratón sobre una plantilla para ver la muestra y haz clic. Elige tus videos o ábrela con los ejemplos y luego arrastra cada video de la biblioteca sobre su ejemplo. Para crear la tuya, monta un proyecto y usa Archivo, Guardar como plantilla."],
   ["O programa pergunta ao GitHub quando abre. Nada seu é enviado.", "The program asks GitHub when it opens. Nothing of yours is sent.", "El programa pregunta a GitHub cuando se abre. No se envía nada tuyo."],
   ["Baixar sozinho", "Download by itself", "Descargar solo"],
-  ["Usa cerca de 230 MB de internet por versão. Instalar continua sendo com você.", "Uses about 230 MB of internet for each version. Installing is still up to you.", "Usa unos 230 MB de internet por versión. Instalar sigue siendo cosa tuya."],
+  ["Voltar na linha do tempo", "Go back in the timeline", "Retroceder en la línea de tiempo"],
+  ["Ir até a agulha", "Go to the playhead", "Ir al cursor"],
+  ["Avançar na linha do tempo", "Go forward in the timeline", "Avanzar en la línea de tiempo"],
+  ["Instalar ao abrir", "Install when it opens", "Instalar al abrir"],
+  ["A versão que já foi baixada entra antes de você começar, e o programa abre de novo. O Windows pede permissão.", "The version already downloaded goes in before you start, and the program opens again. Windows asks for permission.", "La versión ya descargada entra antes de que empieces y el programa se abre de nuevo. Windows pide permiso."],
+  ["Atualizando para a versão {name}", "Updating to version {name}", "Actualizando a la versión {name}"],
+  ["Se o Windows pedir permissão, escolha Sim. O programa abre de novo sozinho.", "If Windows asks for permission, choose Yes. The program opens again by itself.", "Si Windows pide permiso, elige Sí. El programa se abre de nuevo solo."],
+  ["A atualização ficou para depois. Ela está em Configurações, Atualizações.", "The update was left for later. It is in Settings, Updates.", "La actualización quedó para después. Está en Configuración, Actualizaciones."],
+  ["Usa cerca de 230 MB de internet por versão.", "Uses about 230 MB of internet for each version.", "Usa unos 230 MB de internet por versión."],
 ];
 
 /** Messages that come from the engine. `{a}` stands for a part that changes. */

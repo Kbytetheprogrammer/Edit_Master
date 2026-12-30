@@ -31,7 +31,7 @@ export const DEFAULTS = {
   layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
   claude: { on: false },
   // `auto` was `download`, off, in 1.0: a new name, so that the new default also reaches who already had the program.
-  updates: { check: true, auto: true, skipped: '' },
+  updates: { check: true, auto: true, atOpen: true, skipped: '' },
   shortcuts: {},
 };
 
