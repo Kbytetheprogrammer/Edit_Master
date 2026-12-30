@@ -18,7 +18,7 @@ import { recordingBusy, startKeys, useRecording } from './ui/recording.js';
 import { offerAssistants } from './ui/ClaudeAccess.jsx';
 import { startClaude } from './ui/claude.js';
 import { startUpdates } from './ui/updates.js';
-import { UpdateNotice } from './ui/Update.jsx';
+import { UpdateCurtain, UpdateNotice } from './ui/Update.jsx';
 import { BrandColors } from './ui/Brand.jsx';
 import { lineBusy } from './ui/exportJobs.js';
 import { t } from './ui/text.js';
@@ -156,7 +156,7 @@ export function Shell() {
     {!settings.editor.mode ? <Welcome/> : screen === 'home' ? <Home/> : <Suspense fallback={<div className="loading">{t('Abrindo o editor…')}</div>}><Editor/></Suspense>}
     <Suspense fallback={null}><Dialogs/></Suspense>
     {stage !== 'idle' && <Suspense fallback={null}><RecordingBar/></Suspense>}
-    <MenuLayer/><DragGhost/><Toasts/><BrandColors/>
+    <MenuLayer/><DragGhost/><UpdateCurtain/><Toasts/><BrandColors/>
   </>;
 }
 

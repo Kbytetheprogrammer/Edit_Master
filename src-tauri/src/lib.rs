@@ -1783,6 +1783,8 @@ fn come_back(app: &tauri::AppHandle) {
     let _ = window.show();
     let _ = window.unminimize();
     let _ = window.set_focus();
+    // For the program, this is an opening like any other: it looks for a new version again.
+    let _ = tauri::Emitter::emit(app, "janela-de-volta", ());
 }
 
 #[derive(Deserialize)]
@@ -1875,7 +1877,7 @@ pub fn run() {
             recorder::set_folder(app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
             engine::set_ffmpeg(components::ffmpeg());
             let own_lessons = components::folder().join("aulas");
-            for folder in [&derived, &library.join("sons"), &library.join("modelos"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            for folder in [&derived, &library.join("sons"), &library.join("modelos"), &library.join("figurinhas"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
             let _ = append_diagnostic_log(app_handle, &format!("Recursos: {}", components::tools()));
             let options = graphics::prepare(data.join("placa.json"));

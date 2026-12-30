@@ -55,7 +55,9 @@ foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.e
 }
 Assert (@(Get-ChildItem "$Folder\sons" -Filter *.ogg -Recurse).Count -eq 194) "músicas e efeitos instalados"
 Assert ((@(Get-ChildItem "$Folder\modelos" -Filter *.mp4).Count -eq 16) -and (@(Get-ChildItem "$Folder\modelos" -Filter *.jpg).Count -eq 32)) "modelos de vídeo instalados"
+Assert (@(Get-ChildItem "$Folder\figurinhas" -Filter *.webp).Count -eq 69) "figurinhas animadas instaladas"
 Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "aulas em vídeo instaladas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.ogg).Count -eq 24) "narração das aulas em inglês e espanhol"
 Assert (Test-Path "$Folder\componentes\whisper-cli.exe") "o Whisper pode ser instalado depois, dentro do programa"
 Assert ((Test-Path $StartMenu) -and (Test-Path $Desktop)) "atalhos do menu Iniciar e da área de trabalho"
 $entry = Get-ItemProperty $Key

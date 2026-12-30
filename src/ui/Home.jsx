@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Clapperboard, FolderOpen, Plus, Settings, Trash2, X } from 'lucide-react';
 import { FORMATS } from '../core/catalog.js';
 import { engine } from '../api.js';
@@ -8,6 +8,7 @@ import { Button, Tool, cx } from './kit.jsx';
 import Templates from './Templates.jsx';
 import { ClaudeSign } from './ClaudeAccess.jsx';
 import { showKeys } from './commands.js';
+import { useLogoTurn } from './logo.js';
 import { t } from './text.js';
 
 const ago = at => { const minutes = Math.round((Date.now() - at) / 60_000); const format = new Intl.RelativeTimeFormat(getSettings().language, { numeric: 'auto' }); return minutes < 60 ? format.format(-minutes, 'minute') : minutes < 1440 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day'); };
@@ -19,9 +20,10 @@ function Recent({ item }) {
 
 /** The main menu: the name, start, load and the last projects. */
 function Start({ recents }) {
-  const last = recents.slice(0, 5);
+  const last = recents.slice(0, 5); const { look, power } = useSettings();
+  const name = useRef(null); useLogoTurn(name, look.animations ? power.motion : 'off');
   return <div className="start">
-    <h1 className="wordmark" aria-label="Edit Master"><span aria-hidden>EDIT</span><strong aria-hidden>MASTER</strong></h1>
+    <h1 className="wordmark" ref={name} aria-label="Edit Master"><span aria-hidden>EDIT</span><strong aria-hidden>MASTER</strong></h1>
     <p className="tagline" translate="no">CREATE WITHOUT LIMITS.</p>
     <div className="start-actions">
       <button type="button" className="start-action primary" title={showKeys('new')} onClick={() => S.setState({ homeStep: 'format' })}><Plus aria-hidden/><span><b>{t('Iniciar projeto')}</b><small>{t('Comece uma edição do zero')}</small></span></button>

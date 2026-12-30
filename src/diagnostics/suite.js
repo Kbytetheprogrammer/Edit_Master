@@ -13,6 +13,7 @@ import { lineUp, zoomKeys } from '../core/recording.js';
 import { shaped } from '../core/shapes.js';
 import { audioPlan } from '../core/scene.js';
 import { TEMPLATES, lengthOf } from '../core/templates.js';
+import { GIFS } from '../core/gifs.js';
 import { MUSIC, SOUNDS } from '../core/sounds.js';
 import { durationOf, endOf } from '../core/time.js';
 import { findBeats, findSilences, levelsOf } from '../engine/analysis.js';
@@ -22,7 +23,9 @@ import { FrameMaker, exportSound, exportStill, exportVideo } from '../engine/exp
 import { NO_STEPS, process as treat } from '../engine/processing.js';
 import { parseSrt } from '../editing.js';
 import { buildDiagnosticReport } from '../diagnosticsScan.js';
+import { animationOf } from '../engine/stills.js';
 import { join } from '../ui/Sounds.jsx';
+import { stickerFile } from '../ui/templates.js';
 import { tryShader } from '../ui/ownTest.js';
 import { ACTIONS, dice, problemsOf, session } from './fuzz.js';
 
@@ -77,6 +80,8 @@ const playable = (tag, path, seconds) => new Promise(resolve => {
   player.src = fileUrl(path);
 });
 /** Plays a film for real: it must move and show a picture. Knowing the length is not enough, since a player can read the header and refuse the rest. */
+/** How long a sound lasts, or 0 when it does not open. */
+const soundLength = url => new Promise(resolve => { const sound = new Audio(); const timer = setTimeout(() => resolve(0), 8000); const done = value => { clearTimeout(timer); resolve(value); }; sound.preload = 'metadata'; sound.onloadedmetadata = () => done(sound.duration); sound.onerror = () => done(0); sound.src = url; });
 export const plays = (url, seconds) => new Promise(resolve => {
   const player = document.createElement('video'); player.muted = true; player.playsInline = true; player.preload = 'auto';
   Object.assign(player.style, { position: 'fixed', left: '0', bottom: '0', width: '160px', height: '90px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
@@ -158,6 +163,11 @@ const checks = {
       return line;
     }];
     yield ['Músicas e efeitos do programa', async () => { const { folder } = await engine('sounds'); return openAll('audio', [...MUSIC.map(([id, , , , length]) => [join(folder, 'sons', 'musicas', `${id}.ogg`), length]), ...SOUNDS.map(([id, , , , length]) => [join(folder, 'sons', 'efeitos', `${id}.ogg`), length])]); }];
+    yield ['Figurinhas animadas', async () => {
+      const { folder } = await engine('sounds'); const wrong = [];
+      for (const [id] of GIFS) { const { duration: length } = await animationOf(stickerFile(folder, id)); if (!(length > 0.3)) wrong.push(`${id}: ${length ? `${length} s` : 'não abriu'}`); }
+      expect(!wrong.length, wrong.join('\n')); return `${GIFS.length} figurinhas, todas com movimento.`;
+    }];
     yield ['Modelos de vídeo', async () => {
       const { folder } = await engine('sounds'); const wrong = [];
       for (const template of TEMPLATES) { const problem = await plays(fileUrl(join(folder, 'modelos', `${template.id}.mp4`)), lengthOf(template)); if (problem) wrong.push(`${template.id}: ${problem}`); }
@@ -170,7 +180,8 @@ const checks = {
       expect(here.length === LESSONS.length, `Só ${here.length} de ${LESSONS.length} aulas estão no computador.`);
       const wrong = [];
       for (const lesson of here) { const problem = await plays(fileUrl(files[`${lesson.id}.mp4`]), lesson.length); if (problem) wrong.push(`${lesson.id}: ${problem}`); }
-      expect(!wrong.length, wrong.join('\n')); return `${here.length} aulas tocaram, com a imagem conferida.`;
+      for (const lesson of here) for (const language of ['en', 'es']) { const path = files[`${lesson.id}.${language}.ogg`]; const length = path ? await soundLength(fileUrl(path)) : 0; if (Math.abs(length - lesson.length) > 1.2) wrong.push(`${lesson.id}, narração em ${language}: ${length.toFixed(1)} s, devia ter ${lesson.length} s.`); }
+      expect(!wrong.length, wrong.join('\n')); return `${here.length} aulas tocaram, com a imagem conferida e a narração em três idiomas.`;
     }];
     yield ['Aula pelo segundo caminho', async () => {
       const files = await engine('lessons'); const lesson = LESSONS.find(entry => files[`${entry.id}.mp4`]); if (!lesson) throw new Skip('As aulas não foram instaladas.');

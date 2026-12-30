@@ -10,6 +10,8 @@ import { t } from './text.js';
 
 const PICTURES = ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'wmv', 'mpeg', 'mpg', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff'];
 export const templateFile = (folder, name) => join(folder, 'modelos', name);
+/** An animated sticker that came with the program. */
+export const stickerFile = (folder, id) => join(folder, 'figurinhas', `${id}.webp`);
 export const pickPictures = async multiple => { const chosen = await openDialog({ multiple, title: multiple ? t('Escolha seus vídeos e fotos') : t('Escolha um vídeo ou uma foto'), filters: [{ name: t('Vídeos e imagens'), extensions: PICTURES }] }); return chosen ? [chosen].flat() : []; };
 
 /** `files[n]` is the path the person chose for each place; the others keep the example. */

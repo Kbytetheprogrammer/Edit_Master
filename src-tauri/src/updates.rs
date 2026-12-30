@@ -136,6 +136,8 @@ pub fn call(operation: &str, input: &Value) -> Option<Outcome<Reply>> {
             told["ready"] = json!(waiting_in(&folder(), &here()).is_some_and(|paper| told["version"] == paper.version && told["build"] == paper.build));
             told
         }),
+        // Only what is on the disk, without asking anyone: the opening cannot wait for the internet to know it.
+        "update_waiting" => Ok(serde_json::to_value(waiting_in(&folder(), &here())).unwrap_or(Value::Null)),
         "update_download" => bring(&folder(), ask, |place, file, sum| fetch(place, file, Some(sum), input["job"].as_str(), LARGEST, (0.0, 1.0)), &here()),
         _ => return None,
     }.map(Reply::Json))

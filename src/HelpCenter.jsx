@@ -1,6 +1,6 @@
 // Help: short answers, by subject, with the shortcuts the person really has.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Play } from 'lucide-react';
+import { ArrowLeft, Play, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { LESSONS } from './core/lessons.js';
 import { formatTime } from './core/time.js';
 import { command, engine, errorText, fileUrl } from './api.js';
@@ -8,7 +8,7 @@ import * as S from './ui/store.js';
 import { stopSound } from './ui/Sounds.jsx';
 import { Component } from './ui/Components.jsx';
 import { COMMANDS, showKeys } from './ui/commands.js';
-import { getSettings } from './ui/settings.js';
+import { getSettings, setSettings, useSettings } from './ui/settings.js';
 import { Button, cx } from './ui/kit.jsx';
 import { getLanguage, t } from './ui/text.js';
 
@@ -46,6 +46,7 @@ const TOPICS = [
     ['Texto transparente e em 3D', 'Selecione o texto. Opacidade fica junto da cor. Em Giro 3D, Pitch inclina o texto para cima ou para baixo e Yaw vira para os lados, como uma placa.'],
     ['Textos e fontes', 'Em Texto, Meus textos, importe fontes TTF, OTF ou WOFF e guarde o estilo de um texto pronto. Clique com o botão direito em um estilo para salvar em arquivo e mandar para outra pessoa.'],
     ['Memes', 'Em Texto, Memes, procure imagens livres ou abra a busca no navegador. A imagem que você salvar pode ser guardada em Meus memes, e em Desenhar você escreve e desenha por cima dela.'],
+    ['GIFs', 'Em Elementos, GIFs, há figurinhas animadas prontas e uma busca por GIFs livres. O GIF entra por cima do vídeo e se repete enquanto o bloco durar: puxe a borda para aumentar. Os que você baixar podem ficar em Meus GIFs.'],
   ]],
   ['captions', 'Legendas', ['legendas'], [
     ['Legenda automática', 'Em Legendas, Criar, escolha o idioma e clique em Legendar a fala. O Whisper ouve o áudio neste computador, sem chave. Se ele errar muito, escolha uma precisão maior.'],
@@ -125,6 +126,30 @@ const withKeys = text => t(text, Object.fromEntries([...text.matchAll(/\{(\w+)\}
 
 const pick = names => names[{ en: 1, es: 2 }[getLanguage()] || 0];
 
+/** The voice of the lesson in the language of the person. Portuguese is in the video; the others are files that follow it. */
+function useVoice(video, voice, source, path) {
+  const speaker = useRef(null); const { volume, muted } = useSettings().lessons; const [silenced, setSilenced] = useState(false); const quiet = muted || silenced || !volume;
+  useEffect(() => {
+    const picture = video.current; if (!picture || !path) return undefined;
+    const sound = voice ? new Audio(fileUrl(voice)) : null; speaker.current = sound; if (sound) sound.preload = 'auto';
+    const follow = () => { if (!sound) return; if (Math.abs(sound.currentTime - picture.currentTime) > 0.18) sound.currentTime = picture.currentTime; sound.playbackRate = picture.playbackRate; };
+    const go = () => { follow(); sound?.play().catch(() => {}); }; const stop = () => { sound?.pause(); follow(); };
+    const events = { playing: go, pause: stop, waiting: stop, seeking: stop, seeked: () => { follow(); if (!picture.paused) go(); }, ratechange: follow, timeupdate: follow, ended: stop };
+    for (const [name, run] of Object.entries(events)) picture.addEventListener(name, run);
+    // A window that has not been touched yet may refuse sound: the lesson starts without it and the button turns it on.
+    let gone = false; picture.play().catch(error => { if (!gone && error.name === 'NotAllowedError') { setSilenced(true); picture.muted = true; picture.play().catch(() => {}); } });
+    return () => { gone = true; for (const [name, run] of Object.entries(events)) picture.removeEventListener(name, run); if (sound) { sound.pause(); sound.removeAttribute('src'); sound.load(); } speaker.current = null; };
+  }, [video, voice, source, path]);
+  useEffect(() => { const picture = video.current; if (!picture) return; const heard = speaker.current; for (const item of [picture, heard]) if (item) { item.volume = volume; item.muted = quiet || (item === picture && Boolean(heard)); } }, [video, volume, quiet, voice, source, path]);
+  return { volume, quiet, change: value => { setSilenced(false); setSettings('lessons', value); } };
+}
+
+/** The speaker: a click silences voice and music, the bar beside it sets how loud they are. */
+function LessonSound({ sound: { volume, quiet, change } }) {
+  const Icon = quiet ? VolumeX : volume < 0.5 ? Volume1 : Volume2; const share = quiet ? 0 : Math.round(volume * 100); const name = quiet ? t('Ativar o som da aula') : t('Silenciar a aula');
+  return <div className="lesson-sound"><Button icon={Icon} kind="tool" aria-label={name} aria-pressed={quiet} title={name} onClick={() => change(quiet ? { muted: false, volume: volume || 0.8 } : { muted: true })}/><input type="range" min="0" max="100" step="5" value={share} style={{ '--from': '0%', '--to': `${share}%` }} aria-label={t('Volume da voz e da música')} title={`${share}%`} onChange={event => change({ volume: event.target.value / 100, muted: event.target.value === '0' })}/></div>;
+}
+
 /** One lesson: the recording and, below it, what is happening at that moment. */
 function Lesson({ lesson, onBack }) {
   const file = `${lesson.id}.mp4`; const path = S.useStore(s => s.lessons?.[file]);
@@ -139,13 +164,14 @@ function Lesson({ lesson, onBack }) {
     if (source.startsWith('blob:')) { setProblem(reason); return; }
     try { setSource(URL.createObjectURL(new Blob([await engine('lesson_bytes', { name: file })], { type: 'video/mp4' }))); } catch (failure) { setProblem(errorText(failure)); }
   };
+  const language = { en: 'en', es: 'es' }[getLanguage()]; const voice = S.useStore(s => language && s.lessons?.[`${lesson.id}.${language}.ogg`]) || null; const sound = useVoice(video, voice, source, path);
   const step = lesson.steps.findLastIndex(([at]) => now >= at - 0.05);
   const go = at => { if (!video.current) return; video.current.currentTime = at + 0.01; video.current.play().catch(() => {}); };
   return <div className="lesson">
-    <header><Button icon={ArrowLeft} kind="tool" aria-label={t('Voltar')} title={t('Voltar')} onClick={onBack}/><h3>{pick(lesson.name)}</h3></header>
+    <header><Button icon={ArrowLeft} kind="tool" aria-label={t('Voltar')} title={t('Voltar')} onClick={onBack}/><h3>{pick(lesson.name)}</h3>{path && !problem && <LessonSound sound={sound}/>}</header>
     {!path ? <div className="lesson-missing"><p>{t('Esta aula ainda não está neste computador.')}</p><Component id="aulas" short/></div>
       : problem ? <div className="lesson-missing"><p>{t('O vídeo está aqui, mas não abriu nesta janela.')}</p><div className="buttons"><Button kind="primary" onClick={() => command('open_lesson', { name: file }).catch(failure => S.fail(t('Não foi possível abrir a aula.'), failure))}>{t('Abrir no reprodutor do Windows')}</Button><Component id="aulas"/></div><small>{problem}</small></div>
-        : source && <video ref={video} key={source} src={source} controls autoPlay muted playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" aria-label={pick(lesson.name)} onTimeUpdate={event => setNow(event.currentTarget.currentTime)} onError={refused}/>}
+        : source && <video ref={video} key={source} src={source} controls playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" aria-label={pick(lesson.name)} onTimeUpdate={event => setNow(event.currentTarget.currentTime)} onError={refused}/>}
     <p className="lesson-now" aria-live="off">{pick(lesson.steps[Math.max(0, step)][1])}</p>
     <ol>{lesson.steps.map(([at, text], index) => <li key={at}><button type="button" className={cx(index === step && 'active')} onClick={() => go(at)}><time>{formatTime(at)}</time><span>{pick(text)}</span></button></li>)}</ol>
   </div>;

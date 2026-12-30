@@ -16,7 +16,21 @@ const MOUSE = `(() => {
   if (document.documentElement) start(); document.addEventListener('DOMContentLoaded', start);
 })()`;
 
-async function film({ id, prepare, act, cover }, { address, media, out, lab }) {
+/** The voices over quiet music. Portuguese goes in the video; the other languages in files of their own. */
+function sound(spoken, length, music, { picture, folder, out, id }) {
+  const run = args => execFileSync('ffmpeg', ['-y', '-v', 'error', ...args]);
+  for (const language of ['pt', 'en', 'es']) {
+    const files = spoken.flatMap(([, part]) => ['-i', part[language][0]]); const voice = path.join(folder, `voz-${language}.wav`);
+    const filter = `${spoken.map(([at], index) => `[${index}]adelay=${Math.round(at * 1000)}:all=1[v${index}]`).join(';')};${spoken.map((_, index) => `[v${index}]`).join('')}amix=${spoken.length}:normalize=0,aresample=48000,highpass=f=70,acompressor=threshold=-20dB:ratio=2:attack=8:release=160,loudnorm=I=-17:TP=-2:LRA=7,aresample=48000,apad,atrim=0:${length.toFixed(2)}[v]`;
+    run([...files, '-filter_complex', filter, '-map', '[v]', '-ac', '1', voice]);
+    // The music rests 10 dB below the voice and steps back a little more while it speaks.
+    const mix = `[1]aresample=48000,loudnorm=I=-27:TP=-8:LRA=7,aresample=48000,afade=t=in:d=1.2,afade=t=out:st=${(length - 1.8).toFixed(2)}:d=1.8[m];[0]aformat=channel_layouts=stereo,asplit[v][k];[m][k]sidechaincompress=threshold=0.02:ratio=2.2:attack=120:release=700[q];[v][q]amix=2:normalize=0:duration=first,alimiter=limit=0.84:level=0[a]`;
+    const to = language === 'pt' ? ['-i', picture, '-filter_complex', mix, '-map', '2:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', '-t', length.toFixed(2), path.join(out, `${id}.mp4`)] : ['-filter_complex', mix, '-map', '[a]', '-c:a', 'libopus', '-b:a', '48k', '-t', length.toFixed(2), path.join(out, `${id}.${language}.ogg`)];
+    run(['-i', voice, '-stream_loop', '-1', '-i', music, ...to]);
+  }
+}
+
+async function film({ id, prepare, act, cover }, { address, media, out, lab, voices, music }) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: 'pt-BR' });
@@ -26,7 +40,11 @@ async function film({ id, prepare, act, cover }, { address, media, out, lab }) {
     await page.addInitScript(() => { window.__escolher = []; });
     await page.route('**/src/lab.js*', async route => { const answer = await route.fetch(); const body = (await answer.text()).replace(/open\(options\)/, 'window.__escolher.shift() ?? null').replace(/save\(options\)/, 'window.__escolher.shift() ?? null'); await route.fulfill({ response: answer, body }); });
     let spot = [640, 380];
-    const steps = []; let began = 0; let until = 0;
+    const steps = []; let began = 0;
+    // The voice: when each part of each line starts and until when it speaks (the longest of the languages).
+    const spoken = []; let parts = []; let until = 0; const clock = () => (Date.now() - began) / 1000;
+    const speak = at => { const part = parts.shift(); spoken.push([at, part]); until = at + Math.max(...Object.values(part).map(([, length]) => length)); };
+    const pause = 0.32;
     const wait = seconds => page.waitForTimeout(seconds * 1000);
     const move = async (x, y, { hurry = 1 } = {}) => {
       const [fromX, fromY] = spot; const far = Math.hypot(x - fromX, y - fromY); const time = Math.min(1000, 280 + far * 0.75) * hurry; const start = Date.now();
@@ -42,7 +60,13 @@ async function film({ id, prepare, act, cover }, { address, media, out, lab }) {
       page, media: name => path.join(media, name), wait,
       choose: (...answers) => page.evaluate(list => window.__escolher.push(...list), answers),
       /** A new caption. The one before stays long enough to be read. */
-      say: async (...texts) => { const rest = until - Date.now(); if (rest > 0) await wait(rest / 1000); const at = Math.max(0, (Date.now() - began) / 1000); steps.push([+at.toFixed(1), texts]); until = Date.now() + 1300 + texts[0].length * 52; await wait(0.6); },
+      say: async (...texts) => {
+        while (parts.length) speak(until + pause);
+        const rest = until + 0.5 - clock(); if (steps.length && rest > 0) await wait(rest);
+        const at = Math.max(0, clock()); parts = [...voices[steps.length]]; steps.push([+at.toFixed(1), texts]); speak(at + (steps.length === 1 ? 0.5 : 0.1)); await wait(0.6);
+      },
+      /** Waits for the voice to reach the next part of its line; `early` moves the hand a little before it. */
+      cue: async (early = 0) => { const at = Math.max(until + pause, clock() - early); const rest = at + early - clock(); if (rest > 0) await wait(rest); speak(at); await wait(0.15); },
       over: async (target, where) => { await move(...await middle(target, where)); },
       click: async (target, where) => { await move(...await middle(target, where)); await wait(0.16); await page.mouse.down(); await wait(0.07); await page.mouse.up(); await wait(0.5); },
       drag: async (from, to) => { await move(...from); await wait(0.25); await page.mouse.down(); await wait(0.15); await move(...to, { hurry: 1.6 }); await wait(0.25); await page.mouse.up(); await wait(0.5); },
@@ -68,14 +92,16 @@ async function film({ id, prepare, act, cover }, { address, media, out, lab }) {
     await screen.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1 });
     began = Date.now();
     await act(kit);
-    const rest = until - Date.now(); if (rest > 0) await wait(rest / 1000); await wait(0.8);
+    while (parts.length) speak(until + pause);
+    const rest = until - clock(); if (rest > 0) await wait(rest); await wait(1.6);
     const end = Date.now(); await screen.send('Page.stopScreencast');
     const length = (end - began) / 1000; const first = began / 1000;
     let list = 'ffconcat version 1.0\n';
     frames.forEach(([at, file], index) => { const from = index ? at : first; const to = index + 1 < frames.length ? frames[index + 1][0] : end / 1000; list += `file '${file}'\nduration ${Math.max(0.001, to - from).toFixed(4)}\n`; });
     fs.writeFileSync(path.join(folder, 'lista.txt'), `${list}file '${frames.at(-1)[1]}'\n`);
     const quiet = ['-y', '-v', 'error'];
-    execFileSync('ffmpeg', [...quiet, '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'lista.txt'), '-vf', 'fps=30,scale=1280:720', '-t', length.toFixed(2), '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-pix_fmt', 'yuv420p', '-crf', '26', '-preset', 'slow', '-g', '90', '-movflags', '+faststart', path.join(out, `${id}.mp4`)]);
+    execFileSync('ffmpeg', [...quiet, '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'lista.txt'), '-vf', 'fps=30,scale=1280:720', '-t', length.toFixed(2), '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-pix_fmt', 'yuv420p', '-crf', '26', '-preset', 'slow', '-g', '90', '-movflags', '+faststart', path.join(folder, 'imagem.mp4')]);
+    sound(spoken, length, music, { picture: path.join(folder, 'imagem.mp4'), folder, out, id });
     execFileSync('ffmpeg', [...quiet, '-ss', (length * (cover ?? 0.5)).toFixed(2), '-i', path.join(out, `${id}.mp4`), '-frames:v', '1', '-vf', 'scale=480:-1', '-q:v', '4', path.join(out, `${id}.jpg`)]);
     console.log(id, `${length.toFixed(1)} s`, `${frames.length} quadros`, `${(fs.statSync(path.join(out, `${id}.mp4`)).size / 1e6).toFixed(2)} MB`);
     return { steps, length: Math.round(length) };

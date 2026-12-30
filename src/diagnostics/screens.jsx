@@ -236,7 +236,7 @@ export async function* screenChecks({ full }, tools) {
     })];
     yield ['Aulas tocam na Ajuda', guarded(['Abrir a Ajuda', 'Abrir cada aula no assunto dela'], async () => {
       const files = await S.loadLessons(); if (!files || !Object.keys(files).some(name => files[name] && name.endsWith('.mp4'))) throw new Skip('As aulas não foram instaladas.');
-      let count = 0; const wrong = []; S.setState({ dialog: { name: 'help', props: {} } }); for (let wait = 0; wait < 60 && !stage.host.querySelector('.settings-nav'); wait += 1) await pause(50);
+      let count = 0; const wrong = []; const heard = getSettings().lessons; setSettings('lessons', { muted: true }); S.setState({ dialog: { name: 'help', props: {} } }); for (let wait = 0; wait < 60 && !stage.host.querySelector('.settings-nav'); wait += 1) await pause(50);
       const topics = () => [...stage.host.querySelectorAll('.settings-nav [role=tab]')];
       for (let topic = 0; topic < topics().length; topic += 1) {
         topics()[topic].click(); await settle(); const total = stage.host.querySelectorAll('.lessons button').length;
@@ -247,7 +247,7 @@ export async function* screenChecks({ full }, tools) {
           count += 1; topics()[topic].click(); await settle();
         }
       }
-      S.setState({ dialog: null }); expect(!wrong.length, wrong.join('\n')); expect(count === LESSONS.length, `${count} aulas na Ajuda, ${LESSONS.length} gravadas.`); return `${count} aulas tocaram, cada uma no seu assunto.`;
+      S.setState({ dialog: null }); setSettings('lessons', heard); expect(!wrong.length, wrong.join('\n')); expect(count === LESSONS.length, `${count} aulas na Ajuda, ${LESSONS.length} gravadas.`); return `${count} aulas tocaram, cada uma no seu assunto.`;
     })];
     yield ['Atalhos sem repetição', async () => { const seen = new Map(); const twice = []; for (const id of Object.keys(COMMANDS)) { const keys = keysOf(id); if (keys && seen.has(keys)) twice.push(`${keys}: ${COMMANDS[id][0]} e ${COMMANDS[seen.get(keys)][0]}`); seen.set(keys, id); } expect(!twice.length, twice.join('\n')); return `${seen.size} atalhos.`; }];
   });

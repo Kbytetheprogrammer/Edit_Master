@@ -6,6 +6,7 @@ import { carry, ownItem, transitionNameOf } from '../core/own.js';
 import * as S from './store.js';
 import { applyLook } from './own.js';
 import { getSettings } from './settings.js';
+import { stickerFile } from './templates.js';
 import { t } from './text.js';
 
 /** Clips that can receive a transition: the ones glued to a previous picture. */
@@ -97,6 +98,12 @@ export function newProgressBar() {
 }
 export const newSticker = symbol => P.newClip('sticker', { name: symbol, symbol, out: 4 });
 
+async function insertSticker({ id, name }, place) {
+  const [media] = await S.importPaths([stickerFile(S.getState().sounds.folder, id)]); if (!media) return;
+  S.patchMedia(media.id, { name, sourceProvider: 'Google', sourceAuthor: 'Noto Animated Emoji, Google', sourceLicense: 'CC BY 4.0', sourceLicenseUrl: 'https://creativecommons.org/licenses/by/4.0/', sourcePageUrl: 'https://googlefonts.github.io/noto-emoji-animation/' });
+  S.insertGif({ ...media, name }, { scale: 38, place });
+}
+
 /** Something from the library arrives at the timeline. Without `place`, goes to the playhead. */
 export function insertPayload(payload, place) {
   const spot = place && { time: place.time, trackId: place.trackId };
@@ -105,6 +112,7 @@ export function insertPayload(payload, place) {
   else if (payload.kind === 'text') S.insert([newText(payload.style)], spot);
   else if (payload.kind === 'shape') S.insert([newShape(payload.id)], spot);
   else if (payload.kind === 'sticker') S.insert([newSticker(payload.symbol)], spot);
+  else if (payload.kind === 'gif') insertSticker(payload, spot);
   else if (payload.kind === 'adjust') S.insert([adjustment()], spot);
   else if (payload.kind === 'transition') applyTransition(payload.id, { at: place?.time });
   else if (payload.kind === 'filter') { if (targetsOf(place).length) applyFilter(payload.id, place); else S.insert([adjustment({ filter: { id: payload.id, amount: 100 } })], spot); }

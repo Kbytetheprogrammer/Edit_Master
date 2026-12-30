@@ -38,7 +38,7 @@ $package = Get-ChildItem $bundle -Filter "*-setup.exe" | Select-Object -First 1
 if (-not $package) { throw "O pacote NSIS não foi gerado em $bundle." }
 
 $app = (Get-Item (Join-Path $Root "src-tauri\target\release\edit-master.exe")).Length + (Get-Bytes $uninstallerDir) +
-  (Get-Bytes (Join-Path $Root "src-tauri\sons")) + (Get-Bytes (Join-Path $Root "src-tauri\modelos")) + (Get-Item (Join-Path $Resources "whisper\whisper-cli.exe")).Length
+  (Get-Bytes (Join-Path $Root "src-tauri\sons")) + (Get-Bytes (Join-Path $Root "src-tauri\modelos")) + (Get-Bytes (Join-Path $Root "src-tauri\figurinhas")) + (Get-Item (Join-Path $Resources "whisper\whisper-cli.exe")).Length
 $sizes = Join-Path $Output "payload.ini"
 [IO.File]::WriteAllLines($sizes, @("Version=$version", "Build=$env:EDIT_MASTER_BUILD", "App=$app",
   "Lessons=$(Get-Bytes (Join-Path $Root 'src-tauri\aulas'))",
