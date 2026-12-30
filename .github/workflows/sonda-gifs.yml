@@ -13,22 +13,21 @@ jobs:
               try:
                   r=u.urlopen(u.Request(a,headers=H),timeout=25); return r.status,(r.read(n) if n else r.read())
               except Exception as e: return str(e)[:80],(e.read()[:300] if hasattr(e,'read') else b'')
-          for w in ['ocean','cat','happy','dance','fire','gato']:
-              T=[]
-              for pg in (1,2):
-                  s,b=get('https://api.openverse.org/v1/images/?'+q.urlencode({'q':w,'page_size':20,'page':pg,'license_type':'commercial,modification','extension':'gif'}))
-                  try: d=json.loads(b)
-                  except Exception: print('##',w,s,b[:200]); continue
-                  print('##',w,s,d.get('result_count'),len(d['results']),sorted({i['source'] for i in d['results']})); T+=['File:'+q.unquote(i['url'].split('/')[-1]) for i in d['results'] if 'upload.wikimedia.org' in i['url']]
-              s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','titles':'|'.join(T),'prop':'imageinfo','iiprop':'url|size|mime|extmetadata|metadata','iiurlwidth':320}))
+          import concurrent.futures as cf
+          for name,ua in [('chrome','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'),('app','video-editor/1.0.1 (desktop application) reqwest/0.12')]:
+            H['User-Agent']=ua
+            for w in ['cat','dance']:
+              s,b=get('https://api.openverse.org/v1/images/?'+q.urlencode({'q':w,'page_size':20,'license_type':'commercial,modification','extension':'gif'}))
               try: d=json.loads(b)
-              except Exception: print('   titles',s,b[:200]); continue
-              P=d.get('query',{}).get('pages',{}); M=0
-              for p in P.values():
-                  i=p.get('imageinfo',[{}])[0]; f=[x['value'] for x in (i.get('metadata') or []) if x['name']=='frameCount']
-                  if f and f[0]>1: M+=1; print('     ',p['title'][:70],i['size'],f)
-              print('   titles',w,s,'pedidos',len(T),'voltaram',len(P),'sem info',sum('imageinfo' not in p for p in P.values()),'movem',M,'continue',list(d.get('continue',{})),d.get('error',{}).get('code'),len(b))
-              s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','generator':'search','gsrsearch':w+' filemime:image/gif','gsrnamespace':6,'gsrlimit':20,'prop':'imageinfo','iiprop':'size'}))
-              print('   busca',s,b[:120]); time.sleep(4)
+              except Exception: print('##',name,w,s); continue
+              T=['File:'+q.unquote(i['url'].split('/')[-1]) for i in d.get('results',[]) if 'upload.wikimedia.org' in i['url']]
+              for width in (320,330):
+                  s,b=get('https://commons.wikimedia.org/w/api.php?'+q.urlencode({'action':'query','format':'json','titles':'|'.join(T),'prop':'imageinfo','iiprop':'url|size','iiurlwidth':width}))
+                  P=[p['imageinfo'][0] for p in json.loads(b)['query']['pages'].values() if 'imageinfo' in p]
+                  def one(i):
+                      s,b=get(i['thumburl']); return s,len(b),b.count(b'\x21\xf9\x04')
+                  with cf.ThreadPoolExecutor(6) as x: R=list(x.map(one,P))
+                  print('##',name,w,width,len(P),'certos',sum(r[0]==200 for r in R),'com movimento',sum(r[2]>1 for r in R),'MB',sum(r[1] for r in R)/1e6, [str(r[0])[:22] for r in R if r[0]!=200][:2]); print('   ',P[0]['thumburl'])
+                  time.sleep(20)
           P
           python3 s.py

@@ -105,9 +105,6 @@ fn opens(kind: &str, extension: &str) -> bool {
     }
 }
 
-/// GIFs that move say so at the start of the file, in the part that asks for the repetition.
-fn moves(bytes: &[u8]) -> bool { bytes.starts_with(b"GIF8") && bytes.windows(11).any(|part| part == b"NETSCAPE2.0") }
-
 /// The Commons tells the frames of each GIF: the still ones and the huge ones stay out. The light ones move in the list too.
 fn only_moving(answer: &mut Value) {
     let Some(pages) = answer.pointer_mut("/query/pages").and_then(Value::as_object_mut) else { return };
@@ -177,6 +174,40 @@ fn from_nasa(answer: &Value, kind: &str) -> Vec<Found> {
     }).filter(|item| item.file.ends_with("collection.json")).collect()
 }
 
+/// The names that the Commons gives to the files of an answer of Openverse.
+fn titles_of(answer: &Value) -> Vec<String> {
+    list(answer, "/results").iter().filter_map(|item| {
+        let file = Url::parse(&text(item, "/url")).ok().filter(|url| url.domain() == Some("upload.wikimedia.org"))?;
+        // Only the `%` marks have to be read: a `+` in the name is a plus.
+        let name = file.path_segments()?.next_back()?.replace('+', "%2B");
+        url::form_urlencoded::parse(name.as_bytes()).next().map(|(name, _)| format!("File:{name}"))
+    }).filter(|name| !name.contains('|')).collect()
+}
+
+/// Openverse finds the GIFs and the Commons, where they are kept, tells in one answer which ones move.
+/// Opening them one by one makes the Wikimedia refuse everything for a while.
+fn gifs_of_openverse(client: &Client, address: &str, words: &str, page: u64, open_use: bool) -> Outcome<Vec<Found>> {
+    // About half of them are still drawings, so each page of ours takes two of theirs.
+    let mut titles: Vec<String> = Vec::new();
+    for number in [page * 2 - 1, page * 2] {
+        let number = number.to_string();
+        let mut query = vec![("q", words), ("page_size", "20"), ("page", &number), ("extension", "gif")];
+        if open_use { query.push(("license_type", "commercial,modification")); }
+        match read_json(client, address, &query) {
+            Ok(answer) => titles.extend(titles_of(&answer)),
+            // After the last page the site answers with an error.
+            Err(error) => if titles.is_empty() && page == 1 { return Err(error) } else { break },
+        }
+    }
+    titles.dedup();
+    if titles.is_empty() { return Ok(Vec::new()); }
+    let names = titles.join("|");
+    let mut answer = read_json(client, "https://commons.wikimedia.org/w/api.php", &[("action", "query"), ("format", "json"), ("titles", &names),
+        ("prop", "imageinfo"), ("iiprop", "url|size|mime|extmetadata|metadata"), ("iiurlwidth", "320")])?;
+    only_moving(&mut answer);
+    Ok(from_commons(&answer, "image"))
+}
+
 fn search_one(source: &str, wanted: &str, words: &str, page: u64, open_use: bool) -> Outcome<Vec<Found>> {
     let client = client(Duration::from_secs(25))?;
     let number = page.to_string();
@@ -186,25 +217,10 @@ fn search_one(source: &str, wanted: &str, words: &str, page: u64, open_use: bool
     match source {
         "openverse" => {
             let address = format!("https://api.openverse.org/v1/{}/", if kind == "image" { "images" } else { "audio" });
+            if gif { return gifs_of_openverse(&client, &address, words, page, open_use); }
             let mut query = vec![("q", words), ("page_size", "20"), ("page", &number)];
             if open_use { query.push(("license_type", "commercial,modification")); }
-            if gif { query.push(("extension", "gif")); }
-            let mut found = from_openverse(&read_json(&client, &address, &query)?, kind);
-            if gif {
-                // Many of them are old still drawings: the start of each file tells.
-                let moving: Vec<bool> = std::thread::scope(|scope| {
-                    let looking: Vec<_> = found.iter().map(|item| { let client = &client; scope.spawn(move || {
-                        let Some(response) = Url::parse(&item.file).ok().and_then(|url| send(client, url).ok()) else { return false };
-                        let mut start = Vec::new();
-                        response.take(4096).read_to_end(&mut start).is_ok() && moves(&start)
-                    }) }).collect();
-                    looking.into_iter().map(|look| look.join().unwrap_or(false)).collect()
-                });
-                let mut moving = moving.into_iter();
-                found.retain(|_| moving.next().unwrap_or(false));
-                for item in &mut found { item.preview_url = item.file.clone(); }
-            }
-            Ok(found)
+            Ok(from_openverse(&read_json(&client, &address, &query)?, kind))
         }
         "commons" => {
             let search = if gif { format!("{words} filemime:image/gif") } else { format!("{words} filetype:{}", if kind == "image" { "bitmap" } else { kind }) };
@@ -220,7 +236,7 @@ fn search_one(source: &str, wanted: &str, words: &str, page: u64, open_use: bool
                 let mut answer = read_json(&client, "https://commons.wikimedia.org/w/api.php", &pairs)?;
                 if cfg!(test) { eprintln!("   commons, pedido {attempt}: {}", answer.to_string().chars().take(500).collect::<String>()); }
                 if let Some(code) = answer.pointer("/error/code").and_then(Value::as_str) {
-                    if attempt == 3 || !["busy", "limit", "lag"].iter().any(|word| code.contains(word)) { return Err("A Wikimedia Commons está ocupada agora. Tente de novo em alguns minutos.".into()); }
+                    if attempt == if gif { 1 } else { 3 } || !["busy", "limit", "lag"].iter().any(|word| code.contains(word)) { return Err("A Wikimedia Commons está ocupada agora. Tente de novo em alguns minutos.".into()); }
                     std::thread::sleep(Duration::from_millis(1500 * (attempt + 1)));
                     continue;
                 }
@@ -272,9 +288,9 @@ fn search(request: SearchRequest) -> Outcome<Value> {
     // One of each source at a time, so that no source buries the others.
     let mut items: Vec<Found> = Vec::new();
     loop {
-        let before = items.len();
-        for column in &mut columns { if let Some(item) = column.next() { if !items.iter().any(|other| other.file == item.file) { items.push(item); } else { continue; } } }
-        if items.len() == before { break; }
+        let mut ended = true;
+        for column in &mut columns { if let Some(item) = column.next() { ended = false; if !items.iter().any(|other| other.file == item.file) { items.push(item); } } }
+        if ended { break; }
     }
     let mut known = lock(&FOUND);
     if known.len() > 2_000 { known.clear(); }
@@ -564,7 +580,8 @@ mod tests {
         only_moving(&mut answer);
         let found = from_commons(&answer, "image");
         assert_eq!(found.iter().map(|item| (item.name.as_str(), item.preview_url.as_str())).collect::<Vec<_>>(), [("G2", "https://u.org/2.gif"), ("G4", "https://u.org/t.gif")]);
-        assert!(moves(b"GIF89a\x01\x00\x21\xff\x0bNETSCAPE2.0\x03") && !moves(b"GIF89a\x01\x00,") && !moves(b"\x89PNG NETSCAPE2.0"));
+        let names = titles_of(&json!({ "results": [{ "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caf%C3%A9_%2B_1%2C2+3.gif" }, { "url": "https://outro.org/b.gif" }] }));
+        assert_eq!(names, ["File:Café_+_1,2+3.gif"]);
     }
 
     /// Asks the real sites. Run with `cargo test -- --ignored sites`.
