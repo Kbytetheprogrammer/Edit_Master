@@ -1692,9 +1692,6 @@ export const WORDS = [
   ["Versão nova", "New version", "Versión nueva"],
   ["Só entram versões assinadas com a chave do projeto.", "Only versions signed with the project key are accepted.", "Solo se aceptan versiones firmadas con la clave del proyecto."],
   ["Avisar quando sair uma versão nova", "Tell me when there is a new version", "Avisar cuando salga una versión nueva"],
-  ["O programa pergunta ao GitHub no máximo duas vezes por dia. Nada seu é enviado.", "The program asks GitHub at most twice a day. Nothing of yours is sent.", "El programa pregunta a GitHub como máximo dos veces al día. No se envía nada tuyo."],
-  ["Baixar sem perguntar", "Download without asking", "Descargar sin preguntar"],
-  ["Usa cerca de 220 MB de internet por versão. Instalar continua sendo com você.", "Uses about 220 MB of internet for each version. Installing is still up to you.", "Usa unos 220 MB de internet por versión. Instalar sigue siendo decisión tuya."],
   ["Instalar de um arquivo", "Install from a file", "Instalar desde un archivo"],
   ["Claude e ChatGPT estão neste computador e podem editar com você.", "Claude and ChatGPT are on this computer and can edit with you.", "Claude y ChatGPT están en este equipo y pueden editar contigo."],
   ["{name} está neste computador e pode editar com você.", "{name} is on this computer and can edit with you.", "{name} está en este equipo y puede editar contigo."],
@@ -1914,6 +1911,9 @@ export const WORDS = [
   ["Passo 4", "Step 4", "Paso 4"],
   ["Qualidade 4", "Quality 4", "Cualidad 4"],
   ["Depois de Iniciar projeto, passe o mouse sobre um modelo para ver a prévia e clique nele. Escolha seus vídeos ou abra com os exemplos e depois arraste cada vídeo da biblioteca para cima do exemplo. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.", "After Start project, hover a template to see the preview and click it. Choose your videos, or open it with the examples and then drag each video from the library over its example. To make your own, build a project and use File, Save as template.", "Después de Iniciar proyecto, pasa el ratón sobre una plantilla para ver la muestra y haz clic. Elige tus videos o ábrela con los ejemplos y luego arrastra cada video de la biblioteca sobre su ejemplo. Para crear la tuya, monta un proyecto y usa Archivo, Guardar como plantilla."],
+  ["O programa pergunta ao GitHub quando abre. Nada seu é enviado.", "The program asks GitHub when it opens. Nothing of yours is sent.", "El programa pregunta a GitHub cuando se abre. No se envía nada tuyo."],
+  ["Baixar sozinho", "Download by itself", "Descargar solo"],
+  ["Usa cerca de 230 MB de internet por versão. Instalar continua sendo com você.", "Uses about 230 MB of internet for each version. Installing is still up to you.", "Usa unos 230 MB de internet por versión. Instalar sigue siendo cosa tuya."],
 ];
 
 /** Messages that come from the engine. `{a}` stands for a part that changes. */

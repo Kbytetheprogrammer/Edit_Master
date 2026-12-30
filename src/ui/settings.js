@@ -30,7 +30,8 @@ export const DEFAULTS = {
   storage: { mediaFolder: '', freeFolder: '' },
   layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
   claude: { on: false },
-  updates: { check: true, download: false, skipped: '' },
+  // `auto` was `download`, off, in 1.0: a new name, so that the new default also reaches who already had the program.
+  updates: { check: true, auto: true, skipped: '' },
   shortcuts: {},
 };
 

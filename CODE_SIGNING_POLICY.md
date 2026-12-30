@@ -18,7 +18,7 @@ Edit Master has no account, no advertising and no usage tracking. Projects and v
 
 | When | Where | What is sent |
 |---|---|---|
-| From version 1.0 on: when the program opens, to look for a new version. It can be turned off in Configurações › Atualizações | GitHub | A request for the latest version. No personal data beyond what any connection shows, such as the IP address |
+| From version 1.0 on: when the program opens, to look for a new version. It can be turned off in Configurações › Atualizações | GitHub | A request for the latest version, and from version 1.0.1 on the download of the new setup, which can be turned off by itself. No personal data beyond what any connection shows, such as the IP address |
 | When you install an optional part or a model, in the setup or in the program | GitHub, Hugging Face, Mozilla models on Google Cloud Storage | A download request |
 | When you search in the Media Hub or for memes | Openverse, Wikimedia Commons, NASA, Imgflip, and Pexels, Pixabay or Freesound if you added a key | The words you typed |
 | When you use an AI service with your own key | The service you chose: OpenAI, Anthropic or Google | What you asked for, plus the audio, video or text the task needs, such as the sound to transcribe |

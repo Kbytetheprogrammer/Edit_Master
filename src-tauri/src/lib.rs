@@ -1783,6 +1783,8 @@ fn come_back(app: &tauri::AppHandle) {
     let _ = window.show();
     let _ = window.unminimize();
     let _ = window.set_focus();
+    // For the program, this is an opening like any other: it looks for a new version again.
+    let _ = tauri::Emitter::emit(app, "janela-de-volta", ());
 }
 
 #[derive(Deserialize)]
