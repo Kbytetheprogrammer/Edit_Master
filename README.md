@@ -29,6 +29,10 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 |---|---|
 | ![Gravar tela](docs/imagens/gravador.webp) | ![Criar miniatura](docs/imagens/miniatura.webp) |
 
+| Modelos de vídeo | Preparar um modelo |
+|---|---|
+| ![Modelos de vídeo](docs/imagens/modelos.webp) | ![Preparar um modelo](docs/imagens/modelo-aberto.webp) |
+
 ## 🎬 Recursos e funcionalidades
 
 ### Edição de vídeo
@@ -129,7 +133,7 @@ Quem aprova cada versão, como o setup é gerado e o que o programa envia pela i
 
 ## 🚧 Estado do projeto
 
-O Edit Master ainda está em desenvolvimento.
+O Edit Master já tem uma versão completa para usar e continua em desenvolvimento.
 
 As funcionalidades passam por implementação, testes e aperfeiçoamento antes de serem consideradas estáveis.
 
@@ -138,12 +142,14 @@ O que já alcançamos:
 - ✅ Motor de renderização próprio, igual no monitor e no arquivo exportado.
 - ✅ Exportação confiável até 4K e 60 FPS.
 - ✅ AI Hub e Media Hub integrados, funcionando sem chave.
-- ✅ Gravação de tela e webcam.
+- ✅ Gravação de tela e webcam, com atalhos à sua escolha.
+- ✅ Modelos de vídeo prontos, com prévia em movimento.
+- ✅ Integração opcional com o Claude e o ChatGPT instalados no computador.
 - ✅ Publicação no YouTube.
-- ✅ Instalador Windows simplificado, com escolha do que instalar.
+- ✅ Instalador Windows próprio e simplificado, com escolha do que instalar.
 - ✅ Interface em português, inglês e espanhol, com aulas em vídeo na Ajuda.
 - ✅ Diagnóstico completo dentro do programa, para achar defeitos.
-- ✅ Atualizações automáticas pelo GitHub.
+- ✅ Atualizações automáticas pelo GitHub, conferidas antes de instalar.
 
 O que vem pela frente:
 - 🎯 Assinatura digital do instalador, para o Windows não mostrar aviso.
