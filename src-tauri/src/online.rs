@@ -289,7 +289,7 @@ fn search(request: SearchRequest) -> Outcome<Value> {
     let mut items: Vec<Found> = Vec::new();
     loop {
         let mut ended = true;
-        for column in &mut columns { if let Some(item) = column.next() { ended = false; if !items.iter().any(|other| other.file == item.file) { items.push(item); } } }
+        for column in &mut columns { if let Some(item) = column.next() { ended = false; if !items.iter().any(|other| other.file == item.file || other.id == item.id) { items.push(item); } } }
         if ended { break; }
     }
     let mut known = lock(&FOUND);
@@ -602,6 +602,14 @@ mod tests {
                 Ok(())
             });
             if let Err(error) = result { failures.push(format!("{source} {kind}: {error}")); }
+        }
+        // What the person sees: both sources together, with more than one word.
+        for words in ["cat", "dance", "gato"] {
+            match search(SearchRequest { query: words.into(), kind: "gif".into(), page: 1, open_use: false }) {
+                Ok(answer) => { eprintln!("busca de GIFs “{words}”: {} itens, avisos {}", list(&answer, "/items").len(), answer["problems"]); if list(&answer, "/items").is_empty() { failures.push(format!("GIFs de {words}: nada")); } }
+                Err(error) => failures.push(format!("GIFs de {words}: {error}")),
+            }
+            std::thread::sleep(Duration::from_secs(5));
         }
         let _ = fs::remove_dir_all(folder);
         assert!(failures.is_empty(), "{failures:#?}");

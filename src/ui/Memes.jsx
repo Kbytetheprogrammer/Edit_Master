@@ -1,5 +1,5 @@
 // Pictures for memes: search on the web, keep the person's own and draw over any of them.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, ExternalLink, Pencil, Plus, Search, X } from 'lucide-react';
 import { command, engine, errorText, fileUrl, longJob } from '../api.js';
 import { openDialog } from '../lab.js';
@@ -35,7 +35,10 @@ export async function pastePicture(file) {
 export const drawOver = (path, name) => S.openPanel('draw', { path, name });
 
 function Tile({ picture, name, note, children, onUse, busy }) {
-  return <li><button type="button" className="meme" disabled={busy} title={note ? `${name}\n${note}` : name} aria-label={t('Colocar {name} na linha do tempo', { name })} onClick={onUse}><img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false}/></button><div><span title={name}>{name}</span>{children}</div></li>;
+  // The sites refuse a few pictures when many are asked at once: they come a moment later.
+  const tries = useRef(0);
+  const again = event => { const image = event.currentTarget; if (++tries.current < 4 && /^https:/.test(picture)) setTimeout(() => { if (image.isConnected) { image.removeAttribute('src'); image.src = picture; } }, 1500 * tries.current); };
+  return <li><button type="button" className="meme" disabled={busy} title={note ? `${name}\n${note}` : name} aria-label={t('Colocar {name} na linha do tempo', { name })} onClick={onUse}><img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={again}/></button><div><span title={name}>{name}</span>{children}</div></li>;
 }
 
 const MOVING = /\.(gif|webp)$/i;
