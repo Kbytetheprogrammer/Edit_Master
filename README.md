@@ -37,7 +37,9 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 |---|---|
 | ![Figurinhas animadas e GIFs](docs/imagens/gifs.webp) | ![Aula narrada na Ajuda](docs/imagens/aula.webp) |
 
-<sub>Figurinhas das imagens: Noto Animated Emoji, do Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).</sub>
+**[🖼️ Ver mais telas na galeria](docs/GALERIA.md)**
+
+<sub>Figurinhas animadas: Noto Animated Emoji, do Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).</sub>
 
 ## 🎬 Recursos e funcionalidades
 
