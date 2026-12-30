@@ -8,6 +8,7 @@ import * as S from './ui/store.js';
 import { stopSound } from './ui/Sounds.jsx';
 import { Component } from './ui/Components.jsx';
 import { COMMANDS, showKeys } from './ui/commands.js';
+import { getSettings } from './ui/settings.js';
 import { Button, cx } from './ui/kit.jsx';
 import { getLanguage, t } from './ui/text.js';
 
@@ -20,12 +21,12 @@ const TOPICS = [
     ['Montar', 'Arraste da biblioteca para a linha do tempo, ou clique no + do arquivo. A faixa Principal junta os clipes sem deixar buraco enquanto o ímã estiver ligado. Solte na linha “Nova camada” para pôr algo por cima.'],
     ['Salvar', 'Salvar grava o projeto e copia as mídias para uma pasta ao lado dele. O programa também guarda uma cópia sozinho de tempos em tempos e oferece recuperar se fechar de repente.'],
     ['Abrir de novo', 'Os últimos projetos ficam em Acesso rápido, no menu principal. Carregar projeto abre qualquer outro arquivo .emproj.'],
-    ['Começar por um modelo', 'Depois de Iniciar projeto, escolha um modelo pronto. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.'],
+    ['Começar por um modelo', 'Depois de Iniciar projeto, passe o mouse sobre um modelo para ver a prévia e clique nele. Escolha seus vídeos ou abra com os exemplos e depois arraste cada vídeo da biblioteca para cima do exemplo. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.'],
     ['Achar qualquer coisa', 'Aperte {search} e escreva o que você quer fazer, como “legenda” ou “tirar o fundo”. O programa mostra a ferramenta e abre o lugar certo.'],
   ]],
   ['record', 'Gravar tela', ['gravar'], [
     ['Começar a gravar', 'Clique em Gravar na biblioteca, ou em Gravar tela no menu principal. Escolha a tela inteira, uma janela, uma área ou só a webcam. Os arquivos ficam na pasta Vídeos, em Edit Master.'],
-    ['Terminar e pausar', 'Ctrl+F9 termina e Ctrl+F10 pausa, mesmo com outro programa na frente. A gravação entra sozinha na linha do tempo.'],
+    ['Terminar e pausar', '{recordKey} começa e termina e {pauseKey} pausa, mesmo com outro programa na frente. As teclas mudam em Atalhos, na janela de gravação. A gravação entra sozinha na linha do tempo.'],
     ['Webcam no canto', 'A webcam é gravada em um arquivo separado e entra em uma camada própria. Depois de gravar você ainda pode mudar o lugar, o tamanho e a forma.'],
     ['Zoom nos cliques', 'O programa anota onde você clicou e aproxima a imagem nesses momentos. O zoom fica em quadros-chave, fáceis de mudar ou apagar. Só vale para gravações feitas aqui.'],
     ['Teleprompter', 'Cole o seu roteiro na janela de gravação. Ele rola enquanto você fala e não aparece no vídeo quando o Edit Master está encolhido.'],
@@ -102,12 +103,12 @@ const TOPICS = [
     ['Temas', 'Em Configurações, Personalização, escolha um tema, crie o seu ou use cantos retos ou redondos. Fontes e papel de parede têm abas próprias.'],
     ['Animações', 'O perfil Completo usa todas as animações. Em Otimização dá para escolher menos, ou desligar.'],
   ]],
-  ['claude', 'Editar com o Claude', [], [
-    ['O que é', 'O Claude, a inteligência artificial da Anthropic, pode mexer no Edit Master deste computador para você. Vem desligado e é opcional.'],
-    ['Como ligar', 'Em Configurações, Claude, ligue Deixar o Claude editar e clique em Instalar no Claude. É preciso ter o Claude para Windows instalado e uma conta.'],
-    ['Como pedir', 'Escreva no Claude o que você quer e diga onde estão os arquivos, por exemplo: “importe os vídeos da pasta Gravações, corte os silêncios, coloque legendas e uma música calma”.'],
-    ['Você continua no comando', 'Cada edição aparece na tela e volta com {undo}. O aviso Claude, no alto, mostra o que ele está fazendo e desliga a integração. Ele não apaga arquivos do computador e cada exportação ganha um nome novo.'],
-    ['Não conectou', 'Deixe a integração ligada, feche o Claude de vez e abra de novo. Se o Edit Master mudar de pasta, clique em Instalar no Claude outra vez.'],
+  ['claude', 'Editar com Claude ou ChatGPT', [], [
+    ['O que é', 'O Claude, da Anthropic, e o ChatGPT, da OpenAI, podem mexer no Edit Master deste computador para você. Vem desligado e é opcional.'],
+    ['Como ligar', 'Em Configurações, Claude e ChatGPT, o programa mostra os que já estão instalados. Clique em Conectar. O Claude pede uma confirmação na janela dele. O ChatGPT precisa ser fechado e aberto de novo.'],
+    ['Como pedir', 'Escreva na conversa o que você quer e diga onde estão os arquivos, por exemplo: “importe os vídeos da pasta Gravações, corte os silêncios, coloque legendas e uma música calma”.'],
+    ['Você continua no comando', 'Cada edição aparece na tela e volta com {undo}. O aviso no alto mostra quem está editando e o que está fazendo, e desliga a integração. O assistente não apaga arquivos do computador e cada exportação ganha um nome novo.'],
+    ['Não conectou', 'Deixe a integração ligada, feche o assistente de vez e abra de novo. Se o Edit Master mudar de pasta, clique em Conectar outra vez.'],
   ]],
   ['slow', 'Está lento', [], [
     ['Perfil Ultra leve', 'Em Configurações, Otimização, escolha o perfil Ultra leve. Ele desliga o que mais pesa na prévia; a exportação continua completa.'],
@@ -118,8 +119,9 @@ const TOPICS = [
   ]],
 ];
 
+const OWN_KEYS = { recordKey: () => getSettings().recorder.keyToggle, pauseKey: () => getSettings().recorder.keyPause };
 /** `{split}` in a text becomes the key that the person uses for that command. */
-const withKeys = text => t(text, Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map(([, id]) => [id, showKeys(id) || t(COMMANDS[id][0])])));
+const withKeys = text => t(text, Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map(([, id]) => [id, OWN_KEYS[id]?.() || showKeys(id) || t(COMMANDS[id][0])])));
 
 const pick = names => names[{ en: 1, es: 2 }[getLanguage()] || 0];
 

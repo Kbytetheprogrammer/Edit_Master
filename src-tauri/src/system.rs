@@ -77,17 +77,17 @@ pub fn find_media_tool(roots: &[PathBuf], relative: &str) -> Option<PathBuf> {
 /// Open a program through the Windows shell. The setup and the uninstaller ask for
 /// administrator rights, which `CreateProcess` (`Command::spawn`) refuses to do.
 #[cfg(target_os = "windows")]
-pub fn shell_execute(program: &Path) -> Result<(), String> {
+pub fn shell_execute(program: &Path, options: &str) -> Result<(), String> {
     let program = plain_path(program.to_path_buf());
-    shell_run(program.as_os_str(), program.parent().unwrap_or(Path::new("")).as_os_str())
+    shell_run(program.as_os_str(), program.parent().unwrap_or(Path::new("")).as_os_str(), options)
 }
 
 /// Open an address in the browser of the person, or a file in the program they use for it.
 #[cfg(target_os = "windows")]
-pub fn shell_open(target: &str) -> Result<(), String> { shell_run(OsStr::new(target), OsStr::new("")) }
+pub fn shell_open(target: &str) -> Result<(), String> { shell_run(OsStr::new(target), OsStr::new(""), "") }
 
 #[cfg(target_os = "windows")]
-fn shell_run(target: &OsStr, folder: &OsStr) -> Result<(), String> {
+fn shell_run(target: &OsStr, folder: &OsStr, options: &str) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "shell32")]
@@ -105,11 +105,12 @@ fn shell_run(target: &OsStr, folder: &OsStr) -> Result<(), String> {
     let wide = |value: &OsStr| value.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
     let file = wide(target);
     let folder = wide(folder);
+    let options = (!options.is_empty()).then(|| wide(OsStr::new(options)));
     let operation = wide(OsStr::new("open"));
     const SW_SHOWNORMAL: i32 = 1;
     // SAFETY: every pointer refers to a NUL-terminated buffer that outlives the call.
     let code = unsafe {
-        ShellExecuteW(std::ptr::null_mut(), operation.as_ptr(), file.as_ptr(), std::ptr::null(), folder.as_ptr(), SW_SHOWNORMAL)
+        ShellExecuteW(std::ptr::null_mut(), operation.as_ptr(), file.as_ptr(), options.as_ref().map_or(std::ptr::null(), |text| text.as_ptr()), folder.as_ptr(), SW_SHOWNORMAL)
     };
     match code {
         code if code > 32 => Ok(()),

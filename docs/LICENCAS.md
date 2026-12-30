@@ -14,7 +14,11 @@
 | [React](https://react.dev) | Interface | MIT |
 | [Lucide](https://lucide.dev) | Ícones | ISC |
 | [Barlow](https://github.com/jpt/barlow) | Fonte da interface | SIL OFL 1.1 |
-| [Anton](https://github.com/googlefonts/AntonFont) | Letreiro do menu principal quando o Windows não tem a Impact | SIL OFL 1.1 |
+| [Anton](https://github.com/googlefonts/AntonFont) | Letreiro do menu principal quando o Windows não tem a Impact, e textos | SIL OFL 1.1 |
+| [Caveat](https://github.com/googlefonts/caveat) e [DM Serif Display](https://github.com/googlefonts/dm-fonts) | Fontes para os textos | SIL OFL 1.1 |
+| [ring](https://github.com/briansmith/ring) | Conferir a assinatura das atualizações | Apache-2.0 e ISC |
+| [toml_edit](https://github.com/toml-rs/toml) | Conectar o ChatGPT sem mexer no resto da configuração dele | MIT ou Apache-2.0 |
+| Imagens e prévias dos modelos | Exemplos dos modelos de vídeo | Feitas por código neste projeto (`tools/modelos`) |
 | Músicas e efeitos sonoros | Biblioteca de sons | CC0 1.0, lista completa em [SONS.md](SONS.md) |
 
 A mídia baixada pelo Media Hub tem a licença indicada em cada resultado. O programa usa a API do Openverse, mas não é feito nem aprovado por ele, pela Wikimedia ou pela NASA.

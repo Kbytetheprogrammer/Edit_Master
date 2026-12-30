@@ -1,5 +1,6 @@
 // Texts, stickers and shapes, drawn on ordinary canvases.
 import { clamp } from '../core/time.js';
+import { fontState } from './fonts.js';
 
 const FALLBACK = 'Inter, "Segoe UI", system-ui, sans-serif';
 export const alpha = (hex, opacity) => `${String(hex).slice(0, 7)}${Math.round(clamp(opacity, 0, 100) * 2.55).toString(16).padStart(2, '0')}`;
@@ -58,7 +59,8 @@ export function drawText(text, frame, scale, state) {
   const lines = layout(text.content || ' ', px);
   if (text.second) lines.push(...layout(text.second, px * 0.72, 1e6).map(line => ({ ...line, second: true })));
   const step = line => line.size * (text.line || 120) / 100;
-  const width = Math.max(1, ...lines.map(line => line.width));
+  // A text with a place of its own keeps the width, so what is aligned to a side does not walk with the words.
+  const width = Math.max(text.block ? limit : 1, ...lines.map(line => line.width));
   const height = lines.reduce((sum, line) => sum + step(line), 0);
   const stroke = text.stroke?.width ? text.stroke.width / 100 * px : 0;
   const { shadow } = text;
@@ -156,7 +158,7 @@ export class DrawingCache {
     const state = clip.text ? textState(clip.text, item.local, clip.out - clip.in, item.reveal) : null;
     const known = this.items.get(item.key);
     const data = clip.text || clip.shape || clip.symbol;
-    const version = `${width}x${height}@${scale}:${state ? `${state.active},${state.letters},${state.words}` : ''}:${this.fonts || 0}`;
+    const version = `${width}x${height}@${scale}:${state ? `${state.active},${state.letters},${state.words}` : ''}:${fontState.loaded}`;
     if (known && known.data === data && known.version.startsWith(`${version}#`)) return known;
     const drawn = clip.text ? drawText(clip.text, frame, scale, state) : clip.shape ? drawShape(clip.shape, frame, scale) : drawSticker(clip.symbol, frame, scale);
     this.count = (this.count || 0) + 1;

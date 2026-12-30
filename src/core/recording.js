@@ -2,6 +2,21 @@
 import { frameSize } from './project.js';
 import { clamp } from './time.js';
 
+const wholeScreen = screen => ({ kind: 'screen', id: screen.id, place: { x: screen.x, y: screen.y, w: screen.w, h: screen.h }, inside: { x: 0, y: 0, w: screen.w, h: screen.h } });
+const windowOf = item => ({ kind: 'window', id: item.id, place: { x: item.x, y: item.y, w: item.w, h: item.h }, inside: { x: 0, y: 0, w: item.w, h: item.h } });
+const partOf = (screen, area) => ({ kind: 'area', id: screen.id, place: { x: screen.x + area.x, y: screen.y + area.y, w: area.w, h: area.h }, inside: area });
+export const readArea = text => { const [x, y, w, h] = String(text).split(',').map(Number); return w >= 32 && h >= 32 && x >= 0 && y >= 0 ? { x, y, w, h } : null; };
+/** What to record, from what the desktop side sees now. `whole` is the screen shown while the area is drawn. */
+export function targetOf({ kind, screen: wanted, area: saved }, { screens = [], windows = [] }, { windowId = null } = {}) {
+  const screen = screens.find(item => String(item.id) === String(wanted) && wanted !== '') || screens.find(item => item.main) || screens[0];
+  const chosen = windows.find(item => item.id === windowId) || windows[0]; // the first is the one in front
+  let area = readArea(saved);
+  if (area && screen && (area.x + area.w > screen.w || area.y + area.h > screen.h)) area = null; // another screen, or another resolution
+  const whole = screen ? wholeScreen(screen) : null;
+  const target = kind === 'window' ? (chosen ? windowOf(chosen) : null) : kind === 'area' ? (screen && area ? partOf(screen, area) : null) : kind === 'screen' ? whole : null;
+  return { screen, chosen, area, whole, target };
+}
+
 /** Files that began at different moments, all cut to the same stretch.
     `streams`: [{ began (ms), duration (s) }]. The first one is the picture that gives the length. */
 export function lineUp(streams) {

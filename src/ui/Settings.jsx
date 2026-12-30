@@ -12,6 +12,8 @@ import { PROFILES, PROFILE_NAMES, SHAPES, allThemes, currentTheme, getSettings, 
 import { openingKind, playOpening } from './opening.js';
 import { contrast } from './themes.js';
 import { ClaudeSetup } from './ClaudeAccess.jsx';
+import { RecorderKeys } from './Recording.jsx';
+import { UpdateState } from './Update.jsx';
 import { COMPONENTS, Component } from './Components.jsx';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
@@ -196,7 +198,7 @@ function pages(settings, search) {
       ['Projetos novos', [choose('Formato', '', editor.ratio, FORMATS.map(([id, name]) => [id, `${t(name)} ${id}`]), ratio => E({ ratio })), choose('Resolução', '', editor.height, [[720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '4K']], height => E({ height: Number(height) })), choose('Quadros por segundo', '', editor.fps, [24, 25, 30, 50, 60].map(value => [value, String(value)]), fps => E({ fps: Number(fps) }))]],
       ['Segurança do trabalho', [choose('Salvar sozinho', 'Vale depois do primeiro salvamento.', editor.autosaveMinutes, [[0, 'Não'], [1, 'A cada minuto'], [3, 'A cada 3 minutos'], [5, 'A cada 5 minutos'], [10, 'A cada 10 minutos']], value => E({ autosaveMinutes: Number(value) })), choose('Versões anteriores guardadas', '', editor.versions, [5, 15, 30, 60].map(value => [value, String(value)]), versions => E({ versions: Number(versions) })), toggle('Perguntar antes de fechar sem salvar', '', editor.confirmClose, confirmClose => E({ confirmClose }))]],
     ]],
-    ['shortcuts', 'Atalhos', Keyboard, ['shortcuts'], [['Atalhos do teclado', [{ label: t('Atalhos do teclado'), full: <Shortcuts search={search}/>, always: true }]]]],
+    ['shortcuts', 'Atalhos', Keyboard, ['shortcuts'], [['Atalhos do teclado', [{ label: t('Atalhos do teclado'), full: <Shortcuts search={search}/>, always: true }]], ['Gravador de tela, com qualquer programa na frente', [{ label: `${t('Gravador de tela')} ${t('Começar e terminar a gravação')} ${t('Pausar e continuar a gravação')}`, full: <RecorderKeys/> }]]]],
     ['power', 'Otimização', Gauge, ['power'], [
       ['Perfil', [{ label: t('Perfil'), full: <div className="profiles">{[['light', PROFILE_NAMES.light, 'Computador fraco. Desliga o que pesa.'], ['balanced', PROFILE_NAMES.balanced, 'Diminui a qualidade só quando precisa.'], ['full', PROFILE_NAMES.full, 'Computador forte. Prévia inteira e todas as animações.']].map(([id, name, about]) => <button type="button" key={id} aria-pressed={power.profile === id} className={cx(power.profile === id && 'active')} onClick={() => setSettings('power', { ...PROFILES[id], profile: id })}><b>{t(name)}</b><small>{t(about)}</small></button>)}</div> }, { label: t('Este computador'), hint: machineText(), control: <Computer/> }]],
       ['Placa de vídeo', [graphics?.cards.length > 0 && { label: t('Placa de vídeo'), full: <Cards/> }, graphics?.cards.length > 1 && row('Placa do monitor', refusal(graphics), <CardChoice/>)]],
@@ -214,19 +216,21 @@ function pages(settings, search) {
     ['components', 'Componentes', Blocks, null, [
       ['Partes que podem ser instaladas a qualquer momento', Object.entries(COMPONENTS).map(([id, [name, about]]) => row(name, about, <Component id={id}/>))],
     ]],
-    ['claude', 'Claude', Bot, null, [
-      ['Claude no Edit Master', [toggle('Deixar o Claude editar', 'O Claude deste computador passa a poder abrir o programa, importar arquivos, montar, legendar e exportar. Cada edição aparece na tela e pode ser desfeita.', settings.claude.on, on => setSettings('claude', { on })),
-        { label: t('O que o Claude recebe'), full: <p className="hint">{t('Os seus arquivos ficam neste computador. O Claude recebe a lista de clipes, os textos do projeto e imagens dos quadros que ele pedir para ver, e isso vai para a sua conta do Claude.')}</p> }]],
-      ['Conectar', [{ label: t('Conectar'), full: <ClaudeSetup/> }]],
+    ['claude', 'Claude e ChatGPT', Bot, null, [
+      ['Neste computador', [{ label: `${t('Conectar')} Claude ChatGPT`, full: <ClaudeSetup/> }]],
+      ['Permissão', [toggle('Deixar os assistentes editarem', 'O Claude e o ChatGPT deste computador, depois de conectados, podem abrir o programa, importar arquivos, montar, legendar e exportar. Cada edição aparece na tela e pode ser desfeita.', settings.claude.on, on => setSettings('claude', { on })),
+        { label: t('O que o assistente recebe'), full: <p className="hint">{t('Os seus arquivos ficam neste computador. O assistente recebe a lista de clipes, os textos do projeto e imagens dos quadros que ele pedir para ver, e isso vai para a sua conta do Claude ou do ChatGPT.')}</p> }]],
     ]],
     ['storage', 'Armazenamento', HardDrive, ['storage'], [
       ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Cópias leves e tratadas', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],
     ]],
     ['language', 'Idioma', Languages, null, [['Idioma', [row('Idioma do programa', '', <Chips label={t('Idioma')} value={settings.language} onChange={language => setSettings('language', language)} options={[['pt-BR', 'Português'], ['en', 'English'], ['es', 'Español']]}/>)]]]],
-    ['updates', 'Atualizações', RefreshCw, null, [['Versão', [row('Versão instalada', '', <Version/>), row('Instalar uma versão nova', 'Escolha o setup que você baixou. Projetos e ajustes continuam.', <Button icon={Download} onClick={update}>{t('Escolher setup')}</Button>)]]]],
+    ['updates', 'Atualizações', RefreshCw, ['updates', ['check', 'download']], [
+      ['Pelo GitHub', [row('Versão nova', 'Só entram versões assinadas com a chave do projeto.', <UpdateState/>), toggle('Avisar quando sair uma versão nova', 'O programa pergunta ao GitHub no máximo duas vezes por dia. Nada seu é enviado.', settings.updates.check, check => setSettings('updates', { check })), settings.updates.check && toggle('Baixar sem perguntar', 'Usa cerca de 220 MB de internet por versão. Instalar continua sendo com você.', settings.updates.download, download => setSettings('updates', { download }))]],
+      ['Versão', [row('Versão instalada', '', <Version/>), row('Instalar de um arquivo', 'Escolha o setup que você baixou. Projetos e ajustes continuam.', <Button icon={Download} onClick={update}>{t('Escolher setup')}</Button>)]]]],
     ['privacy', 'Privacidade', ShieldCheck, null, [['Neste computador', [
       { label: t('Privacidade'), full: <p className="hint">{t('Edição, legendas, tradução, recorte de pessoas e rastreamento são feitos neste computador. O programa só usa a internet para baixar modelos, buscar no Media Hub, publicar no YouTube e nos serviços com chave que você ligar.')}</p> },
-      settings.claude.on && { label: t('Integração com o Claude'), full: <p className="hint">{t('A integração com o Claude está ligada. O que ele recebe está na página Claude.')}</p> },
+      settings.claude.on && { label: t('Claude e ChatGPT'), full: <p className="hint">{t('A integração está ligada. O que o assistente recebe está na página Claude e ChatGPT.')}</p> },
       row('Lista de projetos recentes', '', <Button onClick={() => { S.getState().recents.forEach(item => S.forget(item.path)); S.notify(t('Lista apagada.'), 'ok'); }}>{t('Apagar')}</Button>), row('Relatórios de falhas', 'Ficam só neste computador.', <><Button onClick={() => S.setState({ dialog: null, testing: true })}>{t('Ver')}</Button><Button onClick={() => { clearRuntimeDiagnostics(); S.notify(t('Relatórios apagados.'), 'ok'); }}>{t('Apagar')}</Button></>)]]]],
     ['about', 'Sobre', Info, null, [['Edit Master', [
       { label: t('Sobre'), full: <p className="hint">{t('Editor de vídeo livre e de código aberto, feito para computadores fracos e intermediários.')}</p> }, row('Versão instalada', '', <Version/>), row('Componentes', 'FFmpeg, Whisper.cpp, MediaPipe, Tauri, React e Lucide, cada um com sua licença.', null), row('Diagnóstico completo', 'Procura defeitos no programa inteiro e diz onde estão. Só roda quando você pede.', <Button icon={Cpu} onClick={() => S.setState({ dialog: null, testing: true })}>{t('Abrir')}</Button>), row('Remover do computador', '', <Button icon={AppWindow} onClick={uninstall}>{t('Desinstalar')}</Button>)]]]],

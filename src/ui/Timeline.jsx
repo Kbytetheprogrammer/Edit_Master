@@ -10,6 +10,7 @@ import { menuItem, run, showKeys } from './commands.js';
 import { useSettings } from './settings.js';
 import { Button, Tool, cx, follow, openMenu } from './kit.jsx';
 import { insertPayload } from './payload.js';
+import { chooseForSlot, putInSlot } from './templates.js';
 import { t } from './text.js';
 
 const ICONS = { video: Video, image: ImageIcon, audio: AudioLines, text: Type, sticker: SmilePlus, shape: Shapes, adjust: SlidersHorizontal, compound: Boxes };
@@ -139,6 +140,7 @@ function TrackHead({ track, number, height, simple }) {
 export function clipMenu(event, clip) {
   openMenu(event, [
     menuItem('split'), menuItem('cut'), menuItem('copy'), menuItem('paste'), menuItem('pasteStyle'), menuItem('duplicate'), null,
+    ...(clip.slot ? [[t('Trocar o vídeo deste lugar…'), () => chooseForSlot(clip.id)], null] : []),
     clip.type === 'video' ? menuItem('detach') : undefined, clip.type === 'video' ? menuItem('freeze') : undefined,
     ['video', 'audio', 'compound'].includes(clip.type) ? [clip.muted ? t('Ativar som') : t('Silenciar'), () => S.update({ muted: clip.muted ? undefined : true })] : undefined,
     ...(clip.type === 'compound' ? [menuItem('openCompound'), [t('Desfazer clipe composto'), S.breakApart]] : [menuItem('compound')]), S.getState().selection.length > 1 && clip.type === 'video' ? menuItem('cameras') : undefined,
@@ -329,13 +331,16 @@ export default function Timeline({ simple = false }) {
       const area = lanes.current.getBoundingClientRect();
       const row = rows.find(item => y - area.top >= item.top && y - area.top < item.top + item.height);
       const time = Math.max(0, (x - area.left) / zoom);
+      // Over an example of a template, a picture takes its place.
+      const example = payload.kind === 'media' && payload.ids.length === 1 && row && project.clips.find(clip => clip.track === row.track.id && clip.slot && !clip.slot.own && time >= clip.start && time < endOf(clip));
+      if (example && !row.track.locked && putInSlot(example.id, S.mediaOf(payload.ids[0]))) return;
       const near = snap ? P.snap(time, P.snapPoints(S.getState().project, [], S.now()), reach) : null;
       insertPayload(payload, { time: near ?? time, trackId: row?.track.id || 'new' });
     };
     const target = lanes.current.closest('[data-drop]');
     target.addEventListener('soltar', drop);
     return () => target.removeEventListener('soltar', drop);
-  }, [rows, zoom, snap, reach]);
+  }, [rows, zoom, snap, reach, project]);
 
   const neighbours = useMemo(() => new Set(project.clips.filter(clip => P.PICTURE.has(clip.type) && P.previousNeighbour(project, clip) && P.PICTURE.has(P.previousNeighbour(project, clip).type)).map(clip => clip.id)), [project]);
   const [from, to] = [view[0] - 200, view[1] + 200];

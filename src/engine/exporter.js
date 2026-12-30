@@ -5,6 +5,7 @@ import { clamp } from '../core/time.js';
 import { frameSize, projectEnd } from '../core/project.js';
 import { Renderer } from './renderer.js';
 import { DrawingCache } from './drawing.js';
+import { bundledFonts } from './fonts.js';
 import { stillPictureReady } from './stills.js';
 
 const stop = signal => { if (signal?.aborted) throw new Error('CANCELADO'); };
@@ -99,7 +100,7 @@ export class FrameMaker {
  * `report({ stage, share, seconds })` follows the work; `signal` cancels it.
  */
 export async function exportVideo(project, media, options, report = () => {}, signal = null) {
-  await document.fonts?.ready;
+  await bundledFonts(); await document.fonts?.ready;
   const from = options.from ?? 0;
   const to = Math.min(options.to ?? projectEnd(project), projectEnd(project));
   const length = to - from;

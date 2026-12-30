@@ -6,6 +6,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace EditMaster
@@ -58,6 +60,9 @@ namespace EditMaster
         /// <summary>A pessoa quer esta parte?</summary>
         public bool Wanted = true;
         public double Shown, Fallen;
+        /// <summary>O desenho pronto: apagado e aceso. Só é refeito quando o nome muda.</summary>
+        public Bitmap Dim, Lit;
+        public string Drawn;
 
         public SceneClip(Color tint, int row, float from, float to)
         {
@@ -65,22 +70,43 @@ namespace EditMaster
         }
     }
 
+    /// <summary>
+    /// A cena tem a sua própria linha de execução e a sua própria imagem na memória. A janela pode
+    /// estar trocando de tela, ou o disco ocupado com a instalação, e ela continua no mesmo ritmo.
+    /// Tudo que não muda é desenhado uma vez só; cada quadro apenas copia.
+    /// </summary>
     internal sealed class Scene : Control
     {
         private struct Spark { public double X, Y, Vx, Vy, Turn, Spin, Life; public Color Tint; public float Size; }
 
         private static readonly Color Ink = Color.FromArgb(14, 12, 10);
+        private const float Lower = 28;
+        private static readonly RectangleF Screen_ = new RectangleF(34, 214, 232, 131);
+        private const float Left_ = 29, Wide = 242, Bench = 384, Row = 36;
+
+        private readonly object gate = new object();
         private readonly List<Spark> sparks = new List<Spark>();
         private readonly Random random = new Random(7);
         private readonly bool removing;
-        private readonly double born;
-        private Bitmap backdrop, glow;
+        private readonly Font clipFont = new Font("Segoe UI", 11, FontStyle.Bold, GraphicsUnit.Pixel);
+        private readonly StringFormat clipText = new StringFormat(StringFormatFlags.NoWrap) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.None };
+        private double born;
+        private Surface surface;
+        private Bitmap backdrop, still, largeGlow, smallGlow, brand, asleep, name, shell, bench;
         private double last, sun, playhead, moodSince;
         private double share, wanted;
         private Mood mood = Mood.Waiting;
         public readonly List<SceneClip> Clips = new List<SceneClip>();
-        /// <summary>Quanto tempo o último desenho levou, em segundos.</summary>
-        public double Cost;
+
+        // ---- Ritmo --------------------------------------------------------------------------
+        private Thread worker;
+        private volatile bool running, hidden;
+        private Action beat;
+        private double cost, period = 1 / 60.0;
+        private int every = 1, heavy;
+        private bool simple, clocked;
+        private int late;
+        private double tick;
 
         public Scene(bool removing)
         {
@@ -94,6 +120,115 @@ namespace EditMaster
             sun = removing ? 0.85 : 0.35;
         }
 
+        /// <summary>Janela minimizada: ninguém vê, então nada é desenhado.</summary>
+        public bool Hidden { set { hidden = value; } }
+
+        /// <summary>Começa a animar. <paramref name="everyFrame"/> é chamado a cada quadro, nesta linha de execução.</summary>
+        public void Start(Action everyFrame)
+        {
+            if (worker != null) return;
+            beat = everyFrame;
+            born = last = Motion.Now;
+            period = 1.0 / NativeMethods.RefreshRate(Handle);
+            running = true;
+            NativeMethods.FineClock(true);
+            IntPtr window = Handle;
+            worker = new Thread(delegate() { Live(window); }) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "Cena" };
+            worker.Start();
+        }
+
+        public void Stop()
+        {
+            if (running) NativeMethods.FineClock(false);
+            running = false;
+            if (worker != null && worker != Thread.CurrentThread) worker.Join(1000);
+            worker = null;
+        }
+
+        private void Live(IntPtr window)
+        {
+            while (running)
+            {
+                if (hidden) { Thread.Sleep(60); lock (gate) last = Motion.Now; beat(); continue; }
+                if (Motion.Enabled) for (int i = 0; i < every && running; i++) NextRefresh();
+                else Thread.Sleep(40);
+                if (!running) return;
+                double start = Motion.Now, spent;
+                try
+                {
+                    lock (gate)
+                    {
+                        Step();
+                        Draw_();
+                        spent = Motion.Now - start;
+                        surface.Show(window);
+                        if (stamps != null) { stamps.Add(Motion.Now); work += spent; showing += Motion.Now - start - spent; }
+                    }
+                }
+                catch (Exception problem) { Tools.Log("Cena: " + problem.Message); return; }
+                Pace(spent);
+                beat();
+            }
+        }
+
+        /// <summary>
+        /// Espera a tela ser atualizada, para nunca mostrar meio quadro nem pular um. Em alguns computadores
+        /// (duas placas, acesso remoto, tela desenhada pelo processador) o Windows pode segurar essa espera por
+        /// duas ou três atualizações. Se isso acontecer, quem marca o ritmo é o relógio.
+        /// </summary>
+        private void NextRefresh()
+        {
+            double start = Motion.Now;
+            if (!clocked)
+            {
+                if (NativeMethods.WaitRefresh())
+                {
+                    double waited = Motion.Now - start;
+                    if (waited > 0.001)
+                    {
+                        late = waited > period * 1.5 ? late + 1 : Math.Max(0, late - 1);
+                        if (late >= 6) { clocked = true; tick = Motion.Now; }
+                        return;
+                    }
+                }
+            }
+            tick = Math.Max(tick + period, Motion.Now - period);
+            for (double left = tick - Motion.Now; left > 0.0005; left = tick - Motion.Now) Thread.Sleep(Math.Max(1, (int)(left * 1000)));
+        }
+
+        /// <summary>
+        /// Um ritmo menor e constante parece mais fluido que um maior que falha. Num computador que não
+        /// acompanha, a cena primeiro fica mais simples e só depois passa a pular atualizações, sempre as mesmas.
+        /// </summary>
+        private void Pace(double spent)
+        {
+            cost = cost == 0 ? spent : cost * 0.92 + spent * 0.08;
+            heavy = cost > period * every * 0.6 ? heavy + 1 : 0;
+            if (heavy < 24) return;
+            heavy = 0;
+            if (period * every < 1 / 70.0) every++;
+            else if (!simple) simple = true;
+            else if (period * every < 1 / 24.0) every++;
+        }
+
+        // ---- Medida de fluidez, usada pelo teste --------------------------------------------
+        private List<double> stamps;
+        private double work, showing;
+        public void Watch() { lock (gate) { work = showing = 0; stamps = new List<double>(); } }
+
+        /// <summary>Quadros por segundo, custo do desenho e intervalo entre quadros, em milissegundos.</summary>
+        public double[] Measured()
+        {
+            List<double> seen;
+            double total, shown;
+            lock (gate) { seen = stamps; stamps = null; total = work; shown = showing; }
+            if (seen == null || seen.Count < 10) return null;
+            List<double> gaps = new List<double>();
+            for (int i = 1; i < seen.Count; i++) gaps.Add((seen[i] - seen[i - 1]) * 1000);
+            gaps.Sort();
+            return new double[] { (seen.Count - 1) / (seen[seen.Count - 1] - seen[0]), total * 1000 / seen.Count, gaps[gaps.Count / 2], gaps[(int)(gaps.Count * 0.95)], gaps[gaps.Count - 1], shown * 1000 / seen.Count, every, clocked ? 1 : 0 };
+        }
+
         /// <summary>De 0 a 1. A cena vai até lá suavemente.</summary>
         public double Progress { get { return wanted; } set { wanted = Math.Max(0, Math.Min(1, value)); } }
 
@@ -102,16 +237,21 @@ namespace EditMaster
             get { return mood; }
             set
             {
-                if (mood == value) return;
-                mood = value;
-                moodSince = Motion.Now;
-                if (value == Mood.Working) { share = wanted = 0; foreach (SceneClip clip in Clips) clip.Fallen = 0; }
-                if (value == Mood.Failed) foreach (SceneClip clip in Clips) { clip.Shown = clip.Fallen > 0 ? 0 : clip.Shown; clip.Fallen = 0; }
-                if (value == Mood.Done && !removing && Motion.Enabled) Burst();
+                lock (gate) Change(value);
             }
         }
 
-        public void Advance()
+        private void Change(Mood value)
+        {
+            if (mood == value) return;
+            mood = value;
+            moodSince = Motion.Now;
+            if (value == Mood.Working) { share = wanted = 0; foreach (SceneClip clip in Clips) clip.Fallen = 0; }
+            if (value == Mood.Failed) foreach (SceneClip clip in Clips) { clip.Shown = clip.Fallen > 0 ? 0 : clip.Shown; clip.Fallen = 0; }
+            if (value == Mood.Done && !removing && Motion.Enabled) Burst();
+        }
+
+        private void Step()
         {
             double now = Motion.Now, step = Math.Min(0.1, now - last);
             last = now;
@@ -144,7 +284,6 @@ namespace EditMaster
                 spark.X += spark.Vx * step; spark.Y += spark.Vy * step; spark.Turn += spark.Spin * step;
                 sparks[i] = spark;
             }
-            Invalidate();
         }
 
         private void Burst()
@@ -159,82 +298,173 @@ namespace EditMaster
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { if (backdrop != null) backdrop.Dispose(); if (glow != null) glow.Dispose(); }
+            if (disposing)
+            {
+                Stop();
+                lock (gate)
+                {
+                    Forget();
+                    clipFont.Dispose(); clipText.Dispose();
+                    if (surface != null) surface.Dispose();
+                    surface = null;
+                }
+            }
             base.Dispose(disposing);
         }
 
+        private void Forget()
+        {
+            foreach (Bitmap picture in new Bitmap[] { backdrop, still, largeGlow, smallGlow, brand, asleep, name, shell, bench }) if (picture != null) picture.Dispose();
+            foreach (SceneClip clip in Clips) { if (clip.Dim != null) clip.Dim.Dispose(); if (clip.Lit != null) clip.Lit.Dispose(); clip.Dim = clip.Lit = null; clip.Drawn = null; }
+        }
+
+        /// <summary>O Windows pede a imagem de novo ao descobrir a janela; vai a última que ficou pronta.</summary>
         protected override void OnPaint(PaintEventArgs e)
         {
-            double start = Motion.Now;
-            Graphics g = e.Graphics;
-            if (backdrop == null || backdrop.Size != ClientSize) Prepare();
+            lock (gate)
+            {
+                if (surface == null) Draw_();
+                e.Graphics.CompositingMode = CompositingMode.SourceCopy;
+                e.Graphics.DrawImage(surface.Picture, new Rectangle(0, 0, surface.Width, surface.Height), 0, 0, surface.Width, surface.Height, GraphicsUnit.Pixel);
+            }
+        }
+
+        private void Draw_()
+        {
+            if (surface == null || surface.Width != Math.Max(1, Width) || surface.Height != Math.Max(1, Height)) Prepare();
+            Graphics g = surface.Canvas;
+            double now = Motion.Enabled ? Motion.Now - born : 20;
+            g.ResetTransform();
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.SmoothingMode = SmoothingMode.None;
             g.CompositingMode = CompositingMode.SourceCopy;
-            g.DrawImageUnscaled(backdrop, 0, 0);
+            Put(g, simple ? still : backdrop, 0, 0, 1);
             g.CompositingMode = CompositingMode.SourceOver;
-            float unit = Theme.Scale;
-            double now = Motion.Enabled ? start - born : 20;
-            g.InterpolationMode = InterpolationMode.Low;
-            DrawGlow(g, 150 + 70 * Math.Sin(now * 0.45), 110 + 34 * Math.Cos(now * 0.6), 190);
-            DrawGlow(g, 170 + 90 * Math.Cos(now * 0.32), 520 + 30 * Math.Sin(now * 0.5), 150);
+            if (!simple)
+            {
+                Put(g, largeGlow, Px(150 + 70 * Math.Sin(now * 0.45) - 190), Px(110 + 34 * Math.Cos(now * 0.6) - 190), 1);
+                Put(g, smallGlow, Px(170 + 90 * Math.Cos(now * 0.32) - 150), Px(520 + 30 * Math.Sin(now * 0.5) - 150), 1);
+            }
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.ScaleTransform(unit, unit);
-            g.TranslateTransform(0, 28);
-            DrawBrand(g, now);
+            Place(g);
             DrawMonitor(g, now);
             DrawTimeline(g, now);
+            DrawBrand(g, now);
             DrawSparks(g);
+        }
+
+        private static float Px(double value) { return (float)Math.Round(value * Theme.Scale); }
+        /// <summary>Volta a contar em pixels de desenho.</summary>
+        private static void Place(Graphics g) { g.ResetTransform(); g.ScaleTransform(Theme.Scale, Theme.Scale); g.TranslateTransform(0, Lower); }
+
+        /// <summary>Copia um desenho pronto. A posição é em pixels reais.</summary>
+        private static void Put(Graphics g, Bitmap picture, float x, float y, float alpha)
+        {
+            if (alpha <= 0.004f) return;
+            GraphicsState saved = g.Save();
             g.ResetTransform();
-            Cost = Cost * 0.9 + (Motion.Now - start) * 0.1;
+            if (alpha >= 0.996f) g.DrawImage(picture, new RectangleF(x, y, picture.Width, picture.Height), new RectangleF(0, 0, picture.Width, picture.Height), GraphicsUnit.Pixel);
+            else
+                using (ImageAttributes veil = new ImageAttributes())
+                {
+                    veil.SetColorMatrix(new ColorMatrix { Matrix33 = alpha });
+                    g.DrawImage(picture, new Rectangle((int)Math.Round(x), (int)Math.Round(y), picture.Width, picture.Height), 0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel, veil);
+                }
+            g.Restore(saved);
+        }
+
+        private delegate void Paint_(Graphics g);
+
+        /// <summary>Desenha uma vez, já no tamanho da tela. Largura e altura em pixels de desenho.</summary>
+        private static Bitmap Ready(float width, float height, Paint_ paint)
+        {
+            float unit = Theme.Scale;
+            Bitmap picture = new Bitmap(Math.Max(1, (int)Math.Ceiling(width * unit)), Math.Max(1, (int)Math.Ceiling(height * unit)), PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                g.ScaleTransform(unit, unit);
+                paint(g);
+            }
+            return picture;
         }
 
         private void Prepare()
         {
-            if (backdrop != null) backdrop.Dispose();
-            backdrop = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), PixelFormat.Format32bppPArgb);
-            using (Graphics g = Graphics.FromImage(backdrop))
-            using (LinearGradientBrush brush = new LinearGradientBrush(new Rectangle(0, -1, Width, Height + 2), Color.FromArgb(38, 22, 10), Color.FromArgb(11, 11, 12), 90f))
+            Forget();
+            if (surface != null) surface.Dispose();
+            surface = new Surface(Math.Max(1, Width), Math.Max(1, Height));
+            float unit = Theme.Scale, width = Width / unit, height = Height / unit;
+            largeGlow = Ready(380, 380, delegate(Graphics g) { Glow(g, 380); });
+            smallGlow = Ready(300, 300, delegate(Graphics g) { Glow(g, 300); });
+            backdrop = Ready(width, height, delegate(Graphics g)
             {
-                g.FillRectangle(brush, 0, 0, Width, Height);
-                using (Pen edge = new Pen(Color.FromArgb(44, 38, 32))) g.DrawLine(edge, Width - 1, 0, Width - 1, Height);
-            }
-            if (glow != null) return;
-            glow = new Bitmap(96, 96, PixelFormat.Format32bppPArgb);
-            using (Graphics g = Graphics.FromImage(glow))
+                using (LinearGradientBrush brush = new LinearGradientBrush(new RectangleF(0, -1, width, height + 2), Color.FromArgb(38, 22, 10), Color.FromArgb(11, 11, 12), 90f)) g.FillRectangle(brush, -1, -1, width + 2, height + 2);
+                using (Pen edge = new Pen(Color.FromArgb(44, 38, 32), 1 / unit)) g.DrawLine(edge, width - 1 / unit, 0, width - 1 / unit, height);
+            });
+            still = backdrop.Clone(new Rectangle(0, 0, backdrop.Width, backdrop.Height), PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(still)) { Put(g, largeGlow, Px(-40), Px(-80), 1); Put(g, smallGlow, Px(60), Px(380), 1); }
+            brand = Ready(110, 110, delegate(Graphics g) { g.TranslateTransform(55, 55); Brand(g, 88, 9, false); });
+            asleep = Ready(110, 110, delegate(Graphics g) { g.TranslateTransform(55, 55); Brand(g, 88, 9, true); });
+            name = Ready(300, 44, delegate(Graphics g)
+            {
+                using (Font font = new Font("Segoe UI", 25, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (StringFormat centre = new StringFormat { Alignment = StringAlignment.Center }) g.DrawString("Edit Master", font, Brushes.White, new RectangleF(0, 0, 300, 44), centre);
+            });
+            // A moldura cobre os cantos: recortar a imagem num formato arredondado custaria muito mais.
+            shell = Ready(Screen_.Width + 14, Screen_.Height + 14, delegate(Graphics g)
+            {
+                RectangleF inside = new RectangleF(7, 7, Screen_.Width, Screen_.Height), outside = new RectangleF(2, 2, Screen_.Width + 10, Screen_.Height + 10);
+                using (GraphicsPath edge = Theme.Rounded(outside, 11))
+                using (GraphicsPath ring = new GraphicsPath(FillMode.Alternate))
+                using (GraphicsPath hole = Theme.Rounded(inside, 7))
+                using (SolidBrush brush = new SolidBrush(Color.FromArgb(6, 6, 7)))
+                using (Pen pen = new Pen(Color.FromArgb(66, 60, 54)))
+                {
+                    ring.AddPath(edge, false); ring.AddPath(hole, false);
+                    g.FillPath(brush, ring); g.DrawPath(pen, edge);
+                }
+            });
+            bench = Ready(300, 130, delegate(Graphics g) { g.TranslateTransform(0, 16 - Bench); Lanes(g, 1); });
+        }
+
+        private static void Glow(Graphics g, float side)
+        {
             using (GraphicsPath circle = new GraphicsPath())
             {
-                circle.AddEllipse(0, 0, 96, 96);
+                circle.AddEllipse(0, 0, side, side);
                 using (PathGradientBrush brush = new PathGradientBrush(circle))
                 {
                     brush.CenterColor = Color.FromArgb(74, 255, 122, 0);
                     brush.SurroundColors = new Color[] { Color.FromArgb(0, 255, 122, 0) };
+                    brush.Blend = new Blend(5) { Positions = new float[] { 0, 0.25f, 0.5f, 0.75f, 1 }, Factors = new float[] { 0, 0.07f, 0.27f, 0.58f, 1 } };
                     g.FillPath(brush, circle);
                 }
             }
         }
 
-        private void DrawGlow(Graphics g, double x, double y, double radius)
-        {
-            float unit = Theme.Scale;
-            g.DrawImage(glow, (float)(x - radius) * unit, (float)(y - radius) * unit, (float)radius * 2 * unit, (float)radius * 2 * unit);
-        }
-
         private void DrawBrand(Graphics g, double now)
         {
-            const float size = 88;
             double hop = mood == Mood.Done ? Motion.Now - moodSince : 9;
             float lift = Motion.Enabled ? (float)(3 * Math.Sin(now * 1.5) - (hop < 0.7 ? 26 * Math.Sin(Math.PI * hop / 0.7) : 0)) : 0;
             float tilt = mood == Mood.Failed && Motion.Enabled ? (float)(Math.Sin((Motion.Now - moodSince) * 34) * 7 * Math.Max(0, 1 - (Motion.Now - moodSince) / 0.7)) : 0;
             GraphicsState saved = g.Save();
             g.TranslateTransform(150, 92 + lift);
-            g.RotateTransform(tilt);
-            Brand(g, size, Motion.Enabled ? now : 9, removing && mood == Mood.Done);
+            if (tilt != 0) g.RotateTransform(tilt);
+            bool dim = removing && mood == Mood.Done;
+            if (now < 1.3) Brand(g, 88, now, dim);
+            else
+            {
+                // Meio pixel de cada vez: sem isto o balanço lento anda aos degraus.
+                g.InterpolationMode = InterpolationMode.Bilinear;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                Bitmap picture = dim ? asleep : brand;
+                g.DrawImage(picture, new RectangleF(-55, -55, picture.Width / Theme.Scale, picture.Height / Theme.Scale), new RectangleF(0, 0, picture.Width, picture.Height), GraphicsUnit.Pixel);
+            }
             g.Restore(saved);
-
             float ink = Motion.Out((now - 0.75) / 0.5);
-            using (Font font = new Font("Segoe UI", 25, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (StringFormat centre = new StringFormat { Alignment = StringAlignment.Center })
-            using (SolidBrush brush = new SolidBrush(Motion.Fade(Color.White, ink)))
-                g.DrawString("Edit Master", font, brush, new RectangleF(0, 148 + 10 * (1 - ink), 300, 40), centre);
+            Put(g, name, 0, Px(Lower + 148 + 10 * (1 - ink)), ink);
         }
 
         /// <summary>A marca E.M, montada peça por peça. A origem é o centro.</summary>
@@ -283,34 +513,27 @@ namespace EditMaster
         {
             float open = Motion.Out((now - 0.35) / 0.6);
             if (open <= 0) return;
-            RectangleF area = new RectangleF(34, 214 + 24 * (1 - open), 232, 131);
-            using (GraphicsPath shell = Theme.Rounded(new RectangleF(area.X - 5, area.Y - 5, area.Width + 10, area.Height + 10), 11))
-            {
-                using (SolidBrush brush = new SolidBrush(Motion.Fade(Color.FromArgb(6, 6, 7), open))) g.FillPath(brush, shell);
-                using (Pen pen = new Pen(Motion.Fade(Color.FromArgb(66, 60, 54), open))) g.DrawPath(pen, shell);
-            }
-            using (GraphicsPath screen = Theme.Rounded(area, 7))
-            {
-                GraphicsState saved = g.Save();
-                g.SetClip(screen, CombineMode.Intersect);
-                double day = sun;
-                Color high = Motion.Mix(Color.FromArgb(13, 14, 34), Color.FromArgb(58, 78, 132), day), low = Motion.Mix(Color.FromArgb(34, 24, 48), Color.FromArgb(255, 150, 70), day);
-                using (LinearGradientBrush sky = new LinearGradientBrush(new RectangleF(area.X, area.Y - 1, area.Width, area.Height + 2), Motion.Fade(high, open), Motion.Fade(low, open), 90f)) g.FillRectangle(sky, area);
-                float night = Motion.Clamp(1 - day * 2.2) * open;
-                if (night > 0.02f)
-                    for (int i = 0; i < 26; i++)
-                    {
-                        float x = area.X + (i * 83 % 229) + 2, y = area.Y + (i * 47 % 78) + 3, twinkle = 0.55f + 0.45f * (float)Math.Sin(now * 2 + i * 1.7), side = 1.2f + i % 3 * 0.5f;
-                        using (SolidBrush star = new SolidBrush(Motion.Fade(Color.White, night * twinkle))) g.FillEllipse(star, x, y, side, side);
-                    }
-                float sunX = area.X + 146, sunY = area.Y + 128 - 86 * (float)day;
-                for (int ring = 3; ring >= 0; ring--)
-                    using (SolidBrush brush = new SolidBrush(Motion.Fade(ring == 0 ? Color.FromArgb(255, 232, 178) : Color.FromArgb(255, 176, 84), open * (ring == 0 ? 1 : 0.13))))
-                        g.FillEllipse(brush, sunX - 15 - ring * 9, sunY - 15 - ring * 9, 30 + ring * 18, 30 + ring * 18);
-                Hills(g, area, 82, 24, now * 5, Motion.Fade(Motion.Mix(Color.FromArgb(24, 21, 44), Color.FromArgb(118, 72, 92), day), open));
-                Hills(g, area, 100, 17, now * 11 + 90, Motion.Fade(Motion.Mix(Color.FromArgb(14, 13, 27), Color.FromArgb(58, 38, 56), day), open));
-                g.Restore(saved);
-            }
+            RectangleF area = new RectangleF(Screen_.X, Screen_.Y + 24 * (1 - open), Screen_.Width, Screen_.Height);
+            GraphicsState saved = g.Save();
+            g.SetClip(area, CombineMode.Intersect);
+            double day = sun;
+            Color high = Motion.Mix(Color.FromArgb(13, 14, 34), Color.FromArgb(58, 78, 132), day), low = Motion.Mix(Color.FromArgb(34, 24, 48), Color.FromArgb(255, 150, 70), day);
+            using (LinearGradientBrush sky = new LinearGradientBrush(new RectangleF(area.X, area.Y - 1, area.Width, area.Height + 2), Motion.Fade(high, open), Motion.Fade(low, open), 90f)) g.FillRectangle(sky, area);
+            float night = Motion.Clamp(1 - day * 2.2) * open;
+            if (night > 0.02f)
+                for (int i = 0; i < (simple ? 10 : 26); i++)
+                {
+                    float x = area.X + (i * 83 % 229) + 2, y = area.Y + (i * 47 % 78) + 3, twinkle = 0.55f + 0.45f * (float)Math.Sin(now * 2 + i * 1.7), side = 1.2f + i % 3 * 0.5f;
+                    using (SolidBrush star = new SolidBrush(Motion.Fade(Color.White, night * twinkle))) g.FillEllipse(star, x, y, side, side);
+                }
+            float sunX = area.X + 146, sunY = area.Y + 128 - 86 * (float)day;
+            for (int ring = 3; ring >= 0; ring--)
+                using (SolidBrush brush = new SolidBrush(Motion.Fade(ring == 0 ? Color.FromArgb(255, 232, 178) : Color.FromArgb(255, 176, 84), open * (ring == 0 ? 1 : 0.13))))
+                    g.FillEllipse(brush, sunX - 15 - ring * 9, sunY - 15 - ring * 9, 30 + ring * 18, 30 + ring * 18);
+            Hills(g, area, 82, 24, now * 5, Motion.Fade(Motion.Mix(Color.FromArgb(24, 21, 44), Color.FromArgb(118, 72, 92), day), open));
+            Hills(g, area, 100, 17, now * 11 + 90, Motion.Fade(Motion.Mix(Color.FromArgb(14, 13, 27), Color.FromArgb(58, 38, 56), day), open));
+            g.Restore(saved);
+            Put(g, shell, Px(area.X - 7), Px(Lower + area.Y - 7), open);
         }
 
         private static void Hills(Graphics g, RectangleF area, float height, float wave, double move, Color color)
@@ -326,52 +549,75 @@ namespace EditMaster
             using (SolidBrush brush = new SolidBrush(color)) g.FillPolygon(brush, line.ToArray());
         }
 
+        private static void Lanes(Graphics g, float open)
+        {
+            for (int i = 0; i <= 12; i++)
+                using (Pen pen = new Pen(Motion.Fade(Color.FromArgb(120, 112, 104), open * (i % 3 == 0 ? 0.9 : 0.45)))) g.DrawLine(pen, Left_ + Wide * i / 12, Bench - 14, Left_ + Wide * i / 12, Bench - (i % 3 == 0 ? 6 : 9));
+            for (int i = 0; i < 3; i++)
+                using (GraphicsPath lane = Theme.Rounded(new RectangleF(Left_, Bench + i * Row, Wide * open, Row - 6), 6))
+                using (SolidBrush brush = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillPath(brush, lane);
+        }
+
         private void DrawTimeline(Graphics g, double now)
         {
             float open = Motion.Out((now - 0.5) / 0.6);
             if (open <= 0) return;
-            const float left = 29, width = 242, top = 384, row = 36;
-            for (int i = 0; i <= 12; i++)
-                using (Pen pen = new Pen(Motion.Fade(Color.FromArgb(120, 112, 104), open * (i % 3 == 0 ? 0.9 : 0.45)))) g.DrawLine(pen, left + width * i / 12, top - 14, left + width * i / 12, top - (i % 3 == 0 ? 6 : 9));
-            for (int i = 0; i < 3; i++)
-                using (GraphicsPath lane = Theme.Rounded(new RectangleF(left, top + i * row, width * open, row - 6), 6))
-                using (SolidBrush brush = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillPath(brush, lane);
+            const float left = Left_, width = Wide, top = Bench, row = Row;
+            if (open < 1) Lanes(g, open); else Put(g, bench, 0, Px(Lower + Bench - 16), 1);
 
             bool filling = mood == Mood.Working && !removing;
-            using (Font font = new Font("Segoe UI", 11, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (StringFormat middle = new StringFormat(StringFormatFlags.NoWrap) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.None })
-                foreach (SceneClip clip in Clips)
+            foreach (SceneClip clip in Clips)
+            {
+                float shown = Motion.Clamp(clip.Shown), gone = Motion.Clamp(clip.Fallen);
+                if (shown < 0.02f || gone >= 1) continue;
+                RectangleF area = new RectangleF(left + width * clip.From, top + clip.Row * row, width * (clip.To - clip.From) - 3, row - 6);
+                if (gone > 0)
                 {
-                    float shown = Motion.Clamp(clip.Shown), gone = Motion.Clamp(clip.Fallen);
-                    if (shown < 0.02f || gone >= 1) continue;
-                    RectangleF area = new RectangleF(left + width * clip.From, top + clip.Row * row, width * (clip.To - clip.From) - 3, row - 6);
                     GraphicsState saved = g.Save();
-                    g.TranslateTransform(area.X + area.Width / 2, area.Y + area.Height / 2 - 22 * (1 - shown) + 120 * gone * gone);
+                    g.TranslateTransform(area.X + area.Width / 2, area.Y + area.Height / 2 + 120 * gone * gone);
                     g.RotateTransform(gone * (clip.Row % 2 == 0 ? 34 : -28));
-                    RectangleF box = new RectangleF(-area.Width / 2, -area.Height / 2, area.Width, area.Height);
-                    float ink = shown * (1 - gone);
-                    using (GraphicsPath shape = Theme.Rounded(box, 6))
-                    {
-                        using (SolidBrush brush = new SolidBrush(Motion.Fade(clip.Tint, ink * (filling ? 0.24 : 1)))) g.FillPath(brush, shape);
-                        if (filling)
-                        {
-                            float done = Motion.Clamp((playhead - clip.From) / (clip.To - clip.From));
-                            GraphicsState cut = g.Save();
-                            g.SetClip(new RectangleF(box.X, box.Y, box.Width * done, box.Height), CombineMode.Intersect);
-                            using (SolidBrush brush = new SolidBrush(Motion.Fade(clip.Tint, ink))) g.FillPath(brush, shape);
-                            g.Restore(cut);
-                        }
-                        if (clip.Row == 2) Wave(g, box, ink, clip.From);
-                        using (Pen pen = new Pen(Motion.Fade(Color.White, ink * 0.25))) g.DrawPath(pen, shape);
-                    }
-                    using (SolidBrush brush = new SolidBrush(Motion.Fade(Color.FromArgb(20, 14, 8), ink))) g.DrawString(clip.Name, font, brush, new RectangleF(box.X + 5, box.Y, box.Width + 40, box.Height), middle);
+                    DrawClip(g, clip, new RectangleF(-area.Width / 2, -area.Height / 2, area.Width, area.Height), shown * (1 - gone), 1);
                     g.Restore(saved);
+                    continue;
                 }
+                string label = clip.Name;
+                if (clip.Drawn != label)
+                {
+                    SceneClip one = clip;
+                    RectangleF box = new RectangleF(1, 1, area.Width, area.Height);
+                    if (clip.Dim != null) { clip.Dim.Dispose(); clip.Lit.Dispose(); }
+                    clip.Dim = Ready(area.Width + 2, area.Height + 2, delegate(Graphics to) { DrawClip(to, one, box, 1, 0.24f); });
+                    clip.Lit = Ready(area.Width + 2, area.Height + 2, delegate(Graphics to) { DrawClip(to, one, box, 1, 1); });
+                    clip.Drawn = label;
+                }
+                float x = Px(area.X - 1), y = Px(Lower + area.Y - 1 - 22 * (1 - shown));
+                Put(g, filling ? clip.Dim : clip.Lit, x, y, shown);
+                if (!filling) continue;
+                float done = Motion.Clamp((playhead - clip.From) / (clip.To - clip.From)) * clip.Lit.Width;
+                if (done < 1) continue;
+                GraphicsState before = g.Save();
+                g.ResetTransform();
+                g.SetClip(new RectangleF(x, y, done, clip.Lit.Height), CombineMode.Replace);
+                Put(g, clip.Lit, x, y, shown);
+                g.Restore(before);
+            }
 
             float headX = left + width * Motion.Clamp(playhead);
             using (Pen pen = new Pen(Motion.Fade(Color.White, open), 1.6f)) g.DrawLine(pen, headX, top - 10, headX, top + row * 3 - 2);
             using (SolidBrush brush = new SolidBrush(Motion.Fade(Color.White, open)))
                 g.FillPolygon(brush, new PointF[] { new PointF(headX - 6, top - 18), new PointF(headX + 6, top - 18), new PointF(headX + 6, top - 12), new PointF(headX, top - 6), new PointF(headX - 6, top - 12) });
+        }
+
+        /// <summary>Um pedaço da timeline. <paramref name="light"/> é a força da cor de fundo.</summary>
+        private void DrawClip(Graphics g, SceneClip clip, RectangleF box, float ink, float light)
+        {
+            using (GraphicsPath shape = Theme.Rounded(box, 6))
+            {
+                using (SolidBrush brush = new SolidBrush(Motion.Fade(clip.Tint, ink * light))) g.FillPath(brush, shape);
+                if (clip.Row == 2) Wave(g, box, ink, clip.From);
+                using (Pen pen = new Pen(Motion.Fade(Color.White, ink * 0.25))) g.DrawPath(pen, shape);
+            }
+            using (SolidBrush brush = new SolidBrush(Motion.Fade(Color.FromArgb(20, 14, 8), ink))) g.DrawString(clip.Name, clipFont, brush, new RectangleF(box.X + 5, box.Y, box.Width + 40, box.Height), clipText);
         }
 
         private static void Wave(Graphics g, RectangleF box, float ink, float seed)
@@ -394,6 +640,57 @@ namespace EditMaster
                 using (SolidBrush brush = new SolidBrush(Motion.Fade(spark.Tint, spark.Life * 2))) g.FillRectangle(brush, -spark.Size / 2, -spark.Size / 3, spark.Size, spark.Size * 0.66f);
                 g.Restore(saved);
             }
+        }
+    }
+
+    /// <summary>Uma imagem na memória que o Windows copia direto para a janela, sem conversão.</summary>
+    internal sealed class Surface : IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Header { public int Size, Width, Height; public short Planes, Bits; public int Compression, ImageSize, X, Y, Used, Important; }
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr dc, ref Header header, uint usage, out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr thing);
+        [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int sourceX, int sourceY, uint how);
+        [DllImport("gdi32.dll")] private static extern bool GdiFlush();
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+
+        public readonly int Width, Height;
+        public readonly Bitmap Picture;
+        public readonly Graphics Canvas;
+        private readonly IntPtr memory, section, before;
+
+        public Surface(int width, int height)
+        {
+            Width = width; Height = height;
+            Header header = new Header { Size = 40, Width = width, Height = -height, Planes = 1, Bits = 32 };
+            IntPtr bits;
+            memory = CreateCompatibleDC(IntPtr.Zero);
+            section = CreateDIBSection(memory, ref header, 0, out bits, IntPtr.Zero, 0);
+            if (section == IntPtr.Zero) { DeleteDC(memory); throw new OutOfMemoryException(); }
+            before = SelectObject(memory, section);
+            Picture = new Bitmap(width, height, width * 4, PixelFormat.Format32bppPArgb, bits);
+            Canvas = Graphics.FromImage(Picture);
+        }
+
+        public void Show(IntPtr window)
+        {
+            Canvas.Flush(FlushIntention.Sync);
+            IntPtr screen = GetDC(window);
+            if (screen == IntPtr.Zero) return;
+            BitBlt(screen, 0, 0, Width, Height, memory, 0, 0, 0x00CC0020);
+            ReleaseDC(window, screen);
+            GdiFlush();
+        }
+
+        public void Dispose()
+        {
+            Canvas.Dispose(); Picture.Dispose();
+            SelectObject(memory, before);
+            DeleteObject(section); DeleteDC(memory);
         }
     }
 }

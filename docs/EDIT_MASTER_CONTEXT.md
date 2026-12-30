@@ -146,6 +146,16 @@ Só roda quando alguém pede: Configurações › Sobre, ou Ctrl+Shift+D. Testa 
 - Para desenvolver sem Windows: `cargo run --example bridge -- 1430 /tmp/ponte` dentro de `src-tauri`, e `npm run dev` em outro terminal. A interface abre num navegador comum com o motor de verdade.
 - O que ele não vê está em `LIMITS`, em `src/diagnostics/suite.js`, e aparece em todo relatório. Não prometer que ele acha qualquer bug.
 
+## Decisões da 1.0
+
+- **Modelos** (`src/core/templates.js`): cada modelo é uma função que descreve a montagem inteira. As imagens são *lugares* (`clip.slot`): `fillSlot` faz qualquer arquivo cobrir o seu pedaço da tela com a duração e o movimento do modelo, e `swapSlot` troca todos os clipes do mesmo lugar. Vídeo curto fica mais lento em vez de deixar buraco. Os testes conferem buracos, sobreposição e cobertura em várias proporções.
+- As cenas de exemplo são desenhadas por código (`tools/modelos/cenas.js`) e as prévias são gravadas pelo próprio motor (`tools/modelos/gerar.cjs`) em `src-tauri/modelos`. Mudou um modelo, gere a prévia dele de novo. Os cortes seguem a batida medida nas músicas do programa.
+- A Incursão é nossa versão da tendência: uma cópia virada do mesmo vídeo, com máscara no meio da tela. Não leva música, nome nem marca de terceiros.
+- **Atualização** (`src-tauri/src/updates.rs`): lê `atualizacao.json` da última versão publicada no GitHub, confere a assinatura Ed25519 e o SHA-256 do setup e só então o abre com `/ATUALIZAR`. A chave privada fica no segredo `EDIT_MASTER_SIGNING_KEY`; a pública entra no programa durante o build. Sem o segredo, o build sai com a atualização desligada. O GitHub não devolve pré-lançamento como última versão.
+- **Assistentes** (`src-tauri/src/assistants.rs`): reconhece Claude, ChatGPT e Codex pelas pastas deles. No ChatGPT, escreve só a nossa entrada em `~/.codex/config.toml` e guarda uma cópia do arquivo.
+- **Atalhos do gravador** (`src-tauri/src/hotkeys.rs`): teclas globais do Windows. Fora de uma gravação, só a de começar fica registrada, e a pessoa pode desligar.
+- **Animação do setup** (`installer/Scene.cs`): uma linha de execução própria desenha junto com a tela. `/MEDIR=arquivo` mede os quadros; o teste liga a animação porque o Windows do Actions vem com ela desligada.
+
 ## Instalação e desinstalação
 
 | Arquivo | Função |
@@ -168,8 +178,9 @@ Só roda quando alguém pede: Configurações › Sobre, ou Ctrl+Shift+D. Testa 
 
 ## Próximas prioridades
 
-1. Teste da 0.9.7 pelo responsável num computador real e correção do que aparecer.
-2. 1.0: poucas adições, atualização automática pelo GitHub Releases e assinatura do setup.
+1. Teste da 1.0 pelo responsável num computador real e correção do que aparecer.
+2. Chave de atualização criada pelo responsável e primeira atualização de verdade, de uma versão para a seguinte.
+3. Assinatura do setup pela SignPath, pedida pelo responsável.
 
 ## Critério para declarar 1.0 oficial
 
@@ -185,4 +196,4 @@ Não publicar como estável apenas porque o CI passou. Exigir:
 ---
 
 **Última consolidação deste documento:** 2026-12-29.  
-**Branch de referência:** `claude/project-thread-7nig3r`.
+**Branch de referência:** `claude/project-thread-8kspli`.

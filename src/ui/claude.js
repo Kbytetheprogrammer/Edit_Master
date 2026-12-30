@@ -247,13 +247,13 @@ async function listen() {
       if (lab.on) { await new Promise(resolve => setTimeout(resolve, 1000)); continue; }
       const asked = await engine('claude_wait');
       if (!asked) continue;
-      show({ doing: asked.name });
+      show({ doing: asked.name, who: asked.who });
       const result = await doForClaude(asked.name, asked.input);
       await engine('claude_answer', { id: asked.id, result });
       show({ doing: '', last: asked.name, count: (S.getState().claude?.count || 0) + 1 });
     }
   } catch (error) {
-    show({ ready: false, problem: errorText(error) }); S.fail(t('A integração com o Claude parou.'), error); setSettings('claude', { on: false });
+    show({ ready: false, problem: errorText(error) }); S.fail(t('A integração com os assistentes parou.'), error); setSettings('claude', { on: false });
   }
   await engine('claude_stop').catch(() => {});
   show({ ready: false, doing: '' });

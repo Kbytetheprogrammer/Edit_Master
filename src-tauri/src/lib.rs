@@ -1,10 +1,13 @@
+mod assistants;
 pub mod claude;
 pub mod components;
 pub mod engine;
 pub mod graphics;
+mod hotkeys;
 mod online;
 pub mod recorder;
 mod system;
+mod updates;
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -508,7 +511,7 @@ fn launch_uninstaller(app: tauri::AppHandle) -> Result<(), String> {
             .map(|name| folder.join(name))
             .find(|path| path.is_file())
             .ok_or("O desinstalador não foi encontrado na pasta do aplicativo. Rode o setup novamente para restaurá-lo.")?;
-        system::shell_execute(&uninstaller)?;
+        system::shell_execute(&uninstaller, "")?;
         close_shortly(app);
         Ok(())
     }
@@ -581,7 +584,7 @@ fn launch_local_update(
                 return Err("O instalador mudou desde a verificação. Faça uma nova busca na pasta de atualizações.".into());
             }
         }
-        system::shell_execute(&installer)?;
+        system::shell_execute(&installer, "")?;
         close_shortly(app);
         Ok(())
     }
@@ -592,6 +595,17 @@ fn launch_local_update(
     }
 }
 
+
+/// Run the setup that was downloaded and checked. It waits for this program to close, updates
+/// without asking anything and opens the program again.
+#[tauri::command(async)]
+fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    let (setup, _held) = updates::ready()?;
+    #[cfg(target_os = "windows")]
+    { system::shell_execute(&setup, "/ATUALIZAR")?; close_shortly(app); Ok(()) }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = (app, setup); Err("O programa só se atualiza sozinho no Windows.".into()) }
+}
 
 fn validate_ai_provider(provider: &str) -> Result<(), String> {
     match provider {
@@ -1701,6 +1715,8 @@ fn recorder_window(window: tauri::WebviewWindow, small: bool, width: f64, height
             if mode == "borderless" { window.maximize()?; }
             return apply_window_mode(&window, &mode);
         }
+        // Asked with the keyboard, the program may be minimized behind the one that will be recorded.
+        if window.is_minimized()? { window.unminimize()?; }
         if window.is_fullscreen()? { window.set_fullscreen(false)?; }
         if window.is_maximized()? { window.unmaximize()?; }
         window.set_decorations(false)?;
@@ -1849,11 +1865,17 @@ pub fn run() {
                 // Resting beside the clock the interface does not run; the person should see the edit anyway.
                 if handle.tray_by_id(TRAY).is_some() { let app = handle.clone(); let _ = handle.run_on_main_thread(move || come_back(&app)); }
             }));
+            let handle = app_handle.clone();
+            hotkeys::set_listener(Box::new(move |which| {
+                // Beside the clock the interface is stopped and could not answer.
+                if handle.tray_by_id(TRAY).is_some() { let app = handle.clone(); let _ = handle.run_on_main_thread(move || come_back(&app)); }
+                let _ = tauri::Emitter::emit(&handle, "atalho-do-gravador", which);
+            }));
             components::set_program(library.clone());
             recorder::set_folder(app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
             engine::set_ffmpeg(components::ffmpeg());
             let own_lessons = components::folder().join("aulas");
-            for folder in [&derived, &library.join("sons"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            for folder in [&derived, &library.join("sons"), &library.join("modelos"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
             let _ = append_diagnostic_log(app_handle, &format!("Recursos: {}", components::tools()));
             let options = graphics::prepare(data.join("placa.json"));
@@ -1893,6 +1915,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             launch_uninstaller,
             launch_local_update,
+            install_update,
             engine_call,
             allow_font,
             set_window_mode,

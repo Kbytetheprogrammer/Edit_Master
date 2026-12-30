@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<!-- Nada sai desta página: ela não pode acessar a internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Chave das atualizações do Edit Master</title>
+<style>
+  body { font: 16px/1.55 "Segoe UI", system-ui, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 20px; background: #161616; color: #eee; }
+  h1 { font-size: 26px; } li { margin: 18px 0; } a { color: #ffa24d; } b { color: #fff; }
+  button { font: inherit; padding: 9px 16px; margin: 8px 8px 0 0; border: 1px solid #555; border-radius: 4px; background: #2a2a2a; color: #fff; cursor: pointer; }
+  button:hover { border-color: #ffa24d; } button:disabled { opacity: .45; cursor: default; }
+  .warn { border-left: 3px solid #ffa24d; padding-left: 14px; } code { background: #2a2a2a; padding: 2px 6px; border-radius: 3px; user-select: all; } #said { min-height: 1.6em; color: #9fdc9f; }
+</style>
+<h1>Chave das atualizações do Edit Master</h1>
+<p>Com esta chave, o Edit Master reconhece uma versão feita por você e recusa qualquer outra. É feita uma vez só, neste computador, sem usar a internet.</p>
+<p class="warn">Quem tiver esta chave consegue enviar uma atualização para todo mundo que usa o programa. <b>Não mande para ninguém, nem para mim no chat.</b></p>
+<ol>
+  <li><button id="make">Criar a chave</button></li>
+  <li><b>Guarde uma cópia</b> num pendrive ou num gerenciador de senhas. Se ela se perder, quem já instalou o programa terá de baixar a próxima versão à mão.<br><button id="keep" disabled>Salvar a cópia</button></li>
+  <li><button id="copy" disabled>Copiar a chave</button></li>
+  <li>Abra <a href="https://github.com/Kbytetheprogrammer/Edit_Master/settings/secrets/actions/new" target="_blank" rel="noreferrer">a página de segredos do projeto</a>. Em <b>Name</b> escreva <code>EDIT_MASTER_SIGNING_KEY</code>, em <b>Secret</b> cole a chave e clique em <b>Add secret</b>.</li>
+  <li>Volte aqui e limpe a área de transferência.<br><button id="clear" disabled>Limpar</button></li>
+</ol>
+<p id="said" role="status"></p>
+<script>
+  const $ = id => document.getElementById(id); let key = '';
+  const say = text => { $('said').textContent = text; };
+  const copy = async text => { try { await navigator.clipboard.writeText(text); } catch { const box = document.createElement('textarea'); box.value = text || ' '; document.body.append(box); box.select(); document.execCommand('copy'); box.remove(); } };
+  $('make').onclick = async () => {
+    try {
+      const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
+      key = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))));
+      $('make').disabled = true; for (const id of ['keep', 'copy', 'clear']) $(id).disabled = false;
+      say('Chave criada. Agora salve a cópia.');
+    } catch { say('Este navegador não consegue criar a chave. Abra esta página no Edge, no Chrome ou no Firefox atualizados.'); }
+  };
+  $('keep').onclick = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([key + '\n'], { type: 'text/plain' })); link.download = 'edit-master-chave-das-atualizacoes.txt'; link.click();
+    say('Cópia salva nos seus downloads. Mova para um lugar seguro e apague dali.');
+  };
+  $('copy').onclick = async () => { await copy(key); say('Copiada. Cole na página de segredos do GitHub.'); };
+  $('clear').onclick = async () => { await copy(''); say('Área de transferência limpa. Pode fechar esta página.'); };
+</script>

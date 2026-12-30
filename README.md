@@ -29,6 +29,10 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 |---|---|
 | ![Gravar tela](docs/imagens/gravador.webp) | ![Criar miniatura](docs/imagens/miniatura.webp) |
 
+| Modelos de vídeo | Preparar um modelo |
+|---|---|
+| ![Modelos de vídeo](docs/imagens/modelos.webp) | ![Preparar um modelo](docs/imagens/modelo-aberto.webp) |
+
 ## 🎬 Recursos e funcionalidades
 
 ### Edição de vídeo
@@ -42,12 +46,14 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 - Transições, filtros e efeitos visuais, com opção de importar os seus.
 - Giro em 3D de vídeos, imagens e textos, com Pitch e Yaw.
 - Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
+- 16 modelos de vídeo com prévia em movimento, montados na batida da música: é só colocar os seus vídeos.
 - Projetos salvos e reutilizáveis.
 
 ### Gravação de tela
 - Tela inteira, uma janela, uma área ou só a webcam.
 - Som do computador e microfone.
 - Zoom automático nos cliques e teleprompter.
+- Atalhos à sua escolha, que funcionam com outro programa na frente.
 
 ### Inteligência artificial — AI Hub
 Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
@@ -58,8 +64,8 @@ Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
 - Separação de voz e música.
 - Sugestão de cortes curtos a partir da fala de um vídeo longo.
 
-O Claude edita por você:
-- Integração opcional, desligada por padrão, com o Claude instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
+O Claude e o ChatGPT editam por você:
+- Integração opcional, desligada por padrão, com o Claude ou o ChatGPT instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
 
 Integrações opcionais, para quem tem a própria chave:
 - OpenAI GPT.
@@ -121,9 +127,13 @@ As partes de outros projetos estão em [docs/LICENCAS.md](docs/LICENCAS.md), e a
 
 Queremos incentivar contribuições, melhorias, correções e novas ideias.
 
+### Code signing policy
+
+Quem aprova cada versão, como o setup é gerado e o que o programa envia pela internet: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
 ## 🚧 Estado do projeto
 
-O Edit Master ainda está em desenvolvimento.
+O Edit Master já tem uma versão completa para usar e continua em desenvolvimento.
 
 As funcionalidades passam por implementação, testes e aperfeiçoamento antes de serem consideradas estáveis.
 
@@ -132,14 +142,16 @@ O que já alcançamos:
 - ✅ Motor de renderização próprio, igual no monitor e no arquivo exportado.
 - ✅ Exportação confiável até 4K e 60 FPS.
 - ✅ AI Hub e Media Hub integrados, funcionando sem chave.
-- ✅ Gravação de tela e webcam.
+- ✅ Gravação de tela e webcam, com atalhos à sua escolha.
+- ✅ Modelos de vídeo prontos, com prévia em movimento.
+- ✅ Integração opcional com o Claude e o ChatGPT instalados no computador.
 - ✅ Publicação no YouTube.
-- ✅ Instalador Windows simplificado, com escolha do que instalar.
+- ✅ Instalador Windows próprio e simplificado, com escolha do que instalar.
 - ✅ Interface em português, inglês e espanhol, com aulas em vídeo na Ajuda.
 - ✅ Diagnóstico completo dentro do programa, para achar defeitos.
+- ✅ Atualizações automáticas pelo GitHub, conferidas antes de instalar.
 
 O que vem pela frente:
-- 🎯 Atualizações automáticas pelo GitHub.
 - 🎯 Assinatura digital do instalador, para o Windows não mostrar aviso.
 - 🎯 Mais testes em computadores diferentes, até a versão estável.
 - 🎯 Auditoria de segurança e estabilidade.

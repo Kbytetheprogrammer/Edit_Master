@@ -7,7 +7,13 @@ on:
       - v1.0-beta-integrated
       - claude/edit-master-1.0-polido
       - claude/project-thread-7nig3r
+      - claude/project-thread-8kspli
   workflow_dispatch:
+    inputs:
+      rascunho:
+        description: Criar no GitHub o rascunho da versão, com o setup assinado para a atualização automática
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,14 +23,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A chave particular só passa por trabalhos pequenos como este, que não instalam nada de fora.
+  chave:
+    name: Parte pública da chave de atualização
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publica: ${{ steps.ler.outputs.publica }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: ler
+        env:
+          EDIT_MASTER_SIGNING_KEY: ${{ secrets.EDIT_MASTER_SIGNING_KEY }}
+        run: |
+          chave=$(node tools/atualizacao/assinar.mjs publica)
+          echo "publica=$chave" >> "$GITHUB_OUTPUT"
+          if [ -z "$chave" ]; then echo "::notice::Sem o segredo EDIT_MASTER_SIGNING_KEY, este setup avisa das versões novas mas não se atualiza sozinho."; fi
+
   setup:
     name: Gerar e testar o setup
+    needs: chave
     runs-on: windows-latest
     timeout-minutes: 60
     env:
       # Aparecem em Sobre, para distinguir dois setups da mesma versão.
       EDIT_MASTER_BUILD: ${{ github.run_number }}
       EDIT_MASTER_COMMIT: ${{ github.sha }}
+      EDIT_MASTER_UPDATE_KEY: ${{ needs.chave.outputs.publica }}
 
     steps:
       - uses: actions/checkout@v7
@@ -93,3 +118,32 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 90
+
+  # Só quando alguém pede. A versão fica como rascunho: publicar continua sendo uma decisão de uma pessoa.
+  rascunho:
+    name: Assinar e criar o rascunho da versão
+    if: github.event_name == 'workflow_dispatch' && inputs.rascunho
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pronto
+          merge-multiple: true
+      - name: Assinar o setup
+        env:
+          EDIT_MASTER_SIGNING_KEY: ${{ secrets.EDIT_MASTER_SIGNING_KEY }}
+        run: |
+          versao=$(node -p "require('./package.json').version")
+          echo "VERSAO=$versao" >> "$GITHUB_ENV"
+          setup=$(find pronto -name '*.exe')
+          node tools/atualizacao/assinar.mjs assinar "$setup" "$versao" "$GITHUB_RUN_NUMBER"
+          mkdir arquivos && mv "$setup" "$(dirname "$setup")/atualizacao.json" arquivos/
+      - name: Criar o rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSAO" arquivos/* --draft --target "$GITHUB_SHA" --title "Edit Master $VERSAO" --notes-file "docs/notas/$VERSAO.md"

@@ -7,11 +7,17 @@ import { installRuntimeDiagnosticHandlers, captureRuntimeDiagnostic, reportInter
 import "@fontsource/barlow/latin-400.css";
 import "@fontsource/barlow/latin-500.css";
 import "@fontsource/barlow/latin-600.css";
+import "@fontsource/barlow/latin-700.css";
 import "@fontsource/anton/latin-400.css";
+import "@fontsource/caveat/latin-700.css";
+import "@fontsource/dm-serif-display/latin-400.css";
 import "./ui/ui.css";
 import "./ui/hubs.css";
 import "./ui/motion.css";
 import { openWithAnimation } from "./ui/opening.js";
+import { bundledFonts } from "./engine/fonts.js";
+
+bundledFonts();
 
 installRuntimeDiagnosticHandlers();
 

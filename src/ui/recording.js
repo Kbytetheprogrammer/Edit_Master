@@ -2,14 +2,15 @@
 // the microphone are taken here. A pause closes the files and the return opens others, so each
 // stretch enters the timeline already lined up.
 import { useSyncExternalStore } from 'react';
-import { command, engine, errorText } from '../api.js';
+import { listen } from '@tauri-apps/api/event';
+import { command, desktop, engine, errorText } from '../api.js';
 import { lab } from '../lab.js';
 import { FORMATS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { endOf } from '../core/time.js';
-import { lineUp, ratioOf, zoomKeys } from '../core/recording.js';
+import { lineUp, ratioOf, targetOf, zoomKeys } from '../core/recording.js';
 import * as S from './store.js';
-import { getSettings } from './settings.js';
+import { getSettings, onSettings } from './settings.js';
 import { t } from './text.js';
 
 const IDLE = { stage: 'idle', count: 0, seconds: 0, small: false, stream: null };
@@ -83,8 +84,7 @@ function follow() {
     if (choice.kind === 'camera') return;
     const now = await engine('recorder_state').catch(() => null);
     if (!now || !['recording', 'paused'].includes(state.stage)) return;
-    if (now.asked === 'pause' || (now.asked === 'stop' && state.stage === 'paused')) { if (now.asked === 'pause') pause(); else finish(); }
-    else if (now.asked === 'stop' || (state.stage === 'recording' && !now.recording)) finish();
+    if (state.stage === 'recording' && !now.recording) finish(); else if (now.asked) pressed(now.asked === 'pause' ? 'pause' : 'toggle');
   }, 300);
 }
 
@@ -104,6 +104,50 @@ export async function record(options, target) {
     for (let count = options.countdown; count > 0; count -= 1) { tell({ count }); await wait(1000); if (state.stage !== 'counting') return; }
     await beginPart(); follow();
   } catch (error) { await close(); S.fail(t('Não foi possível gravar.'), error); }
+}
+
+// --- The keys that work with any program in front ------------------------------------------
+// Windows tells about them (hotkeys.rs) and, in a recording, the thread that follows the pointer
+// does too, because another program may own the combination. The same press can arrive twice.
+
+const heard = { toggle: 0, pause: 0 };
+function pressed(which) {
+  if (Date.now() - heard[which] < 900) return;
+  heard[which] = Date.now();
+  if (which === 'pause') { pause(); return; }
+  if (recordingBusy()) finish(); else startAsBefore();
+}
+/** Record what the window of the recorder was set to the last time, without opening it. */
+export async function startAsBefore() {
+  if (recordingBusy() || lab.on || S.getState().testing) return;
+  const options = getSettings().recorder;
+  try {
+    const parts = await engine('components');
+    if (!['gravador', 'ffmpeg'].every(id => parts.find(part => part.id === id)?.installed !== false)) { S.openPanel('recorder'); return; }
+    const { target } = targetOf(options, options.kind === 'camera' ? {} : await engine('recorder_sources'));
+    if (!target && options.kind !== 'camera') { S.openPanel('recorder'); S.notify(options.kind === 'area' ? t('Marque a área uma vez. Depois o atalho grava sempre a mesma.') : t('Escolha o que gravar.')); return; }
+    await record(options, target);
+  } catch (error) { S.fail(t('Não foi possível gravar.'), error); }
+}
+/** Ask for the chosen keys. Outside a recording only the one that starts, and only if the person wants. */
+async function askKeys() {
+  const { keyToggle: toggle, keyPause, anywhere } = getSettings().recorder;
+  const wanted = (S.getState().components || []).find(part => part.id === 'gravador')?.installed !== false;
+  const busy = recordingBusy();
+  try { S.setState({ recorderKeys: await engine('recorder_keys', { toggle, pause: keyPause, anywhere: busy || (anywhere && wanted), anywherePause: busy }) }); } catch { /* the keys of a recording go on through the other way */ }
+}
+export function startKeys() {
+  let last = ''; let line = Promise.resolve();
+  const look = () => {
+    if (lab.on) return;
+    const { keyToggle, keyPause, anywhere } = getSettings().recorder;
+    const now = [keyToggle, keyPause, anywhere, recordingBusy(), (S.getState().components || []).find(part => part.id === 'gravador')?.installed].join();
+    if (now !== last) { last = now; line = line.then(askKeys); }
+  };
+  look(); listeners.add(look);
+  const stops = [onSettings(look), () => listeners.delete(look)];
+  if (desktop) { const heardFrom = listen('atalho-do-gravador', ({ payload }) => { if (!lab.on) pressed(payload); }); stops.push(() => heardFrom.then(stop => stop()).catch(() => {})); }
+  return () => stops.forEach(stop => stop());
 }
 
 async function close() {

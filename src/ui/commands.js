@@ -110,6 +110,13 @@ export function comboOf(event) {
   return [(event.ctrlKey || event.metaKey) && 'Ctrl', event.altKey && 'Alt', event.shiftKey && !symbol && 'Shift', base === '+' ? '=' : base].filter(Boolean).join('+');
 }
 
+/** Same text for keys that go to Windows: the key itself counts, not the symbol it writes. */
+export function globalComboOf(event) {
+  const { code } = event;
+  const name = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5) : /^(F\d+|Pause|ScrollLock|Insert|Home|End|PageUp|PageDown)$/.test(code) ? code : '';
+  return name && [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('+');
+}
+
 export function onKey(event) {
   const { screen, dialog, menu } = S.getState();
   if (dialog || menu || event.defaultPrevented) return;

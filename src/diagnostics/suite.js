@@ -12,6 +12,7 @@ import { suggestCuts } from '../core/highlights.js';
 import { lineUp, zoomKeys } from '../core/recording.js';
 import { shaped } from '../core/shapes.js';
 import { audioPlan } from '../core/scene.js';
+import { TEMPLATES, lengthOf } from '../core/templates.js';
 import { MUSIC, SOUNDS } from '../core/sounds.js';
 import { durationOf, endOf } from '../core/time.js';
 import { findBeats, findSilences, levelsOf } from '../engine/analysis.js';
@@ -157,6 +158,11 @@ const checks = {
       return line;
     }];
     yield ['Músicas e efeitos do programa', async () => { const { folder } = await engine('sounds'); return openAll('audio', [...MUSIC.map(([id, , , , length]) => [join(folder, 'sons', 'musicas', `${id}.ogg`), length]), ...SOUNDS.map(([id, , , , length]) => [join(folder, 'sons', 'efeitos', `${id}.ogg`), length])]); }];
+    yield ['Modelos de vídeo', async () => {
+      const { folder } = await engine('sounds'); const wrong = [];
+      for (const template of TEMPLATES) { const problem = await plays(fileUrl(join(folder, 'modelos', `${template.id}.mp4`)), lengthOf(template)); if (problem) wrong.push(`${template.id}: ${problem}`); }
+      expect(!wrong.length, wrong.join('\n')); return `${TEMPLATES.length} prévias tocaram, com a imagem conferida.`;
+    }];
     yield ['Componentes', async () => { const list = await engine('components'); expect(list.length === 4, `Vieram ${list.length} componentes.`); return list.map(entry => `${entry.id}: ${entry.installed ? 'instalado' : 'não instalado'}`).join(', '); }];
     yield ['Aulas em vídeo', async () => {
       const files = await engine('lessons'); const here = LESSONS.filter(lesson => files[`${lesson.id}.mp4`]);

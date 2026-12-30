@@ -25,11 +25,12 @@ export const DEFAULTS = {
     profile: 'balanced', quality: 'auto', fps: 0, proxies: 'auto', effects: true, cutout: true, stabilize: true, smooth: true, tracking: true, waveforms: true, thumbnails: true, motion: 'normal', undo: 80, background: 'auto', opening: 'auto', openingSound: false,
   },
   video: { format: 'mp4', codec: 'h264', device: 'cpu', quality: 20, rate: 0, height: 1080, fps: 30, volume: 1, microphone: '' },
-  recorder: { kind: 'screen', fps: 30, height: 1080, sound: true, cursor: true, camera: false, cameraId: '', voice: true, shape: 'circle', corner: 'br', zoom: true, small: true, countdown: 3, prompter: false, script: '', pace: 22, letters: 26 },
+  recorder: { kind: 'screen', fps: 30, height: 1080, sound: true, cursor: true, camera: false, cameraId: '', voice: true, shape: 'circle', corner: 'br', zoom: true, small: true, countdown: 3, prompter: false, script: '', pace: 22, letters: 26, keyToggle: 'Ctrl+F9', keyPause: 'Ctrl+F10', anywhere: true, screen: '', area: '' },
   captions: { quality: 'tiny', from: 'pt', to: 'en', second: true },
   storage: { mediaFolder: '', freeFolder: '' },
   layout: { library: 420, inspector: 320, timeline: 280, step: 400 },
   claude: { on: false },
+  updates: { check: true, download: false, skipped: '' },
   shortcuts: {},
 };
 

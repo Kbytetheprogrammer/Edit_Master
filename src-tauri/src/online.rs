@@ -50,6 +50,9 @@ fn read_json(client: &Client, address: &str, query: &[(&str, &str)]) -> Outcome<
     serde_json::from_str(&send(client, url)?.text().map_err(|error| error.to_string())?).map_err(|_| "O site respondeu de um jeito inesperado.".into())
 }
 
+/// One answer of a site, for the other files.
+pub(crate) fn ask_json(address: &str, limit: Duration) -> Outcome<Value> { read_json(&client(limit)?, address, &[]) }
+
 // ---------------------------------------------------------------------------
 // Free media
 // ---------------------------------------------------------------------------
