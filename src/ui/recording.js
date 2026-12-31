@@ -171,7 +171,7 @@ export async function giveUp() {
   if (state.stage === 'saving') return;
   if (state.stage === 'recording') { tell({ stage: 'saving' }); await endPart(false).catch(() => {}); }
   await close();
-  if (parts.length) S.notify(t('O que foi gravado antes da pausa ficou na pasta Vídeos, em Edit Master.'));
+  if (parts.length) S.notify(t('O que foi gravado antes da pausa ficou na pasta dos vídeos.'));
 }
 export async function finish() {
   if (['idle', 'saving'].includes(state.stage)) return;
@@ -231,7 +231,7 @@ export async function place(list, options) {
   S.select(ids.filter(id => P.clipById(S.getState().project, id)).slice(0, 1));
   const start = P.clipById(S.getState().project, ids[0])?.start;
   if (start !== undefined) S.getPlayer()?.seek(start);
-  S.notify(t('Gravação pronta. Os arquivos ficam na pasta Vídeos, em Edit Master.'), 'ok');
+  S.notify(t('Gravação pronta. O arquivo está na pasta dos vídeos.'), 'ok');
 }
 
 /** Zoom in on the clicks of a recording made here. */

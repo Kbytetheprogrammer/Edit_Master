@@ -115,6 +115,7 @@ Var EM_Result
   !endif
   ; As aulas chegam com o editor. Quem não quer fica sem elas e pode instalar pela Ajuda.
   Delete "$INSTDIR\aulas\*.webm"
+  Delete "$INSTDIR\aulas\*.ogg"
   ${If} $EM_Aulas != "1"
     RMDir /r "$INSTDIR\aulas"
   ${EndIf}

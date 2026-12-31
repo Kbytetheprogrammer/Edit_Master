@@ -86,6 +86,10 @@ pub fn shell_execute(program: &Path, options: &str) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 pub fn shell_open(target: &str) -> Result<(), String> { shell_run(OsStr::new(target), OsStr::new(""), "") }
 
+/// Open the folder of a file in the Explorer, with the file selected. A path of Windows never has quotes.
+#[cfg(target_os = "windows")]
+pub fn show_file(path: &Path) -> Result<(), String> { shell_run(OsStr::new("explorer.exe"), OsStr::new(""), &format!("/select,\"{}\"", plain_path(path.to_path_buf()).display())) }
+
 #[cfg(target_os = "windows")]
 fn shell_run(target: &OsStr, folder: &OsStr, options: &str) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;

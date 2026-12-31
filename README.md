@@ -74,7 +74,8 @@ Direto no seu computador, sem chave e sem enviar o vídeo para ninguém:
 - Sugestão de cortes curtos a partir da fala de um vídeo longo.
 
 O Claude e o ChatGPT editam por você:
-- Integração opcional, desligada por padrão, com o Claude ou o ChatGPT instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
+- Integração opcional, desligada por padrão, com o Claude, o Claude Code ou o ChatGPT instalado no seu computador. Você pede em texto e ele importa, corta, legenda e exporta no Edit Master, com tudo aparecendo na tela.
+- O Claude Code também escreve animações, efeitos e transições em código dentro do projeto. O código só desenha no vídeo, sem acesso a arquivos nem à internet.
 
 Integrações opcionais, para quem tem a própria chave:
 - OpenAI GPT.
@@ -101,7 +102,7 @@ As integrações respeitam as licenças e condições de utilização de cada fo
 - Publicação direta no YouTube, com as credenciais de quem publica.
 
 ### Ajuda e atualizações
-- 12 aulas curtas em vídeo dentro do programa, com narração em português, inglês e espanhol, música baixa e botão de volume.
+- 12 aulas curtas em vídeo dentro do programa, narradas e gravadas em português, inglês e espanhol, com música baixa e botão de volume.
 - Atualização automática: o programa procura a versão nova ao abrir, baixa sozinho e instala na abertura seguinte, nunca no meio de uma edição. Cada parte pode ser desligada.
 
 ## ⚡ Desempenho
@@ -158,7 +159,9 @@ O que já alcançamos:
 - ✅ AI Hub e Media Hub integrados, funcionando sem chave.
 - ✅ Gravação de tela e webcam, com atalhos à sua escolha.
 - ✅ Modelos de vídeo prontos, com prévia em movimento.
-- ✅ Integração opcional com o Claude e o ChatGPT instalados no computador.
+- ✅ Integração opcional com o Claude, o Claude Code e o ChatGPT instalados no computador.
+- ✅ Animações em código, prontas ou escritas pelo Claude Code.
+- ✅ Vídeos, arquivos de trabalho e o próprio programa no disco que você escolher.
 - ✅ Publicação no YouTube.
 - ✅ Instalador Windows próprio e simplificado, com escolha do que instalar.
 - ✅ Interface em português, inglês e espanhol, com aulas em vídeo narradas na Ajuda.

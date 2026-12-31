@@ -82,8 +82,6 @@ const playable = (tag, path, seconds) => new Promise(resolve => {
   player.src = fileUrl(path);
 });
 /** Plays a film for real: it must move and show a picture. Knowing the length is not enough, since a player can read the header and refuse the rest. */
-/** How long a sound lasts, or 0 when it does not open. */
-const soundLength = url => new Promise(resolve => { const sound = new Audio(); const timer = setTimeout(() => resolve(0), 8000); const done = value => { clearTimeout(timer); resolve(value); }; sound.preload = 'metadata'; sound.onloadedmetadata = () => done(sound.duration); sound.onerror = () => done(0); sound.src = url; });
 export const plays = (url, seconds) => new Promise(resolve => {
   const player = document.createElement('video'); player.muted = true; player.playsInline = true; player.preload = 'auto';
   Object.assign(player.style, { position: 'fixed', left: '0', bottom: '0', width: '160px', height: '90px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
@@ -177,18 +175,18 @@ const checks = {
     }];
     yield ['Componentes', async () => { const list = await engine('components'); expect(list.length === 4, `Vieram ${list.length} componentes.`); return list.map(entry => `${entry.id}: ${entry.installed ? 'instalado' : 'não instalado'}`).join(', '); }];
     yield ['Aulas em vídeo', async () => {
-      const files = await engine('lessons'); const here = LESSONS.filter(lesson => files[`${lesson.id}.mp4`]);
+      const files = await engine('lessons'); const films = LESSONS.flatMap(({ id, films: spoken }) => Object.entries(spoken).map(([language, film]) => ({ name: language === 'pt' ? id : `${id}.${language}`, length: film.length })));
+      const here = films.filter(film => files[`${film.name}.mp4`]);
       if (!here.length) throw new Skip('As aulas não foram instaladas. Dá para instalar na Ajuda.');
-      expect(here.length === LESSONS.length, `Só ${here.length} de ${LESSONS.length} aulas estão no computador.`);
+      expect(here.length === films.length, `Só ${here.length} de ${films.length} vídeos das aulas estão no computador.`);
       const wrong = [];
-      for (const lesson of here) { const problem = await plays(fileUrl(files[`${lesson.id}.mp4`]), lesson.length); if (problem) wrong.push(`${lesson.id}: ${problem}`); }
-      for (const lesson of here) for (const language of ['en', 'es']) { const path = files[`${lesson.id}.${language}.ogg`]; const length = path ? await soundLength(fileUrl(path)) : 0; if (Math.abs(length - lesson.length) > 1.2) wrong.push(`${lesson.id}, narração em ${language}: ${length.toFixed(1)} s, devia ter ${lesson.length} s.`); }
-      expect(!wrong.length, wrong.join('\n')); return `${here.length} aulas tocaram, com a imagem conferida e a narração em três idiomas.`;
+      for (const film of here) { const problem = await plays(fileUrl(files[`${film.name}.mp4`]), film.length); if (problem) wrong.push(`${film.name}: ${problem}`); if (!files[`${film.name}.jpg`]) wrong.push(`${film.name}: falta a capa.`); }
+      expect(!wrong.length, wrong.join('\n')); return `${LESSONS.length} aulas tocaram em três idiomas, com a imagem conferida.`;
     }];
     yield ['Aula pelo segundo caminho', async () => {
       const files = await engine('lessons'); const lesson = LESSONS.find(entry => files[`${entry.id}.mp4`]); if (!lesson) throw new Skip('As aulas não foram instaladas.');
       const url = URL.createObjectURL(new Blob([await engine('lesson_bytes', { name: `${lesson.id}.mp4` })], { type: 'video/mp4' }));
-      try { const problem = await plays(url, lesson.length); expect(!problem, problem); } finally { URL.revokeObjectURL(url); }
+      try { const problem = await plays(url, lesson.films.pt.length); expect(!problem, problem); } finally { URL.revokeObjectURL(url); }
     }];
     yield ['Placas do computador', async () => { const known = await engine('graphics'); return known.cards.length ? `${known.cards.map(card => `${card.name}${card.dedicated ? ' (dedicada)' : ''}`).join(', ')}; escolha: ${known.choice}.` : 'O Windows não listou nenhuma placa.'; }];
     yield ['Conversão pela placa de vídeo', async () => { const list = await engine('encoders'); return list.map(entry => `${entry.codec} ${entry.device}: ${entry.works ? 'funciona' : `${entry.problem} (${entry.detail})`}`).join('; '); }];

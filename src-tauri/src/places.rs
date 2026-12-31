@@ -282,12 +282,21 @@ fn open(which: &str) -> Outcome<Value> {
     Ok(Value::Null)
 }
 
+/// Show a finished video in the Explorer, already selected.
+fn show(path: &Path) -> Outcome<Value> {
+    if !path.is_absolute() || !path.is_file() { return Err("O arquivo não está mais nessa pasta.".into()); }
+    #[cfg(target_os = "windows")]
+    crate::system::show_file(path)?;
+    Ok(Value::Null)
+}
+
 pub fn call(operation: &str, input: &Value) -> Option<Outcome<Value>> {
     let path = input["path"].as_str().unwrap_or_default();
     Some(match operation {
         "places" => Ok(situation()),
         "place_videos" => choose_videos(path),
         "place_work" => move_work(path, input["job"].as_str()),
+        "place_show" => show(Path::new(path)),
         "place_open" => open(input["which"].as_str().unwrap_or_default()),
         "place_find" => Ok(find(path)),
         _ => return None,
@@ -297,6 +306,18 @@ pub fn call(operation: &str, input: &Value) -> Option<Outcome<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_file_that_exists_is_shown() {
+        assert!(show(Path::new("video.mp4")).is_err());
+        assert!(show(&std::env::temp_dir().join("edit-master-nao-existe.mp4")).is_err());
+        // The Explorer opens for real, so this part runs only on GitHub.
+        if std::env::var_os("GITHUB_ACTIONS").is_some() {
+            let file = std::env::temp_dir().join("Edit Master vídeo pronto.mp4");
+            fs::write(&file, b"x").unwrap();
+            assert!(show(&file).is_ok());
+        }
+    }
 
     #[test]
     fn a_drive_becomes_a_folder_of_ours() {

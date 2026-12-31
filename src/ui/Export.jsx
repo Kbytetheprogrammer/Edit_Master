@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CircleAlert, Image, ListPlus, LoaderCircle, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, FolderOpen, Image, ListPlus, LoaderCircle, X } from 'lucide-react';
 import { saveDialog } from '../lab.js';
-import { errorText, isCancelled } from '../api.js';
+import { engine, errorText, isCancelled } from '../api.js';
 import * as P from '../core/project.js';
 import { formatTime } from '../core/time.js';
 import { FORMATS } from '../core/catalog.js';
@@ -113,7 +113,7 @@ export function ExportForm({ simple, onClose }) {
       <Button onClick={() => stop.current?.abort()}>{t('Cancelar')}</Button></div>;
   }
   if (done) return <div className="export-done"><CheckCircle2 size="2.4em"/><b>{t('Pronto!')}</b><p className="path">{done.path}</p>{done.bytes > 0 && <p className="hint">{`${(done.bytes / 1_000_000).toFixed(1)} MB`}</p>}
-    <div className="buttons">{(done.kind === 'mp4' || done.kind === 'mov') && <Button kind="primary" onClick={() => S.openPanel('youtube', { path: done.path })}>{t('Publicar no YouTube')}</Button>}<Button onClick={() => setDone(null)}>{t('Exportar de novo')}</Button>{onClose && <Button onClick={onClose}>{t('Fechar')}</Button>}</div></div>;
+    <div className="buttons">{(done.kind === 'mp4' || done.kind === 'mov') && <Button kind="primary" onClick={() => S.openPanel('youtube', { path: done.path })}>{t('Publicar no YouTube')}</Button>}<Button icon={FolderOpen} onClick={() => engine('place_show', { path: done.path }).catch(error => S.fail(t('Não foi possível abrir a pasta.'), error))}>{t('Abrir a pasta')}</Button><Button onClick={() => setDone(null)}>{t('Exportar de novo')}</Button>{onClose && <Button onClick={onClose}>{t('Fechar')}</Button>}</div></div>;
 
   const kinds = [['mp4', 'MP4'], ...(simple ? [] : [['mov', 'MOV']]), ['gif', 'GIF'], ['audio', 'Só o som'], ['still', 'Foto']];
   const facts = kind === 'still' ? `${width}×${height}` : kind === 'audio' ? formatTime(seconds) : [formatTime(seconds), movie && t('cerca de {n}', { n: estimate({ width, height, fps, quality: options.quality, rate, codec, seconds }) })].filter(Boolean).join(', ');

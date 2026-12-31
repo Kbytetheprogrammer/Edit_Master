@@ -45,7 +45,7 @@ export function Turn3d({ clip, simple }) {
     <Param clip={clip} name="pitch" simple={simple} min={-limit} max={limit}/><Param clip={clip} name="yaw" simple={simple} min={-limit} max={limit}/>
     <p className="hint">{t('Pitch inclina para cima e para baixo. Yaw vira para os lados.')}</p></Section>;
 }
-const CropBox = ({ clip }) => <Section title={t('Recortar')} open={['cropL', 'cropR', 'cropT', 'cropB'].some(name => clip.p[name] || clip.kf?.[name])} action={<Tool icon={Crop} label={t('Tirar o recorte')} onClick={cleared(['cropL', 'cropR', 'cropT', 'cropB'])}/>}>{['cropL', 'cropR', 'cropT', 'cropB'].map(name => <Param key={name} clip={clip} name={name}/>)}</Section>;
+const CropBox = ({ clip }) => <Section title={t('Recorte')} open={['cropL', 'cropR', 'cropT', 'cropB'].some(name => clip.p[name] || clip.kf?.[name])} action={<Tool icon={Crop} label={t('Tirar o recorte')} onClick={cleared(['cropL', 'cropR', 'cropT', 'cropB'])}/>}>{['cropL', 'cropR', 'cropT', 'cropB'].map(name => <Param key={name} clip={clip} name={name}/>)}</Section>;
 
 const NEW_MASK = { type: 'circle', x: 0, y: 0, w: 60, h: 60, rotation: 0, feather: 8, invert: false };
 function Mask({ clip }) {

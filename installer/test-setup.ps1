@@ -56,8 +56,8 @@ foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.e
 Assert (@(Get-ChildItem "$Folder\sons" -Filter *.ogg -Recurse).Count -eq 194) "músicas e efeitos instalados"
 Assert ((@(Get-ChildItem "$Folder\modelos" -Filter *.mp4).Count -eq 16) -and (@(Get-ChildItem "$Folder\modelos" -Filter *.jpg).Count -eq 32)) "modelos de vídeo instalados"
 Assert (@(Get-ChildItem "$Folder\figurinhas" -Filter *.webp).Count -eq 69) "figurinhas animadas instaladas"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "aulas em vídeo instaladas"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.ogg).Count -eq 24) "narração das aulas em inglês e espanhol"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 36) "12 aulas em vídeo, em três idiomas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.jpg).Count -eq 36) "capas das aulas em três idiomas"
 Assert (Test-Path "$Folder\componentes\whisper-cli.exe") "o Whisper pode ser instalado depois, dentro do programa"
 Assert ((Test-Path $StartMenu) -and (Test-Path $Desktop)) "atalhos do menu Iniciar e da área de trabalho"
 $entry = Get-ItemProperty $Key
@@ -181,7 +181,7 @@ Install @()
 Assert (-not (Test-Path (Join-Path $Folder "resources")) -and -not (Test-Path "$Folder\aulas")) "o que foi recusado não voltou sozinho"
 Install @("/FFMPEG", "/LESSONS")
 Assert ((Test-Path "$Folder\resources\ffmpeg\ffmpeg.exe") -and -not (Test-Path "$Folder\resources\whisper")) "só o FFmpeg voltou quando foi pedido"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "as aulas voltaram quando foram pedidas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 36) "as aulas voltaram quando foram pedidas"
 
 Write-Host "`n== O programa se atualiza e volta sozinho =="
 # É o que o botão Atualizar faz: chama o setup com o editor ainda aberto e só depois fecha.
@@ -247,6 +247,11 @@ Assert ($code -eq 0 -and $prints.Count -eq 25) ("{0} prints em {1:N0}s (código 
 Add-Type -AssemblyName System.Drawing
 foreach ($print in $prints) { $imagem = [Drawing.Image]::FromFile($print.FullName); $tamanho = "$($imagem.Width)x$($imagem.Height)"; $imagem.Dispose(); if ($tamanho -ne "3200x1800") { throw "FALHOU: $($print.Name) saiu com $tamanho" } }
 Write-Host "ok  todas com 3200x1800"
+# TEMPORARIO: a folha de contato das prints vai no registro para conferir de longe
+try { $folha = New-Object Drawing.Bitmap 2400, 1350; $g = [Drawing.Graphics]::FromImage($folha); $g.InterpolationMode = "HighQualityBicubic"; $n = 0
+foreach ($print in ($prints | Sort-Object Name)) { $imagem = [Drawing.Image]::FromFile($print.FullName); $g.DrawImage($imagem, ($n % 5) * 480, [Math]::Floor($n / 5) * 270, 480, 270); $imagem.Dispose(); $n++ }
+$g.Dispose(); $memoria = New-Object IO.MemoryStream; $jpg = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq "image/jpeg"; $modo = New-Object Drawing.Imaging.EncoderParameters 1; $modo.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 70L
+$folha.Save($memoria, $jpg, $modo); $texto = [Convert]::ToBase64String($memoria.ToArray()); for ($i = 0; $i -lt $texto.Length; $i += 3000) { Write-Host ("FOLHA:" + $texto.Substring($i, [Math]::Min(3000, $texto.Length - $i))) } } catch { Write-Host "sem folha: $_" }
 Remove-Item (Join-Path $dados "modo-desenvolvedor.txt"), (Join-Path $dados "prints.txt")
 
 Write-Host "`n== Desinstalação mantendo as preferências =="
