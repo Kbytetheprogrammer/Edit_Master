@@ -3,6 +3,7 @@
 // actions that still causes it, so the bug can be repeated by hand.
 import { ANIMATIONS, BLENDS, EFFECTS, FILTERS, LOOPS, MASKS, PARAMS, SPEED_CURVES, TRANSITIONS } from '../core/catalog.js';
 import { changeSound, makeMulticam, switchAngle } from '../core/multicam.js';
+import { cleanCode } from '../core/codeClip.js';
 import * as P from '../core/project.js';
 import { audioPlan, sceneAt } from '../core/scene.js';
 import { MAX_SPEED, MIN_CLIP, MIN_SPEED, durationOf, endOf, localAt, sourceAt } from '../core/time.js';
@@ -81,6 +82,7 @@ const limitOf = (clip, media) => P.sourceLimit(clip, media.find(item => item.id 
 export const ACTIONS = {
   add: ['colocar mídia', (project, random, media) => { const item = random.pick(media); const time = moment(project, random); const track = random.pick([null, null, 'new', random.pick(project.tracks).id]); return [P.addClips(project, [P.clipFromMedia(item)], { time, trackId: track }), `${item.name} em ${time.toFixed(2)} s, faixa ${track === null ? 'automática' : track === 'new' ? 'nova' : project.tracks.findIndex(row => row.id === track)}`]; }],
   text: ['colocar texto', (project, random) => { const time = moment(project, random); return [P.addClips(project, [{ ...P.textClip('Olá'), out: random.real(0.1, 6) }], { time }), `em ${time.toFixed(2)} s`]; }],
+  code: ['colocar animação em código', (project, random) => { const time = moment(project, random); return [P.addClips(project, [P.newClip('code', { out: random.real(0.2, 6), name: 'Código', code: cleanCode({ src: 'function draw(ctx, f) { ctx.fillRect(f.progress * f.width, 0, f.params.n, 90); }', params: { n: { value: 50, min: 1, max: 300 } } }) })], { time }), `em ${time.toFixed(2)} s`]; }],
   adjust: ['camada de ajuste', (project, random) => { const time = moment(project, random); return [P.addClips(project, [P.newClip('adjust', { out: 3, name: 'Ajuste' })], { time }), `em ${time.toFixed(2)} s`]; }],
   split: ['dividir', (project, random) => { const time = moment(project, random); return [P.splitAt(project, time, random.chance(0.5) ? null : some(project, random)), `em ${time.toFixed(2)} s`]; }],
   trim: ['aparar', (project, random, media) => { const clip = any(project, random); if (!clip) return [project]; const edge = random.pick(['start', 'end']); const time = moment(project, random); return [P.trimClip(project, clip.id, edge, time, limitOf(clip, media)), `${clip.name} (${edge === 'start' ? 'início' : 'fim'}) até ${time.toFixed(2)} s`]; }],

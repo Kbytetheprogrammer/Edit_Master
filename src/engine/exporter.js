@@ -5,6 +5,7 @@ import { clamp } from '../core/time.js';
 import { frameSize, projectEnd } from '../core/project.js';
 import { Renderer } from './renderer.js';
 import { DrawingCache } from './drawing.js';
+import { codeReady } from './codeClips.js';
 import { bundledFonts } from './fonts.js';
 import { stillPictureReady } from './stills.js';
 
@@ -76,7 +77,8 @@ export class FrameMaker {
     await Promise.all(items.map(async item => {
       const { clip } = item;
       if (clip.type === 'adjust') return;
-      if (clip.text || clip.shape || clip.symbol) { this.ready.set(item.key, this.drawings.picture(item, this.width, this.height)); return; }
+      if (clip.code) await codeReady();
+      if (clip.text || clip.shape || clip.symbol || clip.code) { this.ready.set(item.key, this.drawings.picture(item, this.width, this.height, true)); return; }
       const media = this.media.get(clip.mediaId);
       if (!media || media.missing) throw new Error(`O arquivo “${clip.name}” não foi encontrado. Use “Localizar arquivo” na biblioteca antes de exportar.`);
       if (media.type === 'image') { this.ready.set(item.key, await stillPictureReady(media, item.source)); return; }

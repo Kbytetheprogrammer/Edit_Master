@@ -1,6 +1,7 @@
 // What Claude may ask of the editor, without the interface: checking what arrives, describing the
 // project and making the changes. The list of tools is in claudeTools.json, shared with the Rust side.
-import { ANIMATIONS, BLENDS, EASINGS, EFFECTS, FILTERS, LOOPS, MASKS, TEXT_ANIMATIONS, neutral, settingOf } from './catalog.js';
+import { ANIMATIONS, BLENDS, EASINGS, EFFECTS, FILTERS, LOOPS, MASKS, TEXT_ANIMATIONS, neutral } from './catalog.js';
+import { carry, ownItem } from './own.js';
 import * as P from './project.js';
 import { clamp, durationOf, endOf, hasCurve, localAt, sourceAt } from './time.js';
 
@@ -15,7 +16,7 @@ export function checkInput(schema, value, name = 'input') {
   if (kind === 'number') {
     if (!Number.isFinite(value) || value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity)) return `${name} is out of range`;
   }
-  if (kind === 'string' && value.length > 5000) return `${name} is too long`;
+  if (kind === 'string' && value.length > (schema.maxLength ?? 5000)) return `${name} is too long`;
   if (schema.enum && !schema.enum.includes(value)) return `${name} must be one of: ${schema.enum.join(', ')}`;
   if (kind === 'array') {
     if (value.length > 500) return `${name} has too many items`;
@@ -41,14 +42,14 @@ const free = (project, clip) => (P.trackOf(project, clip)?.locked ? refuse(`The 
 
 /** One clip in few words: only what is different from a clip just added. */
 export function describeClip(project, clip) {
-  const params = Object.fromEntries(Object.entries(clip.p || {}).filter(([name, value]) => settingOf(name) && Math.abs(value - neutral(name)) > 1e-6).map(([name, value]) => [name, round(value)]));
+  const params = Object.fromEntries(Object.entries(clip.p || {}).filter(([name, value]) => P.limitsOf(clip, name) && Math.abs(value - neutral(name)) > 1e-6).map(([name, value]) => [name, round(value)]));
   const keyframes = Object.fromEntries(Object.entries(clip.kf || {}).map(([name, frames]) => [name, frames.map(frame => ({ time: round(localAt(clip, frame.t)), value: round(frame.v), ease: Array.isArray(frame.e) ? 'custom' : frame.e }))]));
   const some = value => (value && Object.keys(value).length ? value : undefined);
   const anim = value => value && { id: value.id, seconds: round(value.d) };
   return {
     id: clip.id, type: clip.type, name: clip.text ? undefined : clip.name, track: clip.track, start: round(clip.start), end: round(endOf(clip)),
     media_id: clip.mediaId, ...(P.TIMED.has(clip.type) && { from: round(clip.in), to: round(clip.out) }), speed: hasCurve(clip) ? 'curve' : clip.speed === 1 ? undefined : clip.speed,
-    text: clip.text?.content, text_size: clip.text?.size, color: clip.text?.color || clip.shape?.color, caption: clip.caption || undefined, shape: clip.shape?.kind, emoji: clip.symbol,
+    text: clip.text?.content, text_size: clip.text?.size, color: clip.text?.color || clip.shape?.color, caption: clip.caption || undefined, shape: clip.shape?.kind, emoji: clip.symbol, code: clip.code && { settings: clip.code.params.length ? clip.code.values : undefined },
     params: some(params), keyframes: some(keyframes), filter: clip.filter, effects: clip.fx?.length ? clip.fx : undefined, transition: anim(clip.transition), animation_in: anim(clip.animIn), animation_out: anim(clip.animOut),
     loop: clip.loop || undefined, blend: clip.blend, mask: clip.mask?.type, muted: clip.muted || undefined, fade_in: clip.fadeIn, fade_out: clip.fadeOut, clips_inside: clip.inner?.clips.length,
   };
@@ -71,7 +72,8 @@ export function describeProject(project, media) {
 
 function checkParams(clip, params) {
   for (const name of Object.keys(params)) {
-    if (!settingOf(name)) refuse(`Unknown setting "${name}". See list_options kind "params".`);
+    if (name.startsWith('code.') && !P.hasSetting(clip, name)) refuse(`The clip "${clip.id}" has no number called "${name}". read_code shows the settings that its code declares.`);
+    if (!P.limitsOf(clip, name)) refuse(`Unknown setting "${name}". See list_options kind "params".`);
     if (!P.hasSetting(clip, name)) refuse(`The clip "${clip.id}" has no "${name.split('.')[0]}" to adjust. Add it first.`);
   }
 }
@@ -87,7 +89,7 @@ export function changeClips(project, input, time) {
     const visual = clip.type !== 'audio';
     for (const name of ['filter', 'effects', 'animation_in', 'animation_out', 'loop', 'blend', 'mask', 'flip_horizontal', 'flip_vertical']) if (has(name) && !visual) refuse(`"${name}" does not apply to a sound.`);
     if (has('filter')) change.filter = input.filter && { id: pick(FILTERS, input.filter.id, 'filters'), amount: clamp(input.filter.amount ?? 100, 0, 100) };
-    if (has('effects')) change.fx = input.effects.map(effect => ({ id: pick(EFFECTS, effect.id, 'effects'), amount: clamp(effect.amount ?? 60, 0, 100) }));
+    if (has('effects')) change.fx = input.effects.map(effect => ({ id: ownItem(effect.id)?.kind === 'effect' ? effect.id : pick(EFFECTS, effect.id, 'effects'), amount: clamp(effect.amount ?? 60, 0, 100) }));
     if (has('animation_in')) change.animIn = animation(input.animation_in, clip, 'animIn');
     if (has('animation_out')) change.animOut = animation(input.animation_out, clip, 'animOut');
     if (has('loop')) change.loop = input.loop ? pick(LOOPS, input.loop, 'loops') : undefined;
@@ -105,7 +107,7 @@ export function changeClips(project, input, time) {
       if (has('text')) change.name = input.text;
     } else if (has('color')) change.shape = { ...clip.shape, color: color(input.color) };
     for (const name of ['filter', 'blend']) if (change[name] === null) change[name] = undefined;
-    next = P.updateClips(next, [id], change);
+    next = P.updateClips((change.fx || []).reduce((project, effect) => carry(project, effect.id), next), [id], change);
     if (input.params) { checkParams(P.clipById(next, id), input.params); next = P.setParams(next, [id], input.params, time); }
   }
   return input.speed === undefined ? next : P.tidy(project, next, input.ids);
@@ -115,7 +117,7 @@ export function setKeyframes(project, { id, param, keys }) {
   const clip = free(project, clipOf(project, id));
   checkParams(clip, { [param]: 0 });
   if (!keys.length) return P.dropKeys(project, id, param);
-  const [, low, high] = settingOf(param);
+  const [, low, high] = P.limitsOf(clip, param);
   const frames = new Map();
   for (const key of keys) {
     if (key.time > durationOf(clip) + 0.01) refuse(`The clip lasts ${round(durationOf(clip))} s; there is no moment ${key.time}.`);

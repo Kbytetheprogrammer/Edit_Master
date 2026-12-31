@@ -5,6 +5,8 @@ import { ANIMATIONS, BLENDS, CAPTION_STYLES, EFFECTS, FILTERS, FORMATS, LAYOUTS,
 import * as C from '../core/captions.js';
 import { LESSONS } from '../core/lessons.js';
 import { clean, forgetOwn, registerOwn } from '../core/own.js';
+import { ANIMATIONS_IN_CODE } from '../core/animations.js';
+import { cleanCode } from '../core/codeClip.js';
 import * as P from '../core/project.js';
 import { dress, EMPTY_BRAND } from '../core/brand.js';
 import { addCovers, coverClips } from '../core/censor.js';
@@ -308,6 +310,11 @@ const checks = {
     for (const style of CAPTION_STYLES) yield text(`Estilo de legenda ${style[1]}`, style, { caption: true });
     for (const [id, name] of TEXT_ANIMATIONS) yield text(`Texto ${name}`, TEXT_STYLES[0], { animIn: { id, d: 1.5 } });
     for (const [kind, name] of SHAPES) yield [`Forma ${name}`, async () => { const project = projectOf([P.newClip('shape', { shape: { kind, color: '#ffd60a', stroke: { color: '#111111', width: 4 }, w: 50, h: 40 }, out: 3 })]); expect(!blank(await draw(project, 1)), 'A forma não apareceu.'); }];
+    for (const [id, name, src, seconds] of ANIMATIONS_IN_CODE) yield [`Animação ${name}`, async () => {
+      const { code, warnings } = await (await import('../ui/codeLab.js')).tryCode(src, { seconds }); const project = projectOf([P.newClip('code', { code, out: seconds })]);
+      const [first, , again] = [await draw(project, seconds / 2), await draw(project, seconds * 0.2), await draw(project, seconds / 2)];
+      expect(!blank(first), `${id} não apareceu.`); expect(first.every((value, index) => value === again[index]), 'O mesmo momento saiu diferente.'); expect(!warnings.some(item => item !== 'heavy'), warnings.join(', ')); return warnings.includes('heavy') ? 'Pesada para tocar neste computador.' : '';
+    }];
     yield ['Figurinha', async () => { expect(!blank(await draw(projectOf([P.newClip('sticker', { symbol: '🔥', out: 3 })]), 1)), 'O emoji não apareceu.'); }];
     yield ['Camada de ajuste', async () => { const project = projectOf([clipOf('foto'), { ...P.newClip('adjust', { out: 3, filter: { id: FILTERS[5][0], amount: 100 } }), layer: true }]); expect(difference(await draw(project, 1), plain) > 0.5, 'A camada de ajuste não mudou o que está embaixo.'); }];
     yield ['Clipe composto', async () => { const project = projectOf([clipOf('foto'), { ...clipOf('vidro'), layer: true }]); const joined = P.makeCompound(project, project.clips.map(clip => clip.id), 'Composto').project; const same = likeness(await draw(project, 1), await draw(joined, 1)); expect(same > 32, `O clipe composto não fica igual às partes (${same.toFixed(1)} dB).`); }];
@@ -321,7 +328,7 @@ const checks = {
     const none = undefined;
     const thin = list => (full ? list : list.filter((_, index) => index % 3 === 0));
     const factors = {
-      conteúdo: ['foto', 'vidro', 'video', 'texto', 'forma', 'figurinha', 'composto'], formato: ['16:9', '9:16', '1:1'],
+      conteúdo: ['foto', 'vidro', 'video', 'texto', 'forma', 'figurinha', 'código', 'composto'], formato: ['16:9', '9:16', '1:1'],
       filtro: [none, ...thin(FILTERS).map(entry => ({ id: entry[0], amount: 90 }))], efeito: [none, ...thin(EFFECTS).map(entry => [{ id: entry[0], amount: 70 }])], transição: [none, ...thin(TRANSITIONS).map(entry => ({ id: entry[0], d: 0.8 }))],
       mesclagem: [none, ...thin(BLENDS).map(entry => entry[0])], máscara: [none, ...MASKS.map(entry => ({ type: entry[0], x: 5, y: -5, w: 70, h: 60, rotation: 15, feather: 20, invert: entry[0] === 'heart' }))],
       entrada: [none, ...ANIMATIONS.map(entry => ({ id: entry[0], d: 0.6 }))], saída: [none, ...thin(ANIMATIONS).map(entry => ({ id: entry[0], d: 0.6 }))], movimento: [none, ...LOOPS.slice(1).map(entry => entry[0])],
@@ -335,7 +342,7 @@ const checks = {
     const build = row => {
       const get = name => factors[name][row[name]];
       const kind = get('conteúdo');
-      const start = kind === 'texto' ? { ...P.textClip('Texto'), out: 2 } : kind === 'forma' ? P.newClip('shape', { shape: { kind: 'star', color: '#ff7900', stroke: { color: '#ffffff', width: 6 }, w: 60, h: 60 }, out: 2 }) : kind === 'figurinha' ? P.newClip('sticker', { symbol: '🎬', out: 2 }) : clipOf(kind === 'composto' ? 'foto' : kind, { out: 2 });
+      const start = kind === 'texto' ? { ...P.textClip('Texto'), out: 2 } : kind === 'forma' ? P.newClip('shape', { shape: { kind: 'star', color: '#ff7900', stroke: { color: '#ffffff', width: 6 }, w: 60, h: 60 }, out: 2 }) : kind === 'figurinha' ? P.newClip('sticker', { symbol: '🎬', out: 2 }) : kind === 'código' ? P.newClip('code', { code: cleanCode({ src: ANIMATIONS_IN_CODE[2][2], params: { ate: { value: 100 }, de: 0, antes: '', depois: '%', parte: 100, anel: true, cor: '#ff7a00', texto: '#ffffff', tamanho: { value: 300, min: 100, max: 500 } } }), out: 2 }) : clipOf(kind === 'composto' ? 'foto' : kind, { out: 2 });
       let clip = { ...start, filter: get('filtro'), fx: get('efeito'), blend: get('mesclagem'), mask: get('máscara'), animIn: get('entrada'), animOut: get('saída'), loop: get('movimento'), p: get('ajuste'), kf: get('chaves'), ...get('cor'), ...get('espelho') };
       if (kind === 'video') clip.curve = get('velocidade');
       if (kind === 'composto') { const inner = projectOf([clipOf('foto', { out: 2 }), { ...clipOf('vidro', { out: 2 }), layer: true }]); clip = { ...clip, ...{ type: 'compound', mediaId: undefined, inner: { tracks: inner.tracks, clips: inner.clips }, in: 0, out: 2, curve: get('velocidade') } }; }

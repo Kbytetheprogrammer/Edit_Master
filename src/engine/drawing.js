@@ -1,6 +1,7 @@
-// Texts, stickers and shapes, drawn on ordinary canvases.
+// Texts, stickers, shapes and animations in code, drawn on ordinary canvases.
 import { clamp } from '../core/time.js';
 import { fontState } from './fonts.js';
+import { CodeSheet, codeOpen, codeReady } from './codeClips.js';
 
 const FALLBACK = 'Inter, "Segoe UI", system-ui, sans-serif';
 export const alpha = (hex, opacity) => `${String(hex).slice(0, 7)}${Math.round(clamp(opacity, 0, 100) * 2.55).toString(16).padStart(2, '0')}`;
@@ -148,9 +149,31 @@ export function drawShape(shape, frame, scale) {
 
 /** Drawn pictures of a scene, kept until something about them changes. */
 export class DrawingCache {
-  constructor() { this.items = new Map(); }
+  /** `onReady` is called when something that was missing arrives; `onProblem` when a piece of code stops. */
+  constructor({ onReady = null, onProblem = null } = {}) { this.items = new Map(); this.onReady = onReady; this.onProblem = onProblem; }
 
-  picture(item, width, height) {
+  /** The picture of an animation in code. With `strict`, as in the export, a problem is an error. */
+  code(item, width, height, strict = false) {
+    const { clip } = item;
+    if (!codeOpen()) { if (strict) throw new Error('A parte que desenha as animações em código não abriu.'); codeReady().then(() => this.onReady?.(), error => this.onProblem?.(clip, error)); return null; }
+    let known = this.items.get(item.key);
+    if (!known?.sheet) { known = { sheet: new CodeSheet(), count: 0 }; this.items.set(item.key, known); if (this.items.size > 200) this.items.delete(this.items.keys().next().value); }
+    // Sharper as it grows, up to the double.
+    const scale = clamp(2 ** (Math.ceil(Math.log2(Math.max(0.05, item.scale)) * 2) / 2), 0.25, 2);
+    const time = Math.round(item.source * 1e4) / 1e4;
+    const [wide, high] = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
+    const { last } = known;
+    if (last && last.code === clip.code && last.time === time && last.out === clip.out && last.wide === wide && last.high === high && last.fonts === fontState.loaded) return known.picture;
+    known.last = { code: clip.code, time, out: clip.out, wide, high, fonts: fontState.loaded }; known.count += 1;
+    try {
+      const canvas = known.sheet.draw(clip.code, wide, high, time, clip.code.length || clip.out);
+      known.picture = { key: `d:${item.key}`, version: `c${known.count}`, image: canvas, width: wide, height: high, natural: [width, height] };
+    } catch (error) { if (strict) throw new Error(`A animação “${clip.name}” parou: ${error.message}`); known.picture = null; this.onProblem?.(clip, error); }
+    return known.picture;
+  }
+
+  picture(item, width, height, strict = false) {
+    if (item.clip.code) return this.code(item, width, height, strict);
     const frame = { width, height };
     // Redrawn sharper as it grows, in few steps so an animation does not redraw every frame.
     const scale = clamp(2 ** (Math.ceil(Math.log2(Math.max(0.05, item.scale)) * 2) / 2), 0.25, 4);

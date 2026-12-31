@@ -9,6 +9,7 @@ import { formatTime } from '../core/time.js';
 import { onThumbnail, thumbnail } from '../engine/thumbs.js';
 import { shapePath } from '../engine/drawing.js';
 import { engine } from '../api.js';
+import { AnimationsPart } from './CodeClips.jsx';
 import * as S from './store.js';
 import * as Tools from './tools.js';
 import { chooseOwn, dropOwn, keepClip, loadOwn, saveOwn } from './own.js';
@@ -157,10 +158,11 @@ function ShapeTile({ kind, name }) {
   return <button type="button" className="tile square" title={t(name)} aria-label={t(name)} onClick={() => insertPayload({ kind: 'shape', id: kind })}><canvas ref={canvas}/></button>;
 }
 export function ElementsPanel({ simple }) {
-  const [part, setPart] = S.usePart('elements', 'stickers');
-  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['gifs', 'GIFs'], ['shapes', 'Formas'], ['layouts', 'Telas divididas'], ['brand', 'Minha marca'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
+  const [part, setPart] = S.usePart('elements', 'stickers'); const animations = useOwn('animation');
+  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['gifs', 'GIFs'], ['shapes', 'Formas'], ['code', 'Animações'], ['layouts', 'Telas divididas'], ['brand', 'Minha marca'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
     {part === 'stickers' && <><Button icon={Plus} onClick={async () => { const items = await S.importFiles(); if (items.length) insertPayload({ kind: 'media', ids: items.map(item => item.id) }); }}>{t('Usar uma imagem ou GIF')}</Button><div className="stickers">{STICKERS.map(symbol => <button type="button" key={symbol} aria-label={symbol} onClick={() => insertPayload({ kind: 'sticker', symbol })}>{symbol}</button>)}</div></>}
     {part === 'gifs' && <Gifs/>}
+    {part === 'code' && <AnimationsPart mine={animations} menuOf={ownMenu}/>}
     {part === 'brand' && <BrandPanel/>}
     {part === 'shapes' && <><Button className="wide" icon={Plus} onClick={() => S.insert([newProgressBar()], { time: 0 })}>{t('Barra de progresso do vídeo')}</Button><div className="tiles small">{SHAPES.map(([id, name]) => <ShapeTile key={id} kind={id} name={name}/>)}</div></>}
     {part === 'layouts' && <><p className="hint">{t('Selecione dois ou mais clipes e escolha o desenho.')}</p><div className="tiles small">{LAYOUTS.map(([id, name, cells]) => <button type="button" key={id} className="tile layout" title={t(name)} aria-label={t(name)} onClick={() => applyLayout(id)}><svg viewBox="0 0 160 90">{cells.map(([x, y, w, h], index) => <rect key={index} x={x * 160 + 2} y={y * 90 + 2} width={w * 160 - 4} height={h * 90 - 4}/>)}</svg></button>)}</div></>}

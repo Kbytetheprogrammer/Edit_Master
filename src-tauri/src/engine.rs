@@ -918,9 +918,9 @@ fn words(request: WordsRequest) -> Outcome<Value> {
 // ---------------------------------------------------------------------------
 
 /// Text files the interface may read or write where the person chose.
-fn text_file(path: &str) -> Outcome<PathBuf> {
+fn text_file(path: &str, reading: bool) -> Outcome<PathBuf> {
     let path = PathBuf::from(path);
-    let allowed = ["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag"];
+    let allowed: &[&str] = if reading { &["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag", "js"] } else { &["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag"] };
     let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
     if allowed.contains(&extension.as_str()) { Ok(path) } else { Err("Tipo de arquivo não permitido.".into()) }
 }
@@ -1295,8 +1295,8 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "job" => json!(lock(&JOBS).get(&job.clone().unwrap_or_default()).map_or(0.0, |job| job.progress)),
         "job_cancel" => { lock(&JOBS).entry(job.clone().unwrap_or_default()).or_default().cancelled = true; Value::Null }
         "job_forget" => { lock(&JOBS).remove(&job.clone().unwrap_or_default()); Value::Null }
-        "read_text" => json!(fs::read_to_string(text_file(&text("path"))?).map_err(|error| format!("Não foi possível ler o arquivo: {error}"))?),
-        "write_text" => { fs::write(text_file(&text("path"))?, text("text")).map_err(|error| format!("Não foi possível salvar o arquivo: {error}"))?; Value::Null }
+        "read_text" => json!(fs::read_to_string(text_file(&text("path"), true)?).map_err(|error| format!("Não foi possível ler o arquivo: {error}"))?),
+        "write_text" => { fs::write(text_file(&text("path"), false)?, text("text")).map_err(|error| format!("Não foi possível salvar o arquivo: {error}"))?; Value::Null }
         "store_write" => store_write(&text("bucket"), &text("name"), &text("text"), input["keep"].as_u64().unwrap_or(0) as usize)?,
         "store_read" => json!(fs::read_to_string(drawer(&text("bucket"))?.join(format!("{}.json", clean_name(&text("name"))?))).ok()),
         "store_list" => store_list(&text("bucket"))?,

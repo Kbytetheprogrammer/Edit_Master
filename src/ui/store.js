@@ -355,6 +355,13 @@ async function work() {
 /** The monitor cannot play this file: a proxy solves it. */
 export function unplayable(media) { if (media.type !== 'video' || media.proxyPath || media.unplayable) return; patchMedia(media.id, { unplayable: true }); lighten(media, true); }
 
+/** An animation in code that stopped: said once, and written in its settings. */
+export function codeStopped(clip, error) {
+  const src = clip.code?.src; if (!src || state.codeProblem?.src === src) return;
+  setState({ codeProblem: { src, text: error.message } });
+  notify(t('A animação “{name}” parou e não aparece no vídeo.', { name: clip.name }), 'error', { label: t('Ver o problema'), run: () => select([clip.id]) });
+}
+
 export function removeMedia(ids) {
   const used = P.usedMedia(wholeProject());
   const busy = ids.filter(id => used.has(id));

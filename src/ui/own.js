@@ -2,6 +2,7 @@
 import * as P from '../core/project.js';
 import { CODE_LIMIT, clean, forgetOwn, isOwn, ownItem, registerOwn } from '../core/own.js';
 import { LOOK_PARAMS } from '../core/catalog.js';
+import { durationOf } from '../core/time.js';
 import { command, engine, errorText, fileUrl } from '../api.js';
 import { openDialog, saveDialog } from '../lab.js';
 import { kindOfCode } from '../engine/ownShaders.js';
@@ -9,7 +10,7 @@ import * as S from './store.js';
 import { t } from './text.js';
 
 const BUCKET = 'meus-estilos';
-const changed = () => S.setState(s => ({ own: s.own + 1 }));
+export const changed = () => S.setState(s => ({ own: s.own + 1 }));
 
 let loaded = null;
 /** What was kept in other days. */
@@ -21,10 +22,11 @@ export const loadOwn = () => (loaded ||= (async () => {
   changed();
 })().catch(() => { loaded = null; }));
 
-async function keep(raw) {
+export async function keepOwn(raw) {
   const item = clean(raw);
   if (!item) throw new Error('Este arquivo não tem um estilo que o Edit Master entenda.');
   if (item.code) (await import('./ownTest.js')).tryShader(item);
+  if (item.kind === 'animation') Object.assign(item, clean({ ...item, animation: { ...(await (await import('./codeLab.js')).tryCode(item.animation.src, { values: item.animation.values, seconds: item.seconds })).code } }));
   await engine('store_write', { bucket: BUCKET, name: item.id, text: JSON.stringify(item), keep: 0 });
   registerOwn(item);
   return item;
@@ -61,10 +63,12 @@ export async function importOwn(paths) {
       if (/\.emestilo$/i.test(path)) {
         let list; try { list = JSON.parse(text).items; } catch { /* handled below */ }
         if (!Array.isArray(list) || !list.length) throw new Error('Este arquivo não tem um estilo que o Edit Master entenda.');
-        for (const raw of list.slice(0, 200)) items.push(await keep(raw));
+        for (const raw of list.slice(0, 200)) items.push(await keepOwn(raw));
+      } else if (/\.m?js$/i.test(path)) {
+        items.push(await keepOwn({ kind: 'animation', name: pretty(baseName(path)), animation: { src: text } }));
       } else {
         if (text.length > CODE_LIMIT) throw new Error('Este arquivo é grande demais para uma transição ou um efeito.');
-        items.push(await keep({ kind: kindOfCode(text), name: pretty(baseName(path)), code: text, author: credit(text, 'author'), license: credit(text, 'license') }));
+        items.push(await keepOwn({ kind: kindOfCode(text), name: pretty(baseName(path)), code: text, author: credit(text, 'author'), license: credit(text, 'license') }));
       }
     } catch (error) { S.notify(`${path.split(/[\\/]/).pop()}: ${t(errorText(error))}`, 'error'); }
   }
@@ -72,7 +76,7 @@ export async function importOwn(paths) {
   if (items.length + fonts) S.notify(t('{n} item(ns) importado(s).', { n: items.length + fonts }), 'ok');
   return items;
 }
-const FILES = { text: ['emestilo', 'ttf', 'otf', 'woff', 'woff2'], transition: ['emestilo', 'glsl', 'frag'], effect: ['emestilo', 'glsl', 'frag'] };
+const FILES = { text: ['emestilo', 'ttf', 'otf', 'woff', 'woff2'], transition: ['emestilo', 'glsl', 'frag'], effect: ['emestilo', 'glsl', 'frag'], animation: ['emestilo', 'js'] };
 export async function chooseOwn(kind) {
   const chosen = await openDialog({ multiple: true, title: t('Importar'), filters: [{ name: t('Estilos do Edit Master'), extensions: FILES[kind] }] });
   return chosen ? importOwn([chosen].flat()) : [];
@@ -87,8 +91,9 @@ export async function saveOwn(id) {
 /** Keep the look of the selected clip to use again. */
 export async function keepClip(clip, kind) {
   try {
-    if (kind === 'text') { const { content, words, second, ...text } = clip.text; await keep({ kind, name: content.split('\n')[0].slice(0, 40), text, animIn: clip.animIn, animOut: clip.animOut, loop: clip.loop }); }
-    else await keep({ kind: 'look', name: clip.name.replace(/\.[^.]+$/, ''), p: Object.fromEntries(Object.entries(clip.p || {}).filter(([name]) => [...LOOK_PARAMS, 'sharpen', 'blur', 'vignette', 'grain'].includes(name))), filter: clip.filter, fx: clip.fx, hsl: clip.hsl, wheels: clip.wheels, curves: clip.curves });
+    if (kind === 'animation') await keepOwn({ kind, name: clip.name, animation: clip.code, seconds: durationOf(clip) });
+    else if (kind === 'text') { const { content, words, second, ...text } = clip.text; await keepOwn({ kind, name: content.split('\n')[0].slice(0, 40), text, animIn: clip.animIn, animOut: clip.animOut, loop: clip.loop }); }
+    else await keepOwn({ kind: 'look', name: clip.name.replace(/\.[^.]+$/, ''), p: Object.fromEntries(Object.entries(clip.p || {}).filter(([name]) => [...LOOK_PARAMS, 'sharpen', 'blur', 'vignette', 'grain'].includes(name))), filter: clip.filter, fx: clip.fx, hsl: clip.hsl, wheels: clip.wheels, curves: clip.curves });
     changed(); S.notify(t('Guardado. Fica em todos os projetos.'), 'ok');
   } catch (error) { S.notify(t(errorText(error)), 'error'); }
 }

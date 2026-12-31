@@ -134,6 +134,7 @@ export default function Monitor({ simple }) {
       if (!value && looping.current && player.time >= (S.getState().range?.to ?? player.end) - 0.03 && !player.leaving) { player.seek(S.getState().range?.from ?? 0); player.play(S.getState().range?.to ?? null); }
     };
     player.onMediaError = S.unplayable;
+    player.onCodeProblem = S.codeStopped;
     player.onError = error => S.notify(t(errorText(error)), 'error');
     player.volume = getSettings().video.volume;
     return () => { player.leaving = true; player.dispose(); canvas.remove(); S.setPlayer(null); S.setState({ playing: false }); };

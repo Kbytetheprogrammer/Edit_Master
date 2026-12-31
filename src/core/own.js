@@ -1,6 +1,7 @@
 // Transitions, effects and texts brought by the person. They are only data: numbers, colours,
 // names and drawing code that runs inside the graphics card, with no way to reach files,
 // network or the program. Everything that arrives from a file goes through `clean`.
+import { cleanCode } from './codeClip.js';
 import { EFFECTS, FILTERS, LOOK_PARAMS, TRANSITIONS } from './catalog.js';
 
 const library = new Map();
@@ -9,7 +10,7 @@ export const ownItems = kind => [...library.values()].filter(item => item.kind =
 export const isOwn = id => library.has(id);
 export const forgetOwn = id => library.delete(id);
 
-export const KINDS = ['transition', 'effect', 'look', 'text'];
+export const KINDS = ['transition', 'effect', 'look', 'text', 'animation'];
 export const CODE_LIMIT = 60_000;
 
 const number = (value, low, high) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : undefined);
@@ -46,6 +47,9 @@ export function clean(raw) {
   if (kind === 'transition' || kind === 'effect') {
     if (typeof raw.code !== 'string' || !raw.code.trim() || raw.code.length > CODE_LIMIT) return null;
     base.code = raw.code;
+  } else if (kind === 'animation') {
+    base.animation = cleanCode(raw.animation); if (!base.animation) return null;
+    base.seconds = number(raw.seconds, 0.1, 600) ?? 5;
   } else if (kind === 'text') {
     base.text = TEXT(raw.text); if (!base.text) return null;
     base.animIn = animation(raw.animIn); base.animOut = animation(raw.animOut); base.loop = word(raw.loop, 20);
@@ -56,7 +60,7 @@ export function clean(raw) {
   }
   const item = JSON.parse(JSON.stringify(base));
   // The same content has the same name everywhere, so importing twice does not repeat it.
-  const text = JSON.stringify([kind, item.code || [item.text, item.animIn, item.animOut, item.loop, item.p, item.filter, item.fx, item.hsl, item.wheels, item.curves]]);
+  const text = JSON.stringify([kind, item.code || item.animation || [item.text, item.animIn, item.animOut, item.loop, item.p, item.filter, item.fx, item.hsl, item.wheels, item.curves]]);
   let [a, b] = [0x811c9dc5, 0x1b873593];
   for (let at = 0; at < text.length; at += 1) { a = Math.imul(a ^ text.charCodeAt(at), 0x01000193) >>> 0; b = Math.imul(b + text.charCodeAt(at), 0x85ebca6b) >>> 0; }
   return { id: `meu-${a.toString(36)}${b.toString(36)}`, ...item };

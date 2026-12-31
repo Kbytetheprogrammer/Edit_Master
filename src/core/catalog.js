@@ -17,7 +17,7 @@ export const PARAMS = {
   'chroma.similarity': [28, 0, 100, 1], 'chroma.smooth': [12, 0, 100, 1], 'chroma.spill': [60, 0, 100, 1], 'filter.amount': [100, 0, 100, 1], 'lut.amount': [100, 0, 100, 1],
 };
 /** `fx.<effect>` is the strength of one effect of the clip. */
-export const settingOf = name => PARAMS[name] || (name.startsWith('fx.') ? [60, 0, 100, 1] : undefined);
+export const settingOf = name => PARAMS[name] || (name.startsWith('fx.') ? [60, 0, 100, 1] : name.startsWith('code.values.') ? [0, -1e6, 1e6, 0.01] : undefined);
 export const neutral = name => settingOf(name)?.[0] ?? 0;
 
 export const LOOK_PARAMS = ['brightness', 'contrast', 'saturation', 'temperature', 'tint', 'highlights', 'shadows', 'hue', 'fade'];

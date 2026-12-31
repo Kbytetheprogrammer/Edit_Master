@@ -1,5 +1,6 @@
 mod assistants;
 pub mod claude;
+mod claude_code;
 pub mod components;
 pub mod engine;
 pub mod graphics;

@@ -1,11 +1,12 @@
 // The project and every edit that can be made to it. All functions are pure: they receive a
 // project and return another one, which is what makes undo simple.
 import { neutral, settingOf, TEXT_STYLES } from './catalog.js';
+import { checkCode } from './codeClip.js';
 import { MIN_CLIP, clamp, durationOf, endOf, finite, hasCurve, keyValue, localAt, putKey, sliceCurve, sourceAt } from './time.js';
 
 export const uid = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 export const EPS = 0.001;
-export const VISUAL = new Set(['video', 'image', 'text', 'sticker', 'shape', 'adjust', 'compound']);
+export const VISUAL = new Set(['video', 'image', 'text', 'sticker', 'shape', 'code', 'adjust', 'compound']);
 export const PICTURE = new Set(['video', 'image', 'compound']);
 export const TIMED = new Set(['video', 'audio', 'compound']);
 export const DEFAULT_STILL = 5;
@@ -41,6 +42,13 @@ export const paramAt = (clip, name, clock) => keyValue(clip.kf?.[name], clock, f
 
 // A name with a dot is a setting inside a part of the clip: `text.size`, `mask.x`, `fx.glitch`.
 const inside = name => name.includes('.');
+/** `code.values.<name>`: a number that the code of an animation declares. */
+const codeParam = (clip, name) => { const id = name.slice('code.values.'.length); return clip.code?.params.find(param => param.id === id && param.type === 'number'); };
+/** [usual, lowest, highest, step] of a setting in this clip. */
+export function limitsOf(clip, name) {
+  const param = name.startsWith('code.') && codeParam(clip, name);
+  return param ? [param.value, param.min, param.max, param.step] : settingOf(name);
+}
 /** The fixed value of a setting, as saved in the clip. */
 function stored(clip, name) {
   if (!inside(name)) return clip.p?.[name];
@@ -51,6 +59,7 @@ function stored(clip, name) {
 export function hasSetting(clip, name) {
   if (!inside(name)) return true;
   const [part, ...rest] = name.split('.');
+  if (part === 'code') return Boolean(codeParam(clip, name));
   return part === 'fx' ? Boolean(clip.fx?.some(effect => effect.id === rest.join('.'))) : Boolean(rest.slice(0, -1).reduce((value, key) => value?.[key], clip[part]));
 }
 /** The same clip with the setting changed. */
@@ -204,7 +213,7 @@ export function setParams(project, ids, values, time = null) {
     let kf = clip.kf;
     for (const [name, value] of Object.entries(values)) {
       if (!hasSetting(clip, name)) continue;
-      const limits = settingOf(name);
+      const limits = limitsOf(clip, name);
       const next = limits ? clamp(finite(value, limits[0]), limits[1], limits[2]) : value;
       if (kf?.[name]?.length && clock !== null) kf = { ...kf, [name]: putKey(kf[name], clock, next) };
       else changed = withSetting(changed, name, next);
@@ -243,7 +252,7 @@ export function moveKey(project, id, name, index, { t, v }) {
   return updateClips(project, [id], clip => {
     const frames = clip.kf?.[name];
     if (!frames?.[index]) return {};
-    const limits = settingOf(name);
+    const limits = limitsOf(clip, name);
     const [before, after] = [frames[index - 1]?.t ?? -Infinity, frames[index + 1]?.t ?? Infinity];
     const moved = { ...frames[index], t: clamp(finite(t, frames[index].t), before + 0.02, after - 0.02), v: limits ? clamp(finite(v, frames[index].v), limits[1], limits[2]) : v };
     return { kf: { ...clip.kf, [name]: frames.map((frame, place) => (place === index ? moved : frame)) } };
@@ -295,7 +304,8 @@ export function splitClip(project, id, time) {
   const clip = clipById(project, id);
   if (!clip || isLocked(project, clip) || time <= clip.start + MIN_CLIP || time >= endOf(clip) - MIN_CLIP) return project;
   const cut = sourceAt(clip, time - clip.start);
-  const left = { ...slice(clip, clip.in, cut), animOut: undefined };
+  // An animation in code keeps its pace: the first part still knows how long the whole was.
+  const left = { ...slice(clip, clip.in, cut), animOut: undefined, ...(clip.code && { code: { ...clip.code, length: clip.code.length || clip.out } }) };
   const right = { ...slice(clip, cut, clip.out), id: uid(), start: time, animIn: undefined, transition: undefined };
   return { ...project, clips: project.clips.flatMap(item => (item.id === id ? [left, right] : [item])) };
 }
@@ -536,7 +546,7 @@ function legacyClip(old) {
 }
 
 export function migrateProject(saved) {
-  if (saved?.timeline?.format === 2) return { ...createProject(), ...saved.timeline, name: saved.name || saved.timeline.name };
+  if (saved?.timeline?.format === 2) { const { timeline } = saved; return { ...createProject(), ...timeline, clips: checkCode(timeline.clips || []), name: saved.name || timeline.name }; }
   const project = createProject(saved?.name, { fps: 60 });
   const [main, audio] = project.tracks;
   const captions = track('visual');
