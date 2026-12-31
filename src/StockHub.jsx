@@ -3,7 +3,7 @@ import { openDialog as open } from './lab.js';
 import { command, engine, errorText, longJob } from './api.js';
 import { Button, Chips, Empty, Row, Select, Toggle } from './ui/kit.jsx';
 import { getSettings, setSettings, useSettings } from './ui/settings.js';
-import { runTask } from './ui/store.js';
+import { runTask, useStore } from './ui/store.js';
 import { Feedback, KeyField } from './ui/HubParts.jsx';
 import { Working } from './ui/Captioning.jsx';
 import { t } from './ui/text.js';
@@ -34,7 +34,7 @@ const SOURCES = { image: 'Openverse, Wikimedia Commons, NASA', video: 'Wikimedia
 
 /** Free catalogues that answer without a key. */
 function FreeSearch({ onMediaAdded, first }) {
-  const { freeFolder } = useSettings().storage;
+  const { freeFolder } = useSettings().storage; const places = useStore(state => state.places);
   const [kind, setKind] = useState(first);
   const [query, setQuery] = useState('');
   const [openUse, setOpenUse] = useState(true);
@@ -79,7 +79,7 @@ function FreeSearch({ onMediaAdded, first }) {
       {found.more && <Button disabled={busy} onClick={() => search(found.page + 1)}>{busy ? t('Procurando…') : t('Mais resultados')}</Button>}</>
       : !feedback && <Empty title={t('Busca grátis, sem chave')}>{t('Resultados de {sources}. Em inglês aparece mais coisa.', { sources: SOURCES[kind] })}</Empty>}
     <Row label={t('Só mídia liberada para editar e monetizar')} hint={t('Vale para o Openverse. Confira a licença no site antes de publicar e dê o crédito quando ela pedir.')}><Toggle label={t('Só mídia liberada para editar e monetizar')} value={openUse} onChange={setOpenUse}/></Row>
-    <Row label={t('Guardar em')} hint={freeFolder || t('Pasta Vídeos, Edit Master')}><Button onClick={chooseFolder}>{t('Escolher')}</Button></Row>
+    <Row label={t('Guardar em')} hint={freeFolder || places?.videos.folder || t('Pasta Vídeos, Edit Master')}><Button onClick={chooseFolder}>{t('Escolher')}</Button></Row>
     <p className="hint">{t('Esta busca usa o Openverse, mas não é feita nem aprovada por ele, pela Wikimedia ou pela NASA.')}</p>
   </>;
 }

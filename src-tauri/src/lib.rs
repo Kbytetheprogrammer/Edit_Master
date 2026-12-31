@@ -5,6 +5,7 @@ pub mod engine;
 pub mod graphics;
 mod hotkeys;
 mod online;
+pub mod places;
 pub mod recorder;
 mod system;
 mod updates;
@@ -1858,8 +1859,7 @@ pub fn run() {
             }
 
             let data = app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Edit Master"));
-            let derived = data.join("processados");
-            engine::configure(None, derived.clone(), data.join("dados"));
+            engine::configure(None, data.join("processados"), data.join("dados"));
             let library = library_folder(app_handle);
             claude::set_folder(data.join("dados"));
             let handle = app_handle.clone();
@@ -1874,10 +1874,10 @@ pub fn run() {
                 let _ = tauri::Emitter::emit(&handle, "atalho-do-gravador", which);
             }));
             components::set_program(library.clone());
-            recorder::set_folder(app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
-            engine::set_ffmpeg(components::ffmpeg());
-            let own_lessons = components::folder().join("aulas");
-            for folder in [&derived, &library.join("sons"), &library.join("modelos"), &library.join("figurinhas"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            let handle = app_handle.clone();
+            places::set_allow(Box::new(move |folder| { let _ = handle.asset_protocol_scope().allow_directory(folder, true); }));
+            places::start(data.join("dados"), app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
+            for folder in [&library.join("sons"), &library.join("modelos"), &library.join("figurinhas"), &library.join("aulas"), &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
             let _ = append_diagnostic_log(app_handle, &format!("Recursos: {}", components::tools()));
             let options = graphics::prepare(data.join("placa.json"));

@@ -14,6 +14,7 @@ import { openingKind, playOpening } from './opening.js';
 import { contrast } from './themes.js';
 import { ClaudeSetup } from './ClaudeAccess.jsx';
 import { RecorderKeys } from './Recording.jsx';
+import { Places } from './Places.jsx';
 import { UpdateState } from './Update.jsx';
 import { COMPONENTS, Component } from './Components.jsx';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
@@ -234,7 +235,8 @@ function pages(settings, search) {
       ['Permissão', [toggle('Deixar os assistentes editarem', 'O Claude e o ChatGPT deste computador, depois de conectados, podem abrir o programa, importar arquivos, montar, legendar e exportar. Cada edição aparece na tela e pode ser desfeita.', settings.claude.on, on => setSettings('claude', { on })),
         { label: t('O que o assistente recebe'), full: <p className="hint">{t('Os seus arquivos ficam neste computador. O assistente recebe a lista de clipes, os textos do projeto e imagens dos quadros que ele pedir para ver, e isso vai para a sua conta do Claude ou do ChatGPT.')}</p> }]],
     ]],
-    ['storage', 'Armazenamento', HardDrive, ['storage'], [
+    ['storage', 'Armazenamento', HardDrive, null, [
+      ['Onde fica cada coisa', [{ label: `${t('Pasta dos vídeos')} ${t('Pasta de trabalho')} ${t('Disco {name}', { name: '' })}`, full: <Places/> }]],
       ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Proxies e vídeos tratados', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],
     ]],
     ['language', 'Idioma', Languages, null, [['Idioma', [row('Idioma do programa', '', <Chips label={t('Idioma')} value={settings.language} onChange={language => setSettings('language', language)} options={[['pt-BR', 'Português'], ['en', 'English'], ['es', 'Español']]}/>)]]]],

@@ -442,8 +442,7 @@ fn windows_open() -> Vec<Value> { Vec::new() }
 /// Recordings that a power cut or a failure left behind. They open like any video.
 fn left_behind() -> Vec<PathBuf> {
     if lock(&NOW).is_some() { return Vec::new(); }
-    let Ok(folder) = folder() else { return Vec::new() };
-    fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path())
+    crate::places::video_folders().into_iter().filter_map(|folder| fs::read_dir(folder).ok()).flatten().flatten().map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|kind| kind == "mkv") && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("gravando-")) && fs::metadata(path).is_ok_and(|data| data.len() > 50_000)).collect()
 }
 

@@ -16,7 +16,7 @@ const fresh = () => ({ project: P.createProject(), media: [], filePath: '', sele
 
 let state = {
   screen: 'home', ...fresh(), tasks: [], toasts: [], dialog: null, menu: null, pick: null, drag: null,
-  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, graphics: null, machine: null, claude: null, assistants: null, recorderKeys: null, update: { stage: 'idle', info: null, share: 0, shown: false }, own: 0, ownFonts: [], testing: false,
+  panel: 'media', step: 'media', zoom: 60, playing: false, recovery: null, recents: [], tools: {}, models: null, sounds: null, pictures: null, lessons: null, components: null, installing: {}, places: null, graphics: null, machine: null, claude: null, assistants: null, recorderKeys: null, update: { stage: 'idle', info: null, share: 0, shown: false }, own: 0, ownFonts: [], testing: false,
 };
 const listeners = new Set();
 export const getState = () => state;
@@ -392,12 +392,17 @@ export async function findMissing() {
 
 // --- Opening and saving ------------------------------------------------------------------
 
+/** Treated copies and proxies may have changed drive with the working folder. */
+const wherever = async (path, lost = path) => { try { return await engine('place_find', { path }) || lost; } catch { return path; } };
 /** Allow the interface to read the files of a project and mark the ones that are gone. */
-async function admit(media) {
+export async function admit(media) {
   return Promise.all(media.map(async item => {
     try {
-      const [found] = await command('register_media_paths', { paths: [item.path] });
-      if (found) { const ok = { ...item, path: found.path, missing: false }; return item.width || item.hasAudio !== undefined ? ok : await describe(ok); }
+      const path = await wherever(item.path);
+      const [found] = await command('register_media_paths', { paths: [path] });
+      // A proxy that was erased would leave the monitor black: without it the original is shown and a new one is made.
+      const proxyPath = item.proxyPath && await wherever(item.proxyPath, null);
+      if (found) { const ok = { ...item, path: found.path, missing: false, proxyPath: proxyPath || undefined }; return item.width || item.hasAudio !== undefined ? ok : await describe(ok); }
     } catch { /* gone */ }
     return { ...item, missing: true };
   }));
@@ -469,7 +474,9 @@ export async function saveProject({ as = false, quiet = false, path: chosen = ''
   let path = chosen || state.filePath;
   if (as || !path) {
     if (quiet) return false;
-    path = await saveDialog({ title: t('Salvar projeto'), defaultPath: `${state.project.name.replace(/[\\/:*?"<>|]/g, '')}.emproj`, filters: [{ name: t('Projeto do Edit Master'), extensions: ['emproj'] }] });
+    const name = `${state.project.name.replace(/[\\/:*?"<>|]/g, '')}.emproj`; const { videos } = state.places || {};
+    // Projects follow the folder of the videos only when the person chose one: otherwise Windows remembers the last place.
+    path = await saveDialog({ title: t('Salvar projeto'), defaultPath: !path && videos?.chosen && !videos.away ? `${videos.folder.replace(/[\\/]$/, '')}${videos.folder.includes('\\') ? '\\' : '/'}${name}` : name, filters: [{ name: t('Projeto do Edit Master'), extensions: ['emproj'] }] });
     if (!path) return false;
     if (!/\.emproj$/i.test(path)) path += '.emproj';
   }
@@ -610,7 +617,7 @@ export async function loadComponents() { try { setState({ components: await engi
 export async function loadLessons() { try { setState({ lessons: await engine('lessons') }); } catch { /* the list stays unknown */ } return state.lessons; }
 const stops = {};
 export const stopInstalling = id => stops[id]?.cancel?.();
-const refresh = async () => { await Promise.all([loadTools(), loadComponents(), loadLessons()]); };
+export const refresh = async () => { await Promise.all([loadTools(), loadComponents(), loadLessons()]); };
 export async function installComponent(id) {
   if (state.installing[id] !== undefined) return false;
   const mark = share => setState(s => ({ installing: { ...s.installing, [id]: finite(share) } }));

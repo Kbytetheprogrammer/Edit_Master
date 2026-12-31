@@ -69,6 +69,10 @@ pub fn configure(ffmpeg: Option<PathBuf>, derived: PathBuf, data: PathBuf) {
 /// FFmpeg may arrive, or leave, while the program is open.
 pub fn set_ffmpeg(program: Option<PathBuf>) { lock(&PATHS).ffmpeg = program.unwrap_or_default(); }
 
+/// The person may keep the processed copies on another drive.
+pub(crate) fn set_derived(folder: PathBuf) { lock(&PATHS).derived = folder; }
+pub(crate) fn derived_folder() -> PathBuf { paths().derived }
+
 fn paths() -> Paths { lock(&PATHS).clone() }
 
 /// Where the music, the sounds and the lessons that come with the program are.
@@ -1237,6 +1241,7 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     if let Some(answer) = crate::hotkeys::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::assistants::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::claude::call(operation, &input) { return answer.map(Reply::Json); }
+    if let Some(answer) = crate::places::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::graphics::call(operation, &input) { return answer.map(Reply::Json); }
     let job = input["job"].as_str().map(String::from);
     let result = match operation {

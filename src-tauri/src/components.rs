@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::engine::{data_folder, lock, set_ffmpeg};
+use crate::engine::{lock, set_ffmpeg};
 use crate::online::{client, fetch};
 use crate::system::{find_media_tool, media_tool_roots};
 
@@ -33,7 +33,7 @@ pub fn set_program(folder: PathBuf) { *lock(&PROGRAM) = folder; }
 fn program() -> PathBuf { lock(&PROGRAM).clone() }
 
 /// Where the parts brought from inside the program are.
-pub fn folder() -> PathBuf { data_folder().join("componentes") }
+pub fn folder() -> PathBuf { crate::places::work("componentes") }
 
 const fn exe(windows: &'static str, other: &'static str) -> &'static str { if cfg!(windows) { windows } else { other } }
 const FFMPEG_EXE: &str = exe("ffmpeg/ffmpeg.exe", "ffmpeg/ffmpeg");

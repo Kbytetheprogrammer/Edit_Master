@@ -10,6 +10,7 @@ import * as P from './core/project.js';
 import * as S from './ui/store.js';
 import * as Tools from './ui/tools.js';
 import { onKey, onPaste } from './ui/commands.js';
+import { checkPlaces } from './ui/places.js';
 import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSettings } from './ui/settings.js';
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
@@ -178,7 +179,7 @@ export default function App() {
   const testing = S.useStore(s => s.testing);
   const ready = Boolean(useSettings().editor.mode) && !testing;
   useEffect(() => { if (!ready) return undefined; const timer = setTimeout(() => { advise().then(() => setTimeout(() => { if (!lab.on) offerAssistants(); }, 2500)); }, 700); return () => clearTimeout(timer); }, [ready]);
-  useEffect(() => { startSettings(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); const stops = [S.startKeeping(), startClaude(), startUpdates(), startKeys()]; return () => stops.forEach(stop => stop()); }, []);
+  useEffect(() => { startSettings(); checkPlaces(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); const stops = [S.startKeeping(), startClaude(), startUpdates(), startKeys()]; return () => stops.forEach(stop => stop()); }, []);
   useEffect(() => {
     const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.

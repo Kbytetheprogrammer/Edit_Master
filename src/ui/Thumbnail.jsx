@@ -12,6 +12,7 @@ import { useFonts } from './Inspector.jsx';
 import { RECIPES, SHAPES_OF_COVER, pack, paintCover, silhouette } from './thumbnail.js';
 import { useSettings } from './settings.js';
 import { Button, Chips, Color, Dialog, Row, Section, Select, Slider, Toggle, Tool, cx, follow, openMenu } from './kit.jsx';
+import { suggested } from './places.js';
 import { t } from './text.js';
 
 /** One finished frame of the montage. Without the letters, so the title of the cover does not fight with them. */
@@ -83,7 +84,7 @@ export default function ThumbnailDialog({ onClose }) {
     follow(event, next => { const [nx, ny] = at(next); const stick = value => (Math.abs(value - 0.5) < 0.012 ? 0.5 : value); setItems(old => old.map(one => (one.id === hit.id ? { ...one, x: stick(first.x + nx - x), y: stick(first.y + ny - y) } : one))); });
   };
   const save = async () => {
-    const path = await saveDialog({ title: t('Salvar miniatura'), defaultPath: `${name.replace(/[\\/:*?"<>|]/g, '') || 'video'} ${t('miniatura')}.${type}`, filters: [{ name: type.toUpperCase(), extensions: [type] }] });
+    const path = await saveDialog({ title: t('Salvar miniatura'), defaultPath: await suggested(`${name.replace(/[\\/:*?"<>|]/g, '') || 'video'} ${t('miniatura')}.${type}`), filters: [{ name: type.toUpperCase(), extensions: [type] }] });
     if (!path) return;
     setBusy(true);
     try {

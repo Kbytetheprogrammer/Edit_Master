@@ -352,6 +352,11 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .lab-failure { border: 1px solid var(--danger-line); border-radius: var(--radius); padding: 8px 12px; user-select: text; } .lab-failure p { white-space: pre-wrap; overflow-wrap: anywhere; } .lab-failure pre { overflow: auto; font: .92rem/1.5 Consolas, monospace; margin: 6px 0 0; }
 
 .settings-group .buttons > .btn { flex: none; }
+.places { display: grid; } .place-line + .place-line { border-top: 1px solid var(--line-1); margin-top: 10px; padding-top: 10px; } .place-line { display: grid; gap: 6px; }
+.place-now { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 7px 10px; background: var(--inset); border-radius: var(--radius); user-select: text; } .place-now span { overflow-wrap: anywhere; } .place-now small { color: var(--text-3); margin-left: auto; font-variant-numeric: tabular-nums; }
+.drives { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; } .drives > .buttons { grid-column: 1 / -1; }
+.drive { display: flex; align-items: flex-start; gap: 9px; padding: 9px 10px; text-align: left; border: 1px solid var(--line-2); border-radius: var(--radius); } .drive:hover { border-color: var(--accent); background: var(--hover); } .drive > svg { color: var(--text-3); flex: none; margin-top: 1px; } .drive > span { flex: 1; display: grid; gap: 3px; min-width: 0; } .drive small { color: var(--text-3); } .drive em { font-style: normal; font-weight: 400; color: var(--accent-text); margin-left: 7px; }
+.drive-bar { display: block; height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; margin-top: 2px; } .drive-bar i { display: block; height: 100%; background: var(--text-3); }
 .changes { display: grid; gap: 6px; line-height: 1.45; } .changes ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--text-2); } .changes li { position: relative; padding-left: 14px; } .changes li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 .changes details { margin-top: 6px; } .changes summary { cursor: pointer; color: var(--text-3); } .changes details > div { display: grid; gap: 6px; margin-top: 12px; }
 .clip-name { text-shadow: none; } .clip.video .clip-name { right: 0; background: var(--clip-back); }

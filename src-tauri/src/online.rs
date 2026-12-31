@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::engine::{data_folder, lock, report};
+use crate::engine::{lock, report};
 
 type Outcome<T> = Result<T, String>;
 
@@ -393,13 +393,6 @@ fn download(request: DownloadRequest) -> Outcome<Value> {
         "author": item.author, "license": item.license, "licenseUrl": item.license_url }))
 }
 
-/// Where the free media goes when the person has not chosen a folder.
-fn usual_folder() -> Outcome<Value> {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).ok_or("A pasta do usuário não foi encontrada.")?;
-    let videos = ["Videos", "Vídeos"].iter().map(|name| home.join(name)).find(|path| path.is_dir()).unwrap_or(home);
-    Ok(json!(videos.join("Edit Master").to_string_lossy()))
-}
-
 // ---------------------------------------------------------------------------
 // Models that run on this computer
 // ---------------------------------------------------------------------------
@@ -442,7 +435,7 @@ fn unpack_separation(package: &Path, folder: &Path) -> Outcome<()> {
     if found == SEPARATION_PARTS.len() { Ok(()) } else { Err("O modelo chegou com defeito. Tente baixar de novo.".into()) }
 }
 
-fn models() -> PathBuf { data_folder().join("modelos") }
+fn models() -> PathBuf { crate::places::work("modelos") }
 
 fn pair(name: &str) -> Outcome<(&str, &str)> {
     name.split_once('-').filter(|(from, to)| [from, to].iter().all(|code| (2..=8).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric()))).ok_or_else(|| "Par de idiomas inválido.".into())
@@ -527,7 +520,7 @@ pub fn call(operation: &str, input: &Value) -> Option<Outcome<crate::engine::Rep
     Some(match operation {
         "free_search" => request(input).and_then(search),
         "free_download" => request(input).and_then(download),
-        "free_folder" => usual_folder(),
+        "free_folder" => crate::recorder::folder().map(|folder| json!(folder.to_string_lossy())),
         "models" => Ok(installed()),
         "model_fetch" => match field("kind").as_str() { "whisper" => fetch_whisper(&field("name"), job), "separation" => fetch_separation(job), _ => fetch_translation(&field("name"), job) },
         "model_part" => return Some(model_part(&field("name"), &field("part")).map(Reply::Bytes)),

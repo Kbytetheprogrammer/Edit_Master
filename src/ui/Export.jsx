@@ -12,6 +12,7 @@ import { Button, Chips, Dialog, Empty, Row, Section, Select, Slider, Tool, cx } 
 import { addToLine, clearLine, doExport, encoders as testEncoders, leaveLine, useLine } from './exportJobs.js';
 import { followedIn } from './tools.js';
 import { showKeys } from './commands.js';
+import { savedAt, suggested } from './places.js';
 import { t } from './text.js';
 
 function useEncoders() {
@@ -66,10 +67,10 @@ export function ExportForm({ simple, onClose }) {
   const choose = async () => {
     const extension = kind === 'still' ? 'png' : kind === 'audio' ? 'mp3' : kind;
     const filters = kind === 'audio' ? ['mp3', 'wav', 'flac', 'm4a', 'ogg'].map(id => ({ name: id.toUpperCase(), extensions: [id] })) : [{ name: extension.toUpperCase(), extensions: [extension] }];
-    let path = await saveDialog({ title: t('Exportar'), defaultPath: `${project.name.replace(/[\\/:*?"<>|]/g, '') || 'video'}.${extension}`, filters });
+    let path = await saveDialog({ title: t('Exportar'), defaultPath: await suggested(`${project.name.replace(/[\\/:*?"<>|]/g, '') || 'video'}.${extension}`), filters });
     if (!path) return null;
     if (!/\.\w{2,4}$/.test(path)) path += `.${extension}`;
-    setSettings('video', { format: kind });
+    savedAt(path); setSettings('video', { format: kind });
     return { kind, path, name: path.split(/[\\/]/).pop(), project, media, from: span[0], to: span[1], at: S.now(), shorter, fps, codec, device, quality: options.quality, rate };
   };
   /** The same montage in each shape chosen, one file for each. */
