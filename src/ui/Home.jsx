@@ -50,7 +50,7 @@ function ChooseFormat({ onBack }) {
 }
 
 export default function Home() {
-  const { recents, recovery, step } = S.useStore(s => ({ recents: s.recents, recovery: s.recovery, step: s.homeStep }));
+  const { recents, recovery, step } = S.useStore(s => ({ recents: s.showcase || s.recents, recovery: s.recovery, step: s.homeStep }));
   const { look } = useSettings();
   const back = () => S.setState({ homeStep: 'start' });
   // The logo that came from the opening is already in place; the next time the menu enters by itself.

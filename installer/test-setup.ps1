@@ -225,11 +225,37 @@ Stop-Process -Id $app.Id -Force; $app.WaitForExit()
 Install @()
 Assert ((Test-Path "$Folder\edit-master.exe") -and -not (Test-Path (Join-Path $env:ProgramFiles "Edit Master"))) "a atualização seguinte usa a pasta nova"
 
+Write-Host "`n== Modo desenvolvedor: prints de todas as telas =="
+# A chave deste teste é inventada agora e some com o computador do teste.
+$dados = Join-Path $env:LOCALAPPDATA "com.editmaster.desktop\dados"
+$chave = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+$imagens = Join-Path ([Environment]::GetFolderPath("MyPictures")) "Edit Master"
+function Tirar([string]$Com) {
+  $app = Start-Process (Join-Path $Folder "edit-master.exe") -ArgumentList "--prints", $Com, "--idioma", "en", "--tamanho", "1600x900", "--escala", "2" -PassThru
+  $null = $app.Handle
+  if (-not $app.WaitForExit(4 * 60 * 1000)) { Stop-Process -Id $app.Id -Force; $app.WaitForExit(); Get-Content $Log -Encoding UTF8 | Select-Object -Last 25 | Write-Host }
+  $app.ExitCode
+}
+Assert ((Tirar $chave) -eq 3 -and -not (Test-Path $imagens)) "sem chave neste computador, nenhuma print"
+Set-Content (Join-Path $dados "modo-desenvolvedor.txt") $chave -Encoding ascii
+Assert ((Tirar "$chave-errada") -eq 3 -and -not (Test-Path $imagens)) "com a chave errada, nenhuma print"
+$clock = [Diagnostics.Stopwatch]::StartNew(); $code = Tirar $chave
+Get-Content (Join-Path $dados "prints.txt") -Encoding UTF8 | Write-Host
+$prints = @(Get-ChildItem $imagens -Filter *.png -Recurse)
+New-Item installer/out/prints -ItemType Directory -Force | Out-Null; $prints | Copy-Item -Destination installer/out/prints
+Assert ($code -eq 0 -and $prints.Count -eq 25) ("{0} prints em {1:N0}s (código {2})" -f $prints.Count, $clock.Elapsed.TotalSeconds, $code)
+Add-Type -AssemblyName System.Drawing
+foreach ($print in $prints) { $imagem = [Drawing.Image]::FromFile($print.FullName); $tamanho = "$($imagem.Width)x$($imagem.Height)"; $imagem.Dispose(); if ($tamanho -ne "3200x1800") { throw "FALHOU: $($print.Name) saiu com $tamanho" } }
+Write-Host "ok  todas com 3200x1800"
+Remove-Item (Join-Path $dados "modo-desenvolvedor.txt"), (Join-Path $dados "prints.txt")
+
 Write-Host "`n== Desinstalação mantendo as preferências =="
 Uninstall @()
 Assert (Test-Path (Join-Path $env:LOCALAPPDATA "com.editmaster.desktop")) "as preferências foram mantidas"
 
 Write-Host "`n== Desinstalação apagando as preferências =="
+# Sem o programa instalado, o setup volta a sugerir a pasta de sempre.
+$Folder = Join-Path $env:ProgramFiles "Edit Master"
 Install @("/NOWHISPER")
 Uninstall @("/DELETEDATA")
 Assert (-not (Test-Path (Join-Path $env:LOCALAPPDATA "com.editmaster.desktop"))) "as preferências foram apagadas"

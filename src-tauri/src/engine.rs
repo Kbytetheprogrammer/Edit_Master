@@ -1241,6 +1241,7 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     if let Some(answer) = crate::hotkeys::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::assistants::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::claude::call(operation, &input) { return answer.map(Reply::Json); }
+    if let Some(answer) = crate::developer::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::places::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::graphics::call(operation, &input) { return answer.map(Reply::Json); }
     let job = input["job"].as_str().map(String::from);

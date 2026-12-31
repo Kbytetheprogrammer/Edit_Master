@@ -138,6 +138,8 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .menu kbd { font: inherit; color: var(--text-3); padding-left: 18px; }
 .menu hr { border: 0; border-top: 1px solid var(--line-1); margin: 4px 6px; }
 /* With a window open the notices go to the top, so they never cover its buttons. */
+/* While the developer mode takes pictures, no notice stays over the screens. */
+[data-prints] .toasts { display: none; }
 body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .toasts { position: fixed; z-index: 70; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 9px; max-width: min(460px, calc(100vw - 32px)); padding: 9px 8px 9px 13px; border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 8px 26px rgb(0 0 0 / calc(.4 * var(--shadow-strength))); }
@@ -352,6 +354,7 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .lab-failure { border: 1px solid var(--danger-line); border-radius: var(--radius); padding: 8px 12px; user-select: text; } .lab-failure p { white-space: pre-wrap; overflow-wrap: anywhere; } .lab-failure pre { overflow: auto; font: .92rem/1.5 Consolas, monospace; margin: 6px 0 0; }
 
 .settings-group .buttons > .btn { flex: none; }
+.developer { display: grid; gap: 14px; }
 .places { display: grid; } .place-line + .place-line { border-top: 1px solid var(--line-1); margin-top: 10px; padding-top: 10px; } .place-line { display: grid; gap: 6px; }
 .place-now { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 7px 10px; background: var(--inset); border-radius: var(--radius); user-select: text; } .place-now span { overflow-wrap: anywhere; } .place-now small { color: var(--text-3); margin-left: auto; font-variant-numeric: tabular-nums; }
 .drives { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; } .drives > .buttons { grid-column: 1 / -1; }

@@ -1,6 +1,6 @@
 // Settings window: categories on the left, one short page at a time, and a search over all of them.
-import { useEffect, useRef, useState } from 'react';
-import { AppWindow, Blocks, Bot, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, Play, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { AppWindow, Blocks, Bot, Camera, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, Play, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
 import { openDialog, saveDialog } from '../lab.js';
 import { changesOf } from '../core/changes.js';
 import { FORMATS } from '../core/catalog.js';
@@ -19,6 +19,8 @@ import { UpdateState } from './Update.jsx';
 import { COMPONENTS, Component } from './Components.jsx';
 import { Button, Chips, Color, Dialog, Row, Select, Slider, Toggle, Tool, cx } from './kit.jsx';
 import { t } from './text.js';
+
+const DeveloperPage = lazy(() => import('../dev/Developer.jsx').then(module => ({ default: module.DeveloperPage })));
 
 const pickFile = (title, name, extensions) => openDialog({ multiple: false, title, filters: [{ name, extensions }] });
 
@@ -141,10 +143,12 @@ function Computer() {
 const machineText = () => { const machine = S.getState().machine; return machine ? S.describeMachine(machine) : ''; };
 /** Two setups may carry the same version: the number and the date of the build tell them apart. */
 function Version() {
-  const [about, setAbout] = useState(null);
+  const [about, setAbout] = useState(null); const taps = useRef([]);
+  // Seven clicks in a row open the door of the developer mode, which still asks for the key of this computer.
+  const tap = () => { const now = Date.now(); taps.current = [...taps.current.filter(at => now - at < 3000), now]; if (taps.current.length >= 7) { taps.current = []; S.openPanel('developer'); } };
   useEffect(() => { engine('about').then(setAbout).catch(() => {}); }, []);
   const date = about?.date && new Date(about.date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-  return about && <span className="value">{about.version}{about.build && ` · ${t('compilação {n}', { n: about.build })}`}{date && ` · ${date}`}</span>;
+  return about && <span className="value" onClick={tap}>{about.version}{about.build && ` · ${t('compilação {n}', { n: about.build })}`}{date && ` · ${date}`}</span>;
 }
 /** What the installed version brought; the older ones stay folded. */
 function Changes({ language }) {
@@ -249,11 +253,12 @@ function pages(settings, search) {
       row('Lista de projetos recentes', '', <Button onClick={() => { S.getState().recents.forEach(item => S.forget(item.path)); S.notify(t('Lista apagada.'), 'ok'); }}>{t('Apagar')}</Button>), row('Relatórios de falhas', 'Ficam só neste computador.', <><Button onClick={() => S.setState({ dialog: null, testing: true })}>{t('Ver')}</Button><Button onClick={() => { clearRuntimeDiagnostics(); S.notify(t('Relatórios apagados.'), 'ok'); }}>{t('Apagar')}</Button></>)]]]],
     ['about', 'Sobre', Info, null, [['O que mudou', [{ label: t('O que mudou'), full: <Changes language={settings.language}/> }]], ['Edit Master', [
       { label: t('Sobre'), full: <p className="hint">{t('Editor de vídeo livre e de código aberto, feito para computadores fracos e intermediários.')}</p> }, row('Versão instalada', '', <Version/>), row('Componentes', 'FFmpeg, Whisper.cpp, MediaPipe, Tauri, React e Lucide, cada um com sua licença.', null), row('Diagnóstico completo', 'Procura defeitos no programa inteiro e diz onde estão. Só roda quando você pede.', <Button icon={Cpu} onClick={() => S.setState({ dialog: null, testing: true })}>{t('Abrir')}</Button>), row('Remover do computador', '', <Button icon={AppWindow} onClick={uninstall}>{t('Desinstalar')}</Button>)]]]],
+    ...(S.getState().developer ? [['developer', 'Desenvolvedor', Camera, null, [['Prints do programa', [{ label: t('Prints do programa'), full: <Suspense fallback={null}><DeveloperPage/></Suspense> }]]]]] : []),
   ];
 }
 
 export default function Settings({ onClose, page = 'look' }) {
-  const settings = useSettings(); S.useStore(state => state.graphics); S.useStore(state => state.machine);
+  const settings = useSettings(); S.useStore(state => state.graphics); S.useStore(state => state.machine); S.useStore(state => state.developer);
   useEffect(() => { S.lookAtMachine(); }, []);
   const [active, setActive] = useState(page); const [search, setSearch] = useState('');
   const body = useRef(null);

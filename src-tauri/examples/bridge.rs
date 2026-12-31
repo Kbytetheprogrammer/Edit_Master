@@ -73,6 +73,7 @@ fn main() {
     let folder = PathBuf::from(std::env::args().nth(2).unwrap_or("/tmp/edit-master-ponte".into()));
     configure(None, folder.join("processados"), folder.join("dados"));
     edit_master_lib::claude::set_folder(folder.join("dados"));
+    edit_master_lib::developer::set_folders(folder.join("dados"), folder.join("Imagens"));
     set_library(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     set_program(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     edit_master_lib::places::start(folder.join("dados"), folder.join("videos"));

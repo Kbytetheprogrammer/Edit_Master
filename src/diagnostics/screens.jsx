@@ -78,7 +78,7 @@ function layoutProblems(host) {
 }
 
 const LANGUAGES = ['pt-BR', 'en', 'es'];
-const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report', 'search', 'recorder', 'thumbnail', 'advice'];
+const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report', 'search', 'recorder', 'thumbnail', 'advice', 'developer'];
 
 /** A project with one clip of each kind, to show every panel. */
 function showcase({ item, projectOf, clipOf }) {

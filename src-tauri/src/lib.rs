@@ -2,6 +2,7 @@ mod assistants;
 pub mod claude;
 mod claude_code;
 pub mod components;
+pub mod developer;
 pub mod engine;
 pub mod graphics;
 mod hotkeys;
@@ -1893,6 +1894,7 @@ pub fn run() {
             components::set_program(library.clone());
             let handle = app_handle.clone();
             places::set_allow(Box::new(move |folder| { let _ = handle.asset_protocol_scope().allow_directory(folder, true); }));
+            developer::set_folders(data.join("dados"), app.path().picture_dir().unwrap_or_else(|_| data.clone()));
             places::start(data.join("dados"), app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
             for folder in [&library.join("sons"), &library.join("modelos"), &library.join("figurinhas"), &library.join("aulas"), &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
@@ -1966,6 +1968,10 @@ pub fn run() {
             get_app_version,
             self_test,
             finish_self_test,
+            developer::dev_stage,
+            developer::dev_shot,
+            developer::dev_request,
+            developer::dev_finish,
             write_runtime_diagnostic,
         ])
         .run(tauri::generate_context!())
