@@ -53,6 +53,7 @@ Tudo isso em uma interface moderna, com identidade visual própria em preto, bra
 - 46 músicas e 148 efeitos sonoros prontos, de domínio público.
 - 69 figurinhas animadas prontas, busca de GIFs livres sem chave e um lugar para guardar os seus.
 - Transições, filtros e efeitos visuais, com opção de importar os seus.
+- Animações prontas, como título com traço, nome na tela, contador e confete, com textos, cores e medidas à sua escolha.
 - Giro em 3D de vídeos, imagens e textos, com Pitch e Yaw.
 - Quadros-chave em praticamente todos os ajustes, curvas de velocidade, câmera lenta, reverso e estabilização.
 - 16 modelos de vídeo com prévia em movimento, montados na batida da música: é só colocar os seus vídeos.
@@ -97,17 +98,21 @@ As integrações respeitam as licenças e condições de utilização de cada fo
 - Até 4K a 60 FPS.
 - GIF, foto do quadro e só o áudio.
 - O mesmo vídeo em vários formatos de uma vez: horizontal, vertical e quadrado.
+- Pasta e disco dos vídeos à sua escolha.
 - Aceleração por hardware quando compatível.
 - Criação de miniaturas.
 - Publicação direta no YouTube, com as credenciais de quem publica.
 
 ### Ajuda e atualizações
-- 12 aulas curtas em vídeo dentro do programa, narradas e gravadas em português, inglês e espanhol, com música baixa e botão de volume.
+- 12 aulas curtas em vídeo dentro do programa, com a tela e a narração em português, inglês e espanhol, música baixa e botão de volume.
+- O que mudou em cada versão, em Configurações, Sobre.
 - Atualização automática: o programa procura a versão nova ao abrir, baixa sozinho e instala na abertura seguinte, nunca no meio de uma edição. Cada parte pode ser desligada.
 
 ## ⚡ Desempenho
 
 O Edit Master está sendo desenvolvido com atenção especial à otimização. Três perfis, Ultra leve, Equilibrado e Completo, ajustam o programa ao computador, e o que pesa pode ser desligado.
+
+Vídeos pesados ganham um proxy, uma cópia leve só para a prévia. A exportação usa sempre o original. Se o disco principal tem pouco espaço, os vídeos, os arquivos de trabalho e o próprio programa podem ir para outro disco, sem reinstalar.
 
 Entre nossos objetivos estão:
 - Consumo de memória controlado.
