@@ -9,7 +9,7 @@ $sizes = Join-Path $Photos "payload.ini"
 [IO.File]::WriteAllLines($sizes, @("Version=1.0.0", "Build=0", "App=118000000", "Lessons=21000000", "Ffmpeg=205000000", "Whisper=80000000"))
 $programs = (Join-Path $Photos "instalar.exe"), (Join-Path $Photos "desinstalar.exe")
 Build-Window "Setup.cs" $programs[0] @("/resource:$sizes,payload.ini")
-Build-Window "Uninstaller.cs" $programs[1] @()
+Build-Window "Uninstaller.cs" $programs[1] @((Join-Path $PSScriptRoot "Mover.cs"))
 $bad = $false
 foreach ($program in $programs) {
   $report = "$program.txt"

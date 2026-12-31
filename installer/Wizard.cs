@@ -1151,7 +1151,10 @@ namespace EditMaster
     {
         public const string AppExe = "edit-master.exe";
         public const string AppFolder = "Edit Master";
-        private const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Edit Master";
+        public const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Edit Master";
+
+        /// <summary>Onde o pacote NSIS guarda a pasta da última instalação.</summary>
+        public const string ProductKey = @"SOFTWARE\editmaster\Edit Master";
 
         public string Folder = "";
         public string Version = "";
@@ -1191,6 +1194,34 @@ namespace EditMaster
         public static string DefaultFolder()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), AppFolder);
+        }
+
+        /// <summary>Devolve a pasta final ou null quando o caminho não serve.</summary>
+        public static string Normalize(string typed)
+        {
+            try
+            {
+                string path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(typed.Trim().Trim('"')));
+                if (path.Length < 3 || path[1] != ':' || path.Length > 180 || path.IndexOf('/') >= 0) return null;
+                if (new DriveInfo(path.Substring(0, 1)).DriveType != DriveType.Fixed) return null;
+                path = path.TrimEnd('\\');
+                // Sempre uma pasta própria: a desinstalação nunca encosta em arquivos de outros programas.
+                if (!String.Equals(Path.GetFileName(path), AppFolder, StringComparison.OrdinalIgnoreCase))
+                    path = Path.Combine(path + "\\", AppFolder);
+                string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                return path.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase) ? null : path;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// O instalador roda como administrador. Pelo Explorer o editor abre com a permissão normal da
+        /// pessoa; elevado, o Windows bloquearia arrastar arquivos para ele.
+        /// </summary>
+        public static void Open(string folder)
+        {
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            Process.Start(new ProcessStartInfo(explorer, "\"" + Path.Combine(folder, AppExe) + "\"") { UseShellExecute = false });
         }
 
         private static string ReadMediaRoot(string folder)

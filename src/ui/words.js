@@ -1967,6 +1967,10 @@ export const WORDS = [
   ["Não foi possível mudar a pasta.", "Could not change the folder.", "No se pudo cambiar la carpeta."],
   ["Pronto. Os arquivos de trabalho estão na pasta nova.", "Done. The working files are in the new folder.", "Listo. Los archivos de trabajo están en la carpeta nueva."],
   ["Pronto. Os próximos vídeos vão para a pasta nova.", "Done. The next videos go to the new folder.", "Listo. Los próximos vídeos irán a la carpeta nueva."],
+  ["O programa", "The program", "El programa"],
+  ["Muda o Edit Master de disco sem desinstalar. Projetos e ajustes continuam. O Windows pede permissão.", "Moves Edit Master to another drive without uninstalling. Projects and settings stay. Windows asks for permission.", "Mueve Edit Master a otro disco sin desinstalar. Los proyectos y ajustes se conservan. Windows pide permiso."],
+  ["O Edit Master vai fechar para mudar de disco. Depois ele abre de novo.", "Edit Master will close to change drives. Then it opens again.", "Edit Master se cerrará para cambiar de disco. Después se abre de nuevo."],
+  ["Não foi possível mudar o programa de disco.", "Could not move the program to the other drive.", "No se pudo mover el programa de disco."],
 ];
 
 /** Messages that come from the engine. `{a}` stands for a part that changes. */
@@ -2117,4 +2121,6 @@ export const MESSAGES = [
   ["A pasta nova não pode ficar dentro da atual.", "The new folder cannot be inside the current one.", "La carpeta nueva no puede estar dentro de la actual."],
   ["Não há espaço livre suficiente neste disco.", "There is not enough free space on this drive.", "No hay suficiente espacio libre en este disco."],
   ["Um arquivo mudou durante a cópia. Tente de novo.", "A file changed during the copy. Try again.", "Un archivo cambió durante la copia. Inténtalo de nuevo."],
+  ["O Edit Master já está nesta pasta.", "Edit Master is already in this folder.", "Edit Master ya está en esta carpeta."],
+  ["O programa que faz a mudança não está na pasta do aplicativo. Rode o setup novamente para restaurá-lo.", "The program that does the move is not in the folder of the application. Run the setup again to restore it.", "El programa que hace el cambio no está en la carpeta de la aplicación. Ejecuta el setup de nuevo para restaurarlo."],
 ];

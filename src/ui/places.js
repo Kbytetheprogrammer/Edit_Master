@@ -1,5 +1,5 @@
 // Where the videos and the working files are kept, and the change of place while the program is open.
-import { engine, longJob } from '../api.js';
+import { command, engine, longJob } from '../api.js';
 import * as S from './store.js';
 import { recordingBusy } from './recording.js';
 import { lineBusy } from './exportJobs.js';
@@ -37,6 +37,13 @@ export async function changeWork(path) {
     await S.refresh(); S.loadModels();
     S.notify(t('Pronto. Os arquivos de trabalho estão na pasta nova.'), 'ok');
   } catch (error) { S.fail(t('Não foi possível mudar a pasta.'), error); }
+}
+
+/** The program closes and the assistant of the setup does the move, with the permission of Windows. */
+export async function moveProgram(folder) {
+  if (busyNow()) { S.notify(t('Espere terminar o que está em andamento e tente de novo.'), 'error'); return; }
+  if (!(await S.leave())) return;
+  try { await command('launch_move', { folder }); S.notify(t('O Edit Master vai fechar para mudar de disco. Depois ele abre de novo.')); } catch (error) { S.fail(t('Não foi possível mudar o programa de disco.'), error); }
 }
 
 export const openPlace = which => engine('place_open', { which }).catch(error => S.fail(t('Não foi possível abrir a pasta.'), error));

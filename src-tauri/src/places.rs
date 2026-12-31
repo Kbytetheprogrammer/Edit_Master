@@ -155,13 +155,29 @@ fn files(folder: &Path) -> Vec<(PathBuf, u64)> {
     found
 }
 
+/// The one that moves the installed program, beside it since 1.0.2.
+pub const ASSISTANT: &str = "EditMasterUninstaller.exe";
+/// Folder of the installed program. None outside an installation: there is nothing to move.
+pub fn program() -> Option<PathBuf> {
+    let folder = std::env::current_exe().ok()?.parent().map(|folder| crate::system::plain_path(folder.to_path_buf()))?;
+    folder.join(ASSISTANT).is_file().then_some(folder)
+}
+/// Where the program would go: always a folder with its name, never a path that breaks the command line.
+pub fn program_target(chosen: &str) -> Outcome<PathBuf> {
+    let target = inside(chosen, "Edit Master", true)?;
+    if chosen.contains(['"', '%', '\n']) || chosen.starts_with("\\\\") { return Err("Escolha uma pasta deste computador.".into()); }
+    if program().is_some_and(|now| target.starts_with(&now) || now.starts_with(&target)) { return Err("O Edit Master já está nesta pasta.".into()); }
+    Ok(target)
+}
+
 fn situation() -> Value {
     let state = lock(&STATE).clone();
     let place = |folder: PathBuf, chosen: &str, away: bool| { let here = space(&folder); json!({ "folder": folder.to_string_lossy(), "chosen": !chosen.is_empty(), "away": away.then_some(chosen), "free": here.map(|space| space.0), "total": here.map(|space| space.1) }) };
     let root = state.work_root().or_else(|| state.usual_derived.parent().map(Path::to_path_buf)).unwrap_or_default();
     let mut work = place(root, &state.choice.work, state.work_away);
     work["bytes"] = json!(PARTS.iter().map(|part| size_of(&state.part(part))).sum::<u64>());
-    json!({ "videos": place(state.videos(), &state.choice.videos, state.videos_away), "work": work, "drives": drives() })
+    let program = program().map(|folder| { let bytes = size_of(&folder); let mut now = place(folder, "", false); now["bytes"] = json!(bytes); now });
+    json!({ "program": program, "videos": place(state.videos(), &state.choice.videos, state.videos_away), "work": work, "drives": drives() })
 }
 
 /// The folder has to exist and accept files before anything points to it.
@@ -291,6 +307,8 @@ mod tests {
         assert_eq!(inside(&chosen.to_string_lossy(), WORK_NAME, true).unwrap(), chosen.join(WORK_NAME));
         assert_eq!(inside(&chosen.join(WORK_NAME).to_string_lossy(), WORK_NAME, true).unwrap(), chosen.join(WORK_NAME));
         assert!(inside("vídeos", VIDEOS_NAME, false).is_err());
+        assert_eq!(program_target(root).unwrap(), Path::new(root).join("Edit Master"));
+        assert!(program_target(&chosen.join("a\"b").to_string_lossy()).is_err());
         assert!(!ours(Path::new(root)) && !ours(&chosen) && ours(&chosen.join("modelos")));
     }
 

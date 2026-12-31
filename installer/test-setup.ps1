@@ -195,6 +195,36 @@ Assert ($update.WaitForExit(300000) -and $update.ExitCode -eq 0) "a atualizaçã
 Assert (Wait-Until { @(Get-Process edit-master -ErrorAction SilentlyContinue | Where-Object { [Janelas]::Visiveis($_.Id, $false).Count -gt 0 }).Count -eq 1 } 60) "o editor abriu de novo sozinho"
 Get-Process edit-master | ForEach-Object { $_ | Stop-Process -Force; $_.WaitForExit() }
 
+Write-Host "`n== Mudar o programa de lugar sem desinstalar =="
+$pasta = Join-Path $env:SystemDrive "Programas do João\Edit Master"
+$mudar = Join-Path $Folder "EditMasterUninstaller.exe"
+Install @("/LESSONS")
+$atalhos = New-Object -ComObject WScript.Shell
+$novo = $atalhos.CreateShortcut($Desktop); $novo.TargetPath = Join-Path $Folder "edit-master.exe"; $novo.WorkingDirectory = $Folder; $novo.Save()
+$antes = @(Get-ChildItem $Folder -Recurse -File).Count
+$app = Start-Process (Join-Path $Folder "edit-master.exe") -PassThru
+Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -gt 0 } 45) "o editor está aberto"
+Start-Process $mudar -ArgumentList "`"/MOVER=$pasta`"", "/S" -Wait
+Start-Sleep -Seconds 8
+Assert (-not (Test-Path $pasta) -and -not $app.HasExited) "com o editor aberto nada muda"
+Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+Start-Process $mudar -ArgumentList "`"/MOVER=$pasta`"", "/S" -Wait
+Assert (Wait-Until { -not (Test-Path $Folder) -and (Get-ItemProperty $Key).InstallLocation -like "*$pasta*" } 120) "o programa saiu da pasta antiga e o Windows sabe da nova"
+Assert (@(Get-ChildItem $pasta -Recurse -File).Count -eq $antes) "os $antes arquivos foram juntos"
+$entry = Get-ItemProperty $Key
+Assert ($entry.UninstallString -eq "`"$pasta\EditMasterUninstaller.exe`"" -and $entry.QuietUninstallString -like "`"$pasta\*") "Aplicativos instalados abre o desinstalador da pasta nova"
+foreach ($atalho in $StartMenu, $Desktop) { Assert ($atalhos.CreateShortcut($atalho).TargetPath -eq "$pasta\edit-master.exe") "$(Split-Path $atalho) aponta para a pasta nova" }
+$regras = (Get-Acl $pasta).Access | Where-Object { $_.FileSystemRights -match "Write|Modify|FullControl" -and $_.IdentityReference -match "Users|Everyone|Authenticated" }
+Assert (-not $regras) "só administradores mudam os arquivos do programa"
+$Folder = $pasta
+Remove-Item $Log -Force -ErrorAction SilentlyContinue
+$app = Start-Process (Join-Path $Folder "edit-master.exe") -PassThru
+Assert (Wait-Until { (Test-Path $Log) -and (Select-String -LiteralPath $Log -SimpleMatch "INTERFACE PRONTA" -Quiet) } 90) "o programa abre na pasta nova"
+Assert (Select-String -LiteralPath $Log -SimpleMatch "Programas do João\\Edit Master\\resources" -Quiet) "o FFmpeg foi encontrado na pasta nova"
+Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+Install @()
+Assert ((Test-Path "$Folder\edit-master.exe") -and -not (Test-Path (Join-Path $env:ProgramFiles "Edit Master"))) "a atualização seguinte usa a pasta nova"
+
 Write-Host "`n== Desinstalação mantendo as preferências =="
 Uninstall @()
 Assert (Test-Path (Join-Path $env:LOCALAPPDATA "com.editmaster.desktop")) "as preferências foram mantidas"

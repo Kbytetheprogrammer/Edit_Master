@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRightLeft, FolderOpen, HardDrive, RotateCcw } from 'lucide-react';
 import { openDialog } from '../lab.js';
 import * as S from './store.js';
-import { changeVideos, changeWork, loadPlaces, openPlace } from './places.js';
+import { changeVideos, changeWork, loadPlaces, moveProgram, openPlace } from './places.js';
 import { Button, Row } from './kit.jsx';
 import { t } from './text.js';
 
@@ -34,9 +34,10 @@ export function Places() {
   const { places, moving } = S.useStore(state => ({ places: state.places, moving: state.tasks.length > 0 }));
   useEffect(() => { loadPlaces().catch(() => {}); }, []);
   if (!places) return null;
-  const { videos, work, drives } = places;
+  const { videos, work, program, drives } = places;
   return <div className="places">
     <Place label={t('Pasta dos vídeos')} hint={t('Para onde vão as exportações, as gravações de tela e o que você baixa do Media Hub. O que já existe fica onde está.')} {...videos} detail={free(videos)} drives={drives} onChoose={changeVideos} onUsual={() => changeVideos('')} onOpen={() => openPlace('videos')}/>
     <Place label={t('Pasta de trabalho')} hint={t('Proxies, vídeos tratados e componentes e modelos baixados. Ao mudar, tudo vai junto e sai do disco antigo.')} {...work} detail={`${t('Ocupa {n}', { n: room(work.bytes) })} · ${free(work)}`} drives={drives} disabled={moving} onChoose={changeWork} onUsual={() => changeWork('')} onOpen={() => openPlace('work')}/>
+    {program && <Place label={t('O programa')} hint={t('Muda o Edit Master de disco sem desinstalar. Projetos e ajustes continuam. O Windows pede permissão.')} {...program} detail={`${t('Ocupa {n}', { n: room(program.bytes) })} · ${free(program)}`} drives={drives.filter(drive => !drive.removable && !program.folder.toUpperCase().startsWith(drive.root.toUpperCase()))} disabled={moving} onChoose={moveProgram}/>}
   </div>;
 }
