@@ -115,7 +115,7 @@ const TOPICS = [
     ['Perfil Ultra leve', 'Em Configurações, Otimização, escolha o perfil Ultra leve. Ele desliga o que mais pesa na prévia; a exportação continua completa.'],
     ['Placa de vídeo dedicada', 'Em notebook com duas placas, o programa mede as duas e fica com a mais rápida. Em Configurações, Otimização, você vê as placas e pode escolher.'],
     ['Abrir mais rápido', 'Em Otimização, Ficar em segundo plano deixa o programa pronto depois de fechado. O ícone perto do relógio abre de novo ou sai de vez.'],
-    ['Vídeo em 4K', 'O programa cria uma prévia leve para arquivos grandes. A exportação sempre usa o original.'],
+    ['Vídeo em 4K', 'O programa cria um proxy para arquivos grandes: uma cópia menor, usada só enquanto você edita. A exportação sempre usa o original.'],
     ['Deu defeito', 'Em Configurações, Sobre, abra o Diagnóstico completo. Ele testa o programa inteiro e gera um relatório com o lugar de cada falha.'],
   ]],
 ];

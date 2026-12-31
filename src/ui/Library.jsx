@@ -57,7 +57,7 @@ function MediaCard({ media, used }) {
   const menu = event => openMenu(event, [
     [t('Colocar na linha do tempo'), () => insertPayload({ kind: 'media', ids: [media.id] }), { disabled: media.missing }],
     [media.missing ? t('Localizar arquivo') : t('Trocar arquivo'), () => S.replaceMedia(media.id)],
-    media.type === 'video' && !media.proxyPath ? [t('Criar prévia leve'), () => S.lighten(media, true), { disabled: media.missing }] : undefined,
+    media.type === 'video' && !media.proxyPath ? [t('Criar proxy'), () => S.lighten(media, true), { disabled: media.missing }] : undefined,
     media.type === 'audio' ? [t('Guardar em Meus sons'), () => S.keepSounds([media.path]), { disabled: media.missing }] : undefined,
     media.type === 'image' ? [t('Desenhar por cima'), () => drawOver(media.path, media.name.replace(/\.\w+$/, '')), { disabled: media.missing }] : undefined,
     media.type === 'image' ? [t('Guardar em Meus memes'), () => keepPictures([media.path]), { disabled: media.missing }] : undefined,
@@ -287,7 +287,7 @@ export function CaptionsPanel({ simple }) {
     {part === 'second' && <><Translator/><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button></div></>}
     {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project} language={language} busy={busy}/></>}
     {part === 'list' && (captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>
-      <div><textarea rows={1} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>
+      <div><textarea rows={clip.text.content.split('\n').length} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>
       <Tool icon={Trash2} label={t('Excluir')} onClick={() => S.edit(current => P.removeClips(current, [clip.id]))}/></li>)}</ul> : <p className="hint">{t('Nenhuma legenda ainda.')}</p>)}
   </Split>;
 }

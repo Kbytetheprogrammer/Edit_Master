@@ -13,7 +13,7 @@ const kinds = { mp4: 'video', mov: 'video', mkv: 'video', webm: 'video', avi: 'v
 const known = {
   register_media_paths: ({ paths }) => paths.map(path => ({ path, name: path.split('/').pop(), mediaType: kinds[path.split('.').pop()], type: kinds[path.split('.').pop()], sizeBytes: 1 })),
   copy_media_to_folder: ({ paths }) => known.register_media_paths({ paths }).map(item => ({ ...item, sourcePath: item.path })),
-  get_app_version: () => '1.0.1',
+  get_app_version: () => '1.0.2',
   open_page: ({ address }) => { console.info(`página: ${address}`); },
   open_lesson: () => { throw new Error('Só no programa instalado.'); },
   write_runtime_diagnostic: ({ message }) => { console.info(message); },

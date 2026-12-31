@@ -8,6 +8,7 @@ on:
       - claude/edit-master-1.0-polido
       - claude/project-thread-7nig3r
       - claude/project-thread-8kspli
+      - claude/project-thread-byfurn
   workflow_dispatch:
     inputs:
       rascunho:

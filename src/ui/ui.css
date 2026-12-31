@@ -84,6 +84,7 @@ textarea { width: 100%; resize: vertical; padding: 6px 8px; line-height: 1.4; }
 .panel-body > .select { display: flex; }
 .chips { display: flex; flex-wrap: wrap; border-radius: var(--radius); background: var(--inset); }
 .chips button { flex: 1 1 auto; min-height: calc(var(--ctl) - 2px); padding: 2px 10px; border-radius: var(--radius); color: var(--text-3); }
+.chips.one-line { flex-wrap: nowrap; } .chips.one-line button { flex-shrink: 1; min-width: 0; padding: 2px 6px; line-height: 1.2; }
 .chips button:hover { color: var(--text); }
 .chips button.active { background: var(--hover); color: var(--text); }
 .number { width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -261,7 +262,7 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .recorder { display: flex; align-items: center; gap: 9px; } .recorder .level { display: block; height: 3px; background: var(--line-2); overflow: hidden; }
 .level { display: block; height: 6px; background: var(--line-2); border-radius: 6px; overflow: hidden; } .level b { display: block; height: 100%; background: var(--ok-text); transform-origin: left; transform: scaleX(0); }
 .transcript p { line-height: 1.8; user-select: none; } .transcript { display: grid; gap: 8px; } .transcript span { cursor: text; border-radius: 3px; } .transcript span:hover { background: var(--hover); } .transcript .marked { background: var(--accent-soft); color: var(--accent-text); }
-.caption-list li { display: flex; align-items: flex-start; gap: 5px; padding: 3px 0; } .caption-list li > button:first-child { color: var(--accent-text); padding-top: 6px; font-variant-numeric: tabular-nums; } .caption-list li > div { flex: 1; min-width: 0; }
+.caption-list li { display: flex; align-items: flex-start; gap: 5px; padding: 3px 0; } .caption-list li > button:first-child { color: var(--accent-text); padding-top: 6px; font-variant-numeric: tabular-nums; } .caption-list li > div { flex: 1; min-width: 0; } .caption-list textarea { field-sizing: content; resize: none; display: block; overflow: hidden; }
 
 /* Settings of the clip */
 .inspector { display: flex; flex-direction: column; overflow: hidden; }
@@ -351,6 +352,8 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .lab-failure { border: 1px solid var(--danger-line); border-radius: var(--radius); padding: 8px 12px; user-select: text; } .lab-failure p { white-space: pre-wrap; overflow-wrap: anywhere; } .lab-failure pre { overflow: auto; font: .92rem/1.5 Consolas, monospace; margin: 6px 0 0; }
 
 .settings-group .buttons > .btn { flex: none; }
+.changes { display: grid; gap: 6px; line-height: 1.45; } .changes ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--text-2); } .changes li { position: relative; padding-left: 14px; } .changes li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.changes details { margin-top: 6px; } .changes summary { cursor: pointer; color: var(--text-3); } .changes details > div { display: grid; gap: 6px; margin-top: 12px; }
 .clip-name { text-shadow: none; } .clip.video .clip-name { right: 0; background: var(--clip-back); }
 
 .shapes { display: flex; flex-wrap: wrap; gap: 20px; } .shapes button { width: 190px; text-align: left; color: var(--text-2); } .shapes svg { display: block; width: 100%; margin-bottom: 6px; padding: 9px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--inset); fill: var(--raised); } .shapes .clip { fill: var(--line-3); } .shapes .on { fill: var(--accent); }

@@ -107,7 +107,7 @@
 
 @media (prefers-reduced-motion: reduce) { :root *:not(.spin) { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
 
-/* The name of the main menu, turned away from the pointer. Only transforms: the graphics card does it alone. */
+/* The name of the main menu, turned by the pointer: positive values look away from it. Only transforms: the graphics card does it alone. */
 .wordmark[data-turns] { transform-style: preserve-3d; transform-origin: 50% 50%; width: fit-content; transform: perspective(900px) translate(calc(var(--turn-x, 0) * -10px), calc(var(--turn-y, 0) * -7px)) rotateY(calc(var(--turn-x, 0) * var(--turn) * -1)) rotateX(calc(var(--turn-y, 0) * var(--turn))); }
 .wordmark[data-turns] strong { translate: 0 0 34px; } .wordmark[data-turns] span { translate: 0 0 12px; }
 [data-motion=full] .wordmark[data-turns] strong { box-shadow: calc(var(--turn-x, 0) * 22px) calc(14px + var(--turn-y, 0) * 16px) 34px rgb(0 0 0 / .38); }

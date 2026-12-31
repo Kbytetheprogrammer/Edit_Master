@@ -33,6 +33,6 @@ function Ready() {
 
 export default function Gifs() {
   const [part, setPart] = useState('ready');
-  return <><Chips label="GIFs" value={part} onChange={setPart} options={[['ready', t('Prontos')], ['web', t('Procurar na internet')], ['own', t('Meus GIFs')]]}/>
+  return <><Chips className="one-line" label="GIFs" value={part} onChange={setPart} options={[['ready', t('Prontos')], ['web', t('Procurar na internet')], ['own', t('Meus GIFs')]]}/>
     {part === 'ready' ? <Ready/> : part === 'web' ? <WebPictures key="gif" gif/> : <OwnPictures gif/>}</>;
 }

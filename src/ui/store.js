@@ -327,7 +327,7 @@ export async function importFiles() {
   return chosen ? importPaths([chosen].flat()) : [];
 }
 
-// Light copies, one at a time, only for files the monitor would struggle with.
+// Proxies, small copies for the monitor: one at a time, only for files it would struggle with.
 const queue = []; let working = false;
 export function lighten(media, forced = false) {
   const { proxies: mode, profile } = getSettings().power;
@@ -344,15 +344,15 @@ async function work() {
     const media = mediaOf(queue[0]);
     if (media && !media.proxyPath) {
       try {
-        const copyOf = await runTask(t('Prévia leve de “{name}”', { name: media.name }), (report, watch) => longJob('proxy', { path: media.path, start: 0, duration: media.duration }, report, watch));
+        const copyOf = await runTask(t('Proxy de “{name}”', { name: media.name }), (report, watch) => longJob('proxy', { path: media.path, start: 0, duration: media.duration }, report, watch));
         patchMedia(media.id, { proxyPath: copyOf.path, unplayable: false });
-      } catch (error) { if (!isCancelled(error)) fail(t('Não foi possível criar a prévia leve.'), error); }
+      } catch (error) { if (!isCancelled(error)) fail(t('Não foi possível criar o proxy.'), error); }
     }
     queue.shift();
   }
   working = false;
 }
-/** The monitor cannot play this file: a light copy solves it. */
+/** The monitor cannot play this file: a proxy solves it. */
 export function unplayable(media) { if (media.type !== 'video' || media.proxyPath || media.unplayable) return; patchMedia(media.id, { unplayable: true }); lighten(media, true); }
 
 export function removeMedia(ids) {

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppWindow, Blocks, Bot, Copy, Cpu, Download, FolderOpen, Gauge, HardDrive, Image as ImageIcon, Info, Keyboard, Languages, Monitor, Palette, PanelsTopLeft, Play, RefreshCw, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Trash2, Type, Upload } from 'lucide-react';
 import { openDialog, saveDialog } from '../lab.js';
+import { changesOf } from '../core/changes.js';
 import { FORMATS } from '../core/catalog.js';
 import { uid } from '../core/project.js';
 import { command, engine, fileUrl } from '../api.js';
@@ -111,7 +112,7 @@ function Copies() {
   useEffect(() => { engine('derived').then(setSpace).catch(() => {}); }, []);
   const clear = async () => {
     const { media } = S.getState();
-    try { setSpace(await engine('derived', { keep: media.flatMap(item => [item.path, item.proxyPath]).filter(Boolean) })); S.notify(t('Cópias apagadas. As do projeto aberto ficaram.'), 'ok'); } catch (error) { S.fail(t('Não foi possível apagar.'), error); }
+    try { setSpace(await engine('derived', { keep: media.flatMap(item => [item.path, item.proxyPath]).filter(Boolean) })); S.notify(t('Proxies e vídeos tratados apagados. Os do projeto aberto ficaram.'), 'ok'); } catch (error) { S.fail(t('Não foi possível apagar.'), error); }
   };
   return <><span className="value">{space ? size(space.bytes) : '…'}</span><Button icon={Trash2} disabled={!space?.count} onClick={clear}>{t('Apagar')}</Button></>;
 }
@@ -144,6 +145,17 @@ function Version() {
   const date = about?.date && new Date(about.date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
   return about && <span className="value">{about.version}{about.build && ` · ${t('compilação {n}', { n: about.build })}`}{date && ` · ${date}`}</span>;
 }
+/** What the installed version brought; the older ones stay folded. */
+function Changes({ language }) {
+  const [version, setVersion] = useState('');
+  useEffect(() => { engine('about').then(found => setVersion(found.version)).catch(() => {}); }, []);
+  const [now, ...before] = changesOf(version, language);
+  const list = items => <ul>{items.map(text => <li key={text}>{text}</li>)}</ul>;
+  return <div className="changes"><b>{t('Edit Master {name}', { name: now[0] })}</b>{list(now[1])}
+    {before.length > 0 && <details><summary>{t('Versões anteriores')}</summary>{before.map(([name, items]) => <div key={name}><b>{t('Edit Master {name}', { name })}</b>{list(items)}</div>)}</details>}</div>;
+}
+/** The size of the version that was found, or about what a setup weighs. */
+const updateSize = () => { const bytes = S.getState().update?.info?.size; return t('Usa cerca de {size} de internet por versão.', { size: size(bytes || 280e6) }); };
 const update = async () => {
   const path = await pickFile(t('Escolher o setup da nova versão'), t('Setup do Edit Master'), ['exe']);
   if (!path || !(await S.leave())) return;
@@ -166,7 +178,7 @@ function pages(settings, search) {
   const themes = allThemes().map(item => [item.id, item.name]);
   const hours = Array.from({ length: 24 }, (_, hour) => [hour, `${String(hour).padStart(2, '0')}:00`]);
   return [
-    ['look', 'Personalização', Palette, ['look', ['theme', 'auto', 'lightTheme', 'darkTheme', 'darkFrom', 'darkTo', 'accent', 'shape', 'radius', 'paneGap', 'animations', 'translucency']], [
+    ['look', 'Personalização', Palette, ['look', ['theme', 'auto', 'lightTheme', 'darkTheme', 'darkFrom', 'darkTo', 'accent', 'shape', 'radius', 'paneGap', 'animations', 'translucency', 'logoTurn']], [
       ['Formato', [{ label: t('Formato'), full: <ShapePicker look={look} set={L}/> }]],
       ['Tema', [{ label: t('Tema'), full: <ThemePicker look={look} set={L}/> },
         choose('Trocar sozinho', 'Usa um tema claro de dia e um escuro à noite.', look.auto, [['off', 'Não'], ['system', 'Junto com o Windows'], ['hours', 'Por horário']], auto => L({ auto })),
@@ -174,7 +186,8 @@ function pages(settings, search) {
         look.auto === 'hours' && choose('Escurecer às', '', look.darkFrom, hours, value => L({ darkFrom: Number(value) })), look.auto === 'hours' && choose('Clarear às', '', look.darkTo, hours, value => L({ darkTo: Number(value) }))]],
       ['Meu tema', [{ label: t('Meu tema'), full: <ThemeEditor look={look} set={L}/> }]],
       ['Detalhes', [{ label: t('Cor de destaque'), stacked: true, control: <Accents value={look.accent} onChange={accent => L({ accent })}/> }, slide('Espaço entre os painéis', { value: look.paneGap, base: SHAPES[look.shape].paneGap, min: 0, max: 14, unit: ' px', onChange: paneGap => L({ paneGap }) }), slide('Cantos arredondados', { value: look.radius, base: SHAPES[look.shape].radius, min: 0, max: 18, unit: ' px', onChange: radius => L({ radius }) }),
-        toggle('Animações', 'Desligue para a interface responder mais rápido.', look.animations, animations => L({ animations })), toggle('Transparência nos painéis', 'Usa mais a placa de vídeo.', look.translucency, translucency => L({ translucency }))]],
+        toggle('Animações', 'Desligue para a interface responder mais rápido.', look.animations, animations => L({ animations })), toggle('Transparência nos painéis', 'Usa mais a placa de vídeo.', look.translucency, translucency => L({ translucency })),
+        look.animations && choose('Logo do menu principal', 'Gira em 3D com o mouse nas animações normais e completas.', look.logoTurn, [['follow', 'Acompanha o mouse'], ['opposite', 'Vira para o lado oposto'], ['still', 'Parada']], logoTurn => L({ logoTurn }))]],
     ]],
     ['fonts', 'Fontes', Type, ['look', ['font', 'fontFile', 'textSize', 'bold']], [
       ['Fonte da interface', [{ label: t('Fonte da interface'), full: <FontList look={look} set={L}/> }, row('Arquivo de fonte', 'TTF, OTF ou WOFF guardado no computador.', <><span className="value">{look.fontFile.split(/[\\/]/).pop()}</span><Button icon={FolderOpen} onClick={() => loadFont(L)}>{t('Escolher')}</Button></>)]],
@@ -205,7 +218,7 @@ function pages(settings, search) {
       ['Ao fechar', [choose('Ficar em segundo plano', 'Abre quase na hora da próxima vez. O ícone perto do relógio mostra que o programa está ali e deixa sair de vez.', power.background, [['auto', S.getState().machine?.strong ? 'Automático: ligado neste computador' : 'Automático: desligado neste computador'], ['on', 'Ligado'], ['off', 'Desligado: fecha de vez']], background => setSettings('power', { background }))]],
       ['Abertura', [row('Animação de abertura', 'Qualquer tecla ou clique pula.', <><Select label={t('Animação de abertura')} value={power.opening} options={[['auto', t(openingKind({ look, power: { ...power, opening: 'auto' } }) === 'off' ? 'Automática: desligada neste perfil' : 'Automática')], ['full', t('Completa')], ['short', t('Rápida')], ['off', t('Desligada')]]} onChange={opening => setSettings('power', { opening })}/><Button icon={Play} onClick={() => playOpening({ kind: power.opening === 'off' || power.opening === 'auto' ? undefined : power.opening })} disabled={openingKind({ look, power }) === 'off'}>{t('Ver')}</Button></>), toggle('Som na abertura', '', power.openingSound, openingSound => setSettings('power', { openingSound }))]],
       ['Interface', [choose('Animações', 'As completas são as mais fluidas e usam mais a placa de vídeo.', look.animations ? power.motion : 'off', [['full', 'Completas'], ['normal', 'Normais'], ['light', 'Só o essencial'], ['off', 'Desligadas']], motion => { if (motion === 'off') L({ animations: false }); else { L({ animations: true }); W({ motion }); } })]],
-      ['Prévia', [choose('Qualidade da prévia', 'Só muda o monitor. A exportação sai sempre inteira.', power.quality, [['auto', 'Automática'], ['full', 'Total'], ['half', 'Metade'], ['quarter', 'Um quarto']], quality => W({ quality })), choose('Limite de quadros da prévia', '', power.fps, [[0, 'Igual ao projeto'], [30, '30'], [24, '24'], [15, '15']], fps => W({ fps: Number(fps) })), choose('Cópias leves de vídeos pesados', 'Usadas só na prévia, para 4K e formatos pesados.', power.proxies, [['auto', 'Quando precisar'], ['always', 'Sempre'], ['off', 'Nunca']], proxies => W({ proxies })), toggle('Efeitos na prévia', 'Desligados, eles aparecem só no arquivo exportado.', power.effects, effects => W({ effects }))]],
+      ['Prévia', [choose('Qualidade da prévia', 'Só muda o monitor. A exportação sai sempre inteira.', power.quality, [['auto', 'Automática'], ['full', 'Total'], ['half', 'Metade'], ['quarter', 'Um quarto']], quality => W({ quality })), choose('Limite de quadros da prévia', '', power.fps, [[0, 'Igual ao projeto'], [30, '30'], [24, '24'], [15, '15']], fps => W({ fps: Number(fps) })), choose('Proxy de vídeos pesados', 'O proxy é uma cópia menor do vídeo, usada só enquanto você edita. A exportação sai sempre do original.', power.proxies, [['auto', 'Quando precisar'], ['always', 'Sempre'], ['off', 'Nunca']], proxies => W({ proxies })), toggle('Efeitos na prévia', 'Desligados, eles aparecem só no arquivo exportado.', power.effects, effects => W({ effects }))]],
       ['Recursos pesados', [toggle('Remover fundo sem tela verde', 'Usa inteligência artificial neste computador.', power.cutout, cutout => W({ cutout })), toggle('Seguir objetos e reenquadrar', '', power.tracking, tracking => W({ tracking })), toggle('Estabilizar imagem', '', power.stabilize, stabilize => W({ stabilize })), toggle('Câmera lenta suave', '', power.smooth, smooth => W({ smooth }))]],
       ['Linha do tempo', [toggle('Imagens dentro dos clipes', '', power.thumbnails, thumbnails => W({ thumbnails })), toggle('Ondas sonoras', '', power.waveforms, waveforms => W({ waveforms })), choose('Passos do desfazer', 'Menos passos usam menos memória.', power.undo, [30, 80, 200].map(value => [value, String(value)]), undo => W({ undo: Number(undo) }))]],
     ]],
@@ -222,17 +235,17 @@ function pages(settings, search) {
         { label: t('O que o assistente recebe'), full: <p className="hint">{t('Os seus arquivos ficam neste computador. O assistente recebe a lista de clipes, os textos do projeto e imagens dos quadros que ele pedir para ver, e isso vai para a sua conta do Claude ou do ChatGPT.')}</p> }]],
     ]],
     ['storage', 'Armazenamento', HardDrive, ['storage'], [
-      ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Cópias leves e tratadas', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],
+      ['Arquivos', [row('Copiar mídias importadas para', storage.mediaFolder || 'Desligado: o projeto usa os arquivos onde eles estão.', <><Button icon={FolderOpen} onClick={async () => { const folder = await openDialog({ directory: true, multiple: false }); if (folder) setSettings('storage', { mediaFolder: folder }); }}>{t('Escolher pasta')}</Button>{storage.mediaFolder && <Button onClick={() => setSettings('storage', { mediaFolder: '' })}>{t('Desligar')}</Button>}</>), row('Proxies e vídeos tratados', 'Apagar não mexe nos seus vídeos nem nos projetos salvos.', <Copies/>)]],
     ]],
     ['language', 'Idioma', Languages, null, [['Idioma', [row('Idioma do programa', '', <Chips label={t('Idioma')} value={settings.language} onChange={language => setSettings('language', language)} options={[['pt-BR', 'Português'], ['en', 'English'], ['es', 'Español']]}/>)]]]],
     ['updates', 'Atualizações', RefreshCw, ['updates', ['check', 'auto', 'atOpen']], [
-      ['Pelo GitHub', [row('Versão nova', 'Só entram versões assinadas com a chave do projeto.', <UpdateState/>), toggle('Avisar quando sair uma versão nova', 'O programa pergunta ao GitHub quando abre. Nada seu é enviado.', settings.updates.check, check => setSettings('updates', { check })), settings.updates.check && toggle('Baixar sozinho', 'Usa cerca de 230 MB de internet por versão.', settings.updates.auto, auto => setSettings('updates', { auto })), settings.updates.check && toggle('Instalar ao abrir', 'A versão que já foi baixada entra antes de você começar, e o programa abre de novo. O Windows pede permissão.', settings.updates.atOpen, atOpen => setSettings('updates', { atOpen }))]],
+      ['Pelo GitHub', [row('Versão nova', 'Só entram versões assinadas com a chave do projeto.', <UpdateState/>), toggle('Avisar quando sair uma versão nova', 'O programa pergunta ao GitHub quando abre. Nada seu é enviado.', settings.updates.check, check => setSettings('updates', { check })), settings.updates.check && toggle('Baixar sozinho', updateSize(), settings.updates.auto, auto => setSettings('updates', { auto })), settings.updates.check && toggle('Instalar ao abrir', 'A versão que já foi baixada entra antes de você começar, e o programa abre de novo. O Windows pede permissão.', settings.updates.atOpen, atOpen => setSettings('updates', { atOpen }))]],
       ['Versão', [row('Versão instalada', '', <Version/>), row('Instalar de um arquivo', 'Escolha o setup que você baixou. Projetos e ajustes continuam.', <Button icon={Download} onClick={update}>{t('Escolher setup')}</Button>)]]]],
     ['privacy', 'Privacidade', ShieldCheck, null, [['Neste computador', [
       { label: t('Privacidade'), full: <p className="hint">{t('Edição, legendas, tradução, recorte de pessoas e rastreamento são feitos neste computador. O programa só usa a internet para baixar modelos, buscar no Media Hub, publicar no YouTube e nos serviços com chave que você ligar.')}</p> },
       settings.claude.on && { label: t('Claude e ChatGPT'), full: <p className="hint">{t('A integração está ligada. O que o assistente recebe está na página Claude e ChatGPT.')}</p> },
       row('Lista de projetos recentes', '', <Button onClick={() => { S.getState().recents.forEach(item => S.forget(item.path)); S.notify(t('Lista apagada.'), 'ok'); }}>{t('Apagar')}</Button>), row('Relatórios de falhas', 'Ficam só neste computador.', <><Button onClick={() => S.setState({ dialog: null, testing: true })}>{t('Ver')}</Button><Button onClick={() => { clearRuntimeDiagnostics(); S.notify(t('Relatórios apagados.'), 'ok'); }}>{t('Apagar')}</Button></>)]]]],
-    ['about', 'Sobre', Info, null, [['Edit Master', [
+    ['about', 'Sobre', Info, null, [['O que mudou', [{ label: t('O que mudou'), full: <Changes language={settings.language}/> }]], ['Edit Master', [
       { label: t('Sobre'), full: <p className="hint">{t('Editor de vídeo livre e de código aberto, feito para computadores fracos e intermediários.')}</p> }, row('Versão instalada', '', <Version/>), row('Componentes', 'FFmpeg, Whisper.cpp, MediaPipe, Tauri, React e Lucide, cada um com sua licença.', null), row('Diagnóstico completo', 'Procura defeitos no programa inteiro e diz onde estão. Só roda quando você pede.', <Button icon={Cpu} onClick={() => S.setState({ dialog: null, testing: true })}>{t('Abrir')}</Button>), row('Remover do computador', '', <Button icon={AppWindow} onClick={uninstall}>{t('Desinstalar')}</Button>)]]]],
   ];
 }

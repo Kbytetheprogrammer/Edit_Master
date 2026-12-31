@@ -774,7 +774,7 @@ fn keep_derived(file: &Path, extension: &str) -> Outcome<Value> {
     Ok(info)
 }
 
-/// Light copy for the monitor: big videos and formats that the WebView cannot play.
+/// Proxy, a small copy for the monitor: big videos and formats that the WebView cannot play.
 fn proxy(request: RangeRequest) -> Outcome<Value> {
     let scratch = Scratch::new()?;
     let output = scratch.0.join("leve.mp4");
@@ -1487,7 +1487,7 @@ mod tests {
         let cuts = ask("scenes", json!({ "path": path, "start": 0.0, "duration": 2.0 })).unwrap();
         assert!((cuts[0].as_f64().unwrap() - 1.0).abs() < 0.05, "{cuts}");
         let light = ask("proxy", json!({ "path": path, "start": 0.0, "duration": 2.0 })).unwrap();
-        assert_eq!(light["height"], 180, "a cópia leve nunca aumenta o vídeo");
+        assert_eq!(light["height"], 180, "o proxy nunca aumenta o vídeo");
     }
 
     #[test]

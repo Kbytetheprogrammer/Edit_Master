@@ -21,7 +21,7 @@ function Recent({ item }) {
 /** The main menu: the name, start, load and the last projects. */
 function Start({ recents }) {
   const last = recents.slice(0, 5); const { look, power } = useSettings();
-  const name = useRef(null); useLogoTurn(name, look.animations ? power.motion : 'off');
+  const name = useRef(null); useLogoTurn(name, look.animations ? power.motion : 'off', look.logoTurn);
   return <div className="start">
     <h1 className="wordmark" ref={name} aria-label="Edit Master"><span aria-hidden>EDIT</span><strong aria-hidden>MASTER</strong></h1>
     <p className="tagline" translate="no">CREATE WITHOUT LIMITS.</p>

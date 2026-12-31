@@ -158,7 +158,7 @@ const checks = {
     yield ['Formatos que o monitor toca', async () => {
       const video = document.createElement('video');
       const kinds = [['H.264', 'video/mp4; codecs="avc1.640028"'], ['H.265', 'video/mp4; codecs="hvc1.1.6.L120.90"'], ['AV1', 'video/mp4; codecs="av01.0.05M.08"'], ['VP9', 'video/webm; codecs="vp9"'], ['AAC', 'audio/mp4; codecs="mp4a.40.2"']].map(([name, type]) => [name, video.canPlayType(type)]);
-      const line = kinds.map(([name, answer]) => `${name}: ${answer ? 'sim' : 'não (usa prévia leve)'}`).join(', ');
+      const line = kinds.map(([name, answer]) => `${name}: ${answer ? 'sim' : 'não (usa proxy)'}`).join(', ');
       expect(!desktop || kinds[0][1], `O WebView não toca H.264, nem as prévias leves. ${line}`);
       return line;
     }];
@@ -228,7 +228,7 @@ const checks = {
       const clip = apply(video()); const found = problemsOf({ ...P.createProject(), clips: [{ ...clip, track: P.createProject().tracks[0].id }] }, []).filter(text => !/faixa|principa/.test(text)); expect(!found.length, found.join('\n'));
     }];
     yield ['Tratar só o som', async () => { const { media: made } = await treat({ ...P.clipFromMedia(item('som')), out: 2 }, media, { ...NO_STEPS, denoise: true, reverse: true }); near(made.duration, 2, 0.2, 'Duração'); }];
-    yield ['Prévia leve', async () => { const made = await engine('proxy', { path: item('video').path, start: 0, duration: 3, job: 'diagnostico' }); near(made.duration, 3, 0.15, 'Duração'); }];
+    yield ['Proxy', async () => { const made = await engine('proxy', { path: item('video').path, start: 0, duration: 3, job: 'diagnostico' }); near(made.duration, 3, 0.15, 'Duração'); }];
     yield ['Gravador de tela', async () => { const state = await engine('components'); const wanted = state.find?.(part => part.id === 'gravador'); if (wanted && !wanted.installed) throw new Skip('O gravador está desligado neste computador.'); const found = await engine('recorder_sources'); expect(found.screens?.length > 0, `Nenhuma tela foi encontrada: ${JSON.stringify(found).slice(0, 300)}`); return `${found.screens.length} tela(s), ${found.windows?.length || 0} janela(s).`; }];
     yield ['Conexão para o Claude', async () => {
       const { default: list } = await import('../core/claudeTools.json'); const { server, tools: count } = await engine('claude_check');
