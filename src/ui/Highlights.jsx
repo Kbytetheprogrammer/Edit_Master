@@ -14,6 +14,7 @@ import { SPOKEN } from './Captioning.jsx';
 import { addToLine } from './exportJobs.js';
 import { useSettings } from './settings.js';
 import { Button, Chips, Empty, Row, Select, Toggle, cx, openMenu } from './kit.jsx';
+import { savedAt, suggested } from './places.js';
 import { t } from './text.js';
 
 const REASONS = { question: 'Começa com uma pergunta', hook: 'Começo que chama atenção', number: 'Fala de números', laugh: 'Tem risada', rich: 'Vários pontos fortes', loud: 'Fala mais animada', quick: 'Ritmo rápido', closes: 'Termina a ideia' };
@@ -55,9 +56,9 @@ export default function Highlights() {
   const options = { ratio, fit, captions };
   const exportAll = async () => {
     const list = found.filter(item => chosen.includes(item.from)).sort((a, b) => a.from - b.from); if (!list.length) return;
-    let path = await saveDialog({ title: t('Exportar'), defaultPath: `${project.name.replace(/[\\/:*?"<>|]/g, '') || 'video'} ${t('corte')}.mp4`, filters: [{ name: 'MP4', extensions: ['mp4'] }] });
+    let path = await saveDialog({ title: t('Exportar'), defaultPath: await suggested(`${project.name.replace(/[\\/:*?"<>|]/g, '') || 'video'} ${t('corte')}.mp4`), filters: [{ name: 'MP4', extensions: ['mp4'] }] });
     if (!path) return;
-    path = path.replace(/\.mp4$/i, '');
+    savedAt(path); path = path.replace(/\.mp4$/i, '');
     try {
       for (const [index, item] of list.entries()) {
         let next = shortOf(item, options);

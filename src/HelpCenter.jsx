@@ -22,10 +22,11 @@ const TOPICS = [
     ['Salvar', 'Salvar grava o projeto e copia as mídias para uma pasta ao lado dele. O programa também guarda uma cópia sozinho de tempos em tempos e oferece recuperar se fechar de repente.'],
     ['Abrir de novo', 'Os últimos projetos ficam em Acesso rápido, no menu principal. Carregar projeto abre qualquer outro arquivo .emproj.'],
     ['Começar por um modelo', 'Depois de Iniciar projeto, passe o mouse sobre um modelo para ver a prévia e clique nele. Escolha seus vídeos ou abra com os exemplos e depois arraste cada vídeo da biblioteca para cima do exemplo. Para criar o seu, monte um projeto e use Arquivo, Salvar como modelo.'],
+    ['Guardar em outro disco', 'Em Configurações, Armazenamento, escolha a pasta dos vídeos e a pasta de trabalho, onde ficam os proxies e os componentes baixados. Para levar o próprio programa a outro disco, clique em Mudar na linha O programa: projetos e ajustes continuam.'],
     ['Achar qualquer coisa', 'Aperte {search} e escreva o que você quer fazer, como “legenda” ou “tirar o fundo”. O programa mostra a ferramenta e abre o lugar certo.'],
   ]],
   ['record', 'Gravar tela', ['gravar'], [
-    ['Começar a gravar', 'Clique em Gravar na biblioteca, ou em Gravar tela no menu principal. Escolha a tela inteira, uma janela, uma área ou só a webcam. Os arquivos ficam na pasta Vídeos, em Edit Master.'],
+    ['Começar a gravar', 'Clique em Gravar na biblioteca, ou em Gravar tela no menu principal. Escolha a tela inteira, uma janela, uma área ou só a webcam. Os arquivos ficam na pasta dos vídeos, que você escolhe em Configurações, Armazenamento.'],
     ['Terminar e pausar', '{recordKey} começa e termina e {pauseKey} pausa, mesmo com outro programa na frente. As teclas mudam em Atalhos, na janela de gravação. A gravação entra sozinha na linha do tempo.'],
     ['Webcam no canto', 'A webcam é gravada em um arquivo separado e entra em uma camada própria. Depois de gravar você ainda pode mudar o lugar, o tamanho e a forma.'],
     ['Zoom nos cliques', 'O programa anota onde você clicou e aproxima a imagem nesses momentos. O zoom fica em quadros-chave, fáceis de mudar ou apagar. Só vale para gravações feitas aqui.'],
@@ -60,6 +61,7 @@ const TOPICS = [
     ['Importar transições', 'Em Transições, Minhas, importe arquivos .glsl. O site gl-transitions tem muitos, gratuitos. Eles aparecem com prévia, como os que já vêm prontos.'],
     ['Importar efeitos', 'Em Efeitos, Meus, importe um .glsl do Shadertoy que use uma imagem só. Você também pode guardar os filtros e efeitos de um clipe para usar em outros vídeos.'],
     ['É seguro?', 'Estes arquivos só desenham na tela. Eles não conseguem abrir outros arquivos, usar a internet nem rodar programas. Um arquivo com erro ou pesado demais é recusado na importação.'],
+    ['Animações prontas', 'Em Elementos, Animações, há títulos, nomes na tela, contadores e fundos que se mexem. Clique para colocar no cursor e mude textos, cores e medidas em Ajustes. O Claude Code também pode escrever outras para você.'],
     ['Esconder rostos e placas', 'Em Efeitos, Esconder rosto ou placa, o programa procura os rostos e o desfoque acompanha cada um. Para uma placa, desenhe um quadro em volta. Assista antes de publicar: um rosto de lado, longe ou coberto pode escapar.'],
     ['Minha marca', 'Em Elementos, Minha marca, guarde a logo, as cores, a fonte, a abertura e o encerramento. Um clique coloca tudo no vídeo aberto.'],
   ]],
@@ -102,12 +104,14 @@ const TOPICS = [
     ['Tela cheia ou janela', '{window} alterna entre tela cheia e janela. Em Configurações, Painéis e janelas, também existe a janela sem borda.'],
     ['Engrenagem', 'As configurações abrem pela engrenagem no canto de cima. O lado dela muda em Configurações, Painéis e janelas.'],
     ['Temas', 'Em Configurações, Personalização, escolha um tema, crie o seu ou use cantos retos ou redondos. Fontes e papel de parede têm abas próprias.'],
-    ['Animações', 'O perfil Completo usa todas as animações. Em Otimização dá para escolher menos, ou desligar.'],
+    ['Animações', 'O perfil Completo usa todas as animações. Em Otimização dá para escolher menos, ou desligar. Em Personalização, você decide se a logo do menu principal acompanha o mouse, vira para o lado oposto ou fica parada.'],
   ]],
   ['claude', 'Editar com Claude ou ChatGPT', [], [
     ['O que é', 'O Claude, da Anthropic, e o ChatGPT, da OpenAI, podem mexer no Edit Master deste computador para você. Vem desligado e é opcional.'],
     ['Como ligar', 'Em Configurações, Claude e ChatGPT, o programa mostra os que já estão instalados. Clique em Conectar. O Claude pede uma confirmação na janela dele. O ChatGPT precisa ser fechado e aberto de novo.'],
     ['Como pedir', 'Escreva na conversa o que você quer e diga onde estão os arquivos, por exemplo: “importe os vídeos da pasta Gravações, corte os silêncios, coloque legendas e uma música calma”.'],
+    ['Claude Code', 'O Claude Code conecta com um clique na mesma página. Além de editar, ele escreve animações, efeitos e transições em código dentro do projeto. Peça, por exemplo: “faça o nome do canal sair de trás de uma linha laranja”. O resultado vira um clipe comum, com ajustes para mudar textos e cores.'],
+    ['O código é seguro?', 'O código só desenha por cima do vídeo. Ele roda separado do programa: não abre arquivos, não usa a internet e não mexe no computador. Se travar, é interrompido e o resto do vídeo continua.'],
     ['Você continua no comando', 'Cada edição aparece na tela e volta com {undo}. O aviso no alto mostra quem está editando e o que está fazendo, e desliga a integração. O assistente não apaga arquivos do computador e cada exportação ganha um nome novo.'],
     ['Não conectou', 'Deixe a integração ligada, feche o assistente de vez e abra de novo. Se o Edit Master mudar de pasta, clique em Conectar outra vez.'],
   ]],
@@ -115,7 +119,7 @@ const TOPICS = [
     ['Perfil Ultra leve', 'Em Configurações, Otimização, escolha o perfil Ultra leve. Ele desliga o que mais pesa na prévia; a exportação continua completa.'],
     ['Placa de vídeo dedicada', 'Em notebook com duas placas, o programa mede as duas e fica com a mais rápida. Em Configurações, Otimização, você vê as placas e pode escolher.'],
     ['Abrir mais rápido', 'Em Otimização, Ficar em segundo plano deixa o programa pronto depois de fechado. O ícone perto do relógio abre de novo ou sai de vez.'],
-    ['Vídeo em 4K', 'O programa cria uma prévia leve para arquivos grandes. A exportação sempre usa o original.'],
+    ['Vídeo em 4K', 'O programa cria um proxy para arquivos grandes: uma cópia menor, usada só enquanto você edita. A exportação sempre usa o original.'],
     ['Deu defeito', 'Em Configurações, Sobre, abra o Diagnóstico completo. Ele testa o programa inteiro e gera um relatório com o lugar de cada falha.'],
   ]],
 ];
@@ -126,21 +130,20 @@ const withKeys = text => t(text, Object.fromEntries([...text.matchAll(/\{(\w+)\}
 
 const pick = names => names[{ en: 1, es: 2 }[getLanguage()] || 0];
 
-/** The voice of the lesson in the language of the person. Portuguese is in the video; the others are files that follow it. */
-function useVoice(video, voice, source, path) {
-  const speaker = useRef(null); const { volume, muted } = useSettings().lessons; const [silenced, setSilenced] = useState(false); const quiet = muted || silenced || !volume;
+/** Each language has a film of its own, with the program and the voice in that language. */
+const TONGUES = { en: 'en', es: 'es' };
+const filmOf = lesson => { const tongue = TONGUES[getLanguage()] || 'pt'; const name = tongue === 'pt' ? lesson.id : `${lesson.id}.${tongue}`; return { ...lesson.films[tongue], file: `${name}.mp4`, art: `${name}.jpg` }; };
+
+/** How loud the voice and the music are, the same for every lesson. */
+function useLoudness(video, source) {
+  const { volume, muted } = useSettings().lessons; const [silenced, setSilenced] = useState(false); const quiet = muted || silenced || !volume;
   useEffect(() => {
-    const picture = video.current; if (!picture || !path) return undefined;
-    const sound = voice ? new Audio(fileUrl(voice)) : null; speaker.current = sound; if (sound) sound.preload = 'auto';
-    const follow = () => { if (!sound) return; if (Math.abs(sound.currentTime - picture.currentTime) > 0.18) sound.currentTime = picture.currentTime; sound.playbackRate = picture.playbackRate; };
-    const go = () => { follow(); sound?.play().catch(() => {}); }; const stop = () => { sound?.pause(); follow(); };
-    const events = { playing: go, pause: stop, waiting: stop, seeking: stop, seeked: () => { follow(); if (!picture.paused) go(); }, ratechange: follow, timeupdate: follow, ended: stop };
-    for (const [name, run] of Object.entries(events)) picture.addEventListener(name, run);
+    const picture = video.current; if (!picture) return undefined;
     // A window that has not been touched yet may refuse sound: the lesson starts without it and the button turns it on.
     let gone = false; picture.play().catch(error => { if (!gone && error.name === 'NotAllowedError') { setSilenced(true); picture.muted = true; picture.play().catch(() => {}); } });
-    return () => { gone = true; for (const [name, run] of Object.entries(events)) picture.removeEventListener(name, run); if (sound) { sound.pause(); sound.removeAttribute('src'); sound.load(); } speaker.current = null; };
-  }, [video, voice, source, path]);
-  useEffect(() => { const picture = video.current; if (!picture) return; const heard = speaker.current; for (const item of [picture, heard]) if (item) { item.volume = volume; item.muted = quiet || (item === picture && Boolean(heard)); } }, [video, volume, quiet, voice, source, path]);
+    return () => { gone = true; };
+  }, [video, source]);
+  useEffect(() => { const picture = video.current; if (picture) { picture.volume = volume; picture.muted = quiet; } }, [video, volume, quiet, source]);
   return { volume, quiet, change: value => { setSilenced(false); setSettings('lessons', value); } };
 }
 
@@ -152,7 +155,7 @@ function LessonSound({ sound: { volume, quiet, change } }) {
 
 /** One lesson: the recording and, below it, what is happening at that moment. */
 function Lesson({ lesson, onBack }) {
-  const file = `${lesson.id}.mp4`; const path = S.useStore(s => s.lessons?.[file]);
+  const { file, steps } = filmOf(lesson); const path = S.useStore(s => s.lessons?.[file]);
   const video = useRef(null); const [now, setNow] = useState(0);
   // First straight from the disk; if the player refuses, the same bytes by another way.
   const [source, setSource] = useState(null); const [problem, setProblem] = useState('');
@@ -160,27 +163,27 @@ function Lesson({ lesson, onBack }) {
   useEffect(() => () => { if (source?.startsWith('blob:')) URL.revokeObjectURL(source); }, [source]);
   const refused = async () => {
     const error = video.current?.error; const reason = `${error?.code || '?'} ${error?.message || ''}`.trim();
-    command('write_runtime_diagnostic', { message: `Aula ${lesson.id} (${source.startsWith('blob:') ? 'memória' : 'arquivo'}): ${reason}` }).catch(() => {});
+    command('write_runtime_diagnostic', { message: `Aula ${file} (${source.startsWith('blob:') ? 'memória' : 'arquivo'}): ${reason}` }).catch(() => {});
     if (source.startsWith('blob:')) { setProblem(reason); return; }
     try { setSource(URL.createObjectURL(new Blob([await engine('lesson_bytes', { name: file })], { type: 'video/mp4' }))); } catch (failure) { setProblem(errorText(failure)); }
   };
-  const language = { en: 'en', es: 'es' }[getLanguage()]; const voice = S.useStore(s => language && s.lessons?.[`${lesson.id}.${language}.ogg`]) || null; const sound = useVoice(video, voice, source, path);
-  const step = lesson.steps.findLastIndex(([at]) => now >= at - 0.05);
+  const sound = useLoudness(video, source);
+  const step = steps.findLastIndex(([at]) => now >= at - 0.05);
   const go = at => { if (!video.current) return; video.current.currentTime = at + 0.01; video.current.play().catch(() => {}); };
   return <div className="lesson">
     <header><Button icon={ArrowLeft} kind="tool" aria-label={t('Voltar')} title={t('Voltar')} onClick={onBack}/><h3>{pick(lesson.name)}</h3>{path && !problem && <LessonSound sound={sound}/>}</header>
     {!path ? <div className="lesson-missing"><p>{t('Esta aula ainda não está neste computador.')}</p><Component id="aulas" short/></div>
       : problem ? <div className="lesson-missing"><p>{t('O vídeo está aqui, mas não abriu nesta janela.')}</p><div className="buttons"><Button kind="primary" onClick={() => command('open_lesson', { name: file }).catch(failure => S.fail(t('Não foi possível abrir a aula.'), failure))}>{t('Abrir no reprodutor do Windows')}</Button><Component id="aulas"/></div><small>{problem}</small></div>
         : source && <video ref={video} key={source} src={source} controls playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" aria-label={pick(lesson.name)} onTimeUpdate={event => setNow(event.currentTarget.currentTime)} onError={refused}/>}
-    <p className="lesson-now" aria-live="off">{pick(lesson.steps[Math.max(0, step)][1])}</p>
-    <ol>{lesson.steps.map(([at, text], index) => <li key={at}><button type="button" className={cx(index === step && 'active')} onClick={() => go(at)}><time>{formatTime(at)}</time><span>{pick(text)}</span></button></li>)}</ol>
+    <p className="lesson-now" aria-live="off">{steps[Math.max(0, step)][1]}</p>
+    <ol>{steps.map(([at, text], index) => <li key={at}><button type="button" className={cx(index === step && 'active')} onClick={() => go(at)}><time>{formatTime(at)}</time><span>{text}</span></button></li>)}</ol>
   </div>;
 }
 
 /** The recordings of one subject, above its short answers. */
 function Lessons({ ids, onOpen }) {
   const paths = S.useStore(s => s.lessons);
-  return <ul className="lessons">{LESSONS.filter(item => ids.includes(item.id)).map(item => <li key={item.id}><button type="button" onClick={() => onOpen(item.id)}><span className="lesson-art">{paths?.[`${item.id}.jpg`] && <img src={fileUrl(paths[`${item.id}.jpg`])} alt=""/>}<Play aria-hidden/><small>{formatTime(item.length)}</small></span><span className="lesson-about"><b>{pick(item.name)}</b><small>{pick(item.about)}</small></span></button></li>)}</ul>;
+  return <ul className="lessons">{LESSONS.filter(item => ids.includes(item.id)).map(item => { const { art, length } = filmOf(item); return <li key={item.id}><button type="button" onClick={() => onOpen(item.id)}><span className="lesson-art">{paths?.[art] && <img src={fileUrl(paths[art])} alt=""/>}<Play aria-hidden/><small>{formatTime(length)}</small></span><span className="lesson-about"><b>{pick(item.name)}</b><small>{pick(item.about)}</small></span></button></li>; })}</ul>;
 }
 
 export default function HelpCenter({ start = 'start', lesson: first = null }) {

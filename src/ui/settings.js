@@ -12,7 +12,7 @@ export const DEFAULTS = {
   language: 'pt-BR',
   look: {
     theme: 'orange', customThemes: [], auto: 'off', lightTheme: 'white', darkTheme: 'orange', darkFrom: 18, darkTo: 6,
-    accent: '', shape: 'square', radius: 4, paneGap: 3, density: 'normal', translucency: false, animations: true,
+    accent: '', shape: 'square', radius: 4, paneGap: 3, density: 'normal', translucency: false, animations: true, logoTurn: 'follow',
     font: '', fontFile: '', textSize: 100, bold: false,
     wallpaper: '', wallpaperMode: 'cover', wallpaperPlace: 'home', wallpaperDim: 45, wallpaperBlur: 0,
     swapPanels: false, monitorTop: true, buttonLabels: true, clock: false, gear: 'left', window: 'full', scrollbars: 'normal', cursor: 'normal',

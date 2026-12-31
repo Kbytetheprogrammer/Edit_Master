@@ -9,6 +9,7 @@ import { formatTime } from '../core/time.js';
 import { onThumbnail, thumbnail } from '../engine/thumbs.js';
 import { shapePath } from '../engine/drawing.js';
 import { engine } from '../api.js';
+import { AnimationsPart } from './CodeClips.jsx';
 import * as S from './store.js';
 import * as Tools from './tools.js';
 import { chooseOwn, dropOwn, keepClip, loadOwn, saveOwn } from './own.js';
@@ -57,7 +58,7 @@ function MediaCard({ media, used }) {
   const menu = event => openMenu(event, [
     [t('Colocar na linha do tempo'), () => insertPayload({ kind: 'media', ids: [media.id] }), { disabled: media.missing }],
     [media.missing ? t('Localizar arquivo') : t('Trocar arquivo'), () => S.replaceMedia(media.id)],
-    media.type === 'video' && !media.proxyPath ? [t('Criar prévia leve'), () => S.lighten(media, true), { disabled: media.missing }] : undefined,
+    media.type === 'video' && !media.proxyPath ? [t('Criar proxy'), () => S.lighten(media, true), { disabled: media.missing }] : undefined,
     media.type === 'audio' ? [t('Guardar em Meus sons'), () => S.keepSounds([media.path]), { disabled: media.missing }] : undefined,
     media.type === 'image' ? [t('Desenhar por cima'), () => drawOver(media.path, media.name.replace(/\.\w+$/, '')), { disabled: media.missing }] : undefined,
     media.type === 'image' ? [t('Guardar em Meus memes'), () => keepPictures([media.path]), { disabled: media.missing }] : undefined,
@@ -157,10 +158,11 @@ function ShapeTile({ kind, name }) {
   return <button type="button" className="tile square" title={t(name)} aria-label={t(name)} onClick={() => insertPayload({ kind: 'shape', id: kind })}><canvas ref={canvas}/></button>;
 }
 export function ElementsPanel({ simple }) {
-  const [part, setPart] = S.usePart('elements', 'stickers');
-  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['gifs', 'GIFs'], ['shapes', 'Formas'], ['layouts', 'Telas divididas'], ['brand', 'Minha marca'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
+  const [part, setPart] = S.usePart('elements', 'stickers'); const animations = useOwn('animation');
+  return <Split label={t('Elementos')} value={part} onChange={setPart} options={[['stickers', 'Figurinhas'], ['gifs', 'GIFs'], ['shapes', 'Formas'], ['code', 'Animações'], ['layouts', 'Telas divididas'], ['brand', 'Minha marca'], ...(simple ? [] : [['adjust', 'Camada de ajuste']])]}>
     {part === 'stickers' && <><Button icon={Plus} onClick={async () => { const items = await S.importFiles(); if (items.length) insertPayload({ kind: 'media', ids: items.map(item => item.id) }); }}>{t('Usar uma imagem ou GIF')}</Button><div className="stickers">{STICKERS.map(symbol => <button type="button" key={symbol} aria-label={symbol} onClick={() => insertPayload({ kind: 'sticker', symbol })}>{symbol}</button>)}</div></>}
     {part === 'gifs' && <Gifs/>}
+    {part === 'code' && <AnimationsPart mine={animations} menuOf={ownMenu}/>}
     {part === 'brand' && <BrandPanel/>}
     {part === 'shapes' && <><Button className="wide" icon={Plus} onClick={() => S.insert([newProgressBar()], { time: 0 })}>{t('Barra de progresso do vídeo')}</Button><div className="tiles small">{SHAPES.map(([id, name]) => <ShapeTile key={id} kind={id} name={name}/>)}</div></>}
     {part === 'layouts' && <><p className="hint">{t('Selecione dois ou mais clipes e escolha o desenho.')}</p><div className="tiles small">{LAYOUTS.map(([id, name, cells]) => <button type="button" key={id} className="tile layout" title={t(name)} aria-label={t(name)} onClick={() => applyLayout(id)}><svg viewBox="0 0 160 90">{cells.map(([x, y, w, h], index) => <rect key={index} x={x * 160 + 2} y={y * 90 + 2} width={w * 160 - 4} height={h * 90 - 4}/>)}</svg></button>)}</div></>}
@@ -287,7 +289,7 @@ export function CaptionsPanel({ simple }) {
     {part === 'second' && <><Translator/><div className="buttons"><Button disabled={!captions.length} onClick={() => Tools.importSrt(true)}>{t('Abrir SRT traduzido')}</Button></div></>}
     {part === 'words' && <><Button disabled={busy} onClick={() => Tools.autoCaptions(language, { onlyWords: true })}>{t('Transcrever sem criar legendas')}</Button><Transcript project={project} language={language} busy={busy}/></>}
     {part === 'list' && (captions.length ? <ul className="caption-list">{captions.map(clip => <li key={clip.id}><button type="button" onClick={() => { S.select([clip.id]); S.getPlayer()?.seek(clip.start + 0.01); }}>{formatTime(clip.start)}</button>
-      <div><textarea rows={1} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>
+      <div><textarea rows={clip.text.content.split('\n').length} value={clip.text.content} aria-label={t('Texto da legenda')} onChange={event => { const content = event.target.value; S.edit(current => P.updateClips(current, [clip.id], old => ({ text: { ...old.text, content, words: old.text.words?.length === content.split(/\s+/).filter(Boolean).length ? old.text.words : undefined } })), { key: `cue:${clip.id}` }); }}/>{clip.text.second && <small>{clip.text.second}</small>}</div>
       <Tool icon={Trash2} label={t('Excluir')} onClick={() => S.edit(current => P.removeClips(current, [clip.id]))}/></li>)}</ul> : <p className="hint">{t('Nenhuma legenda ainda.')}</p>)}
   </Split>;
 }

@@ -1,6 +1,8 @@
 """Speaks tools/aulas/falas.cjs with Kokoro (Apache-2.0) and writes the parts and their lengths.
 
-  python -I voz.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <falas.json> <out folder> [pt voice]
+  python -I voz.py <folder with kokoro-v1.0.onnx and voices-v1.0.bin> <falas.json> <out folder> [pt en es]
+
+falas.json comes from: node -p "JSON.stringify(require('./tools/aulas/falas.cjs').FALAS)"
 """
 import hashlib, json, pathlib, re, sys
 import numpy as np
@@ -8,7 +10,7 @@ import soundfile as sf
 from kokoro_onnx import Kokoro
 
 model, script, out = (pathlib.Path(item) for item in sys.argv[1:4])
-VOICES = {'pt': (sys.argv[4] if len(sys.argv) > 4 else 'pf_dora', 'pt-br', 0.98), 'en': ('af_heart', 'en-us', 1.0), 'es': ('ef_dora', 'es', 1.0)}
+VOICES = {'pt': ('pf_dora', 'pt-br', 0.98), 'en': ('af_heart', 'en-us', 1.0), 'es': ('ef_dora', 'es', 1.0)}
 # Names that the reader of each language would say wrongly.
 SAY = {
     'pt': [('YouTube', 'Iutúbi'), ('TikTok', 'Tique Tóque'), ('Reels', 'Ríus'), ('MP4', 'ême pê quatro'), ('GIF', 'guífi'), ('webcam', 'uébi quém'), ('Teleprompter', 'Teleprômpiter'), ('zoom', 'zum'), ('Edit Master', 'Édit Máster'), ('Control F nove', 'Contrôl éfi nove')],
@@ -18,11 +20,10 @@ SAY = {
 kokoro = Kokoro(str(model / 'kokoro-v1.0.onnx'), str(model / 'voices-v1.0.bin'))
 out.mkdir(parents=True, exist_ok=True)
 
-def speak(text, language, hurry=1.0):
+def speak(text, language):
     voice, code, speed = VOICES[language]
     for name, sound in SAY[language]:
         text = re.sub(rf'\b{re.escape(name)}\b', sound, text)
-    speed = round(speed * hurry, 3)
     file = out / f"{hashlib.sha256(f'{voice}{speed}{text}'.encode()).hexdigest()[:16]}.wav"
     if not file.exists():
         sound, rate = kokoro.create(text, voice=voice, speed=speed, lang=code)
@@ -33,22 +34,9 @@ def speak(text, language, hurry=1.0):
         sf.write(file, sound, rate)
     return str(file), round(sf.info(file).duration, 3)
 
-book = {}
-for lesson, lines in json.loads(script.read_text()).items():
-    book[lesson] = []
-    for line in lines:
-        cut = [[part.strip() for part in text.split('|')] for text in line]
-        assert len({len(parts) for parts in cut}) == 1, (lesson, line)
-        parts = []
-        for index in range(len(cut[0])):
-            part = {'pt': speak(cut[0][index], 'pt')}
-            for language, text in (('en', cut[1][index]), ('es', cut[2][index])):
-                part[language] = speak(text, language)
-                room = part['pt'][1] + 0.25
-                if part[language][1] > room:  # The film follows the Portuguese voice: the others hurry a little.
-                    part[language] = speak(text, language, min(1.18, part[language][1] / room))
-            parts.append(part)
-        book[lesson].append(parts)
-(out / 'vozes.json').write_text(json.dumps(book))
-late = [(lesson, i, l, p[l][1] - p['pt'][1]) for lesson, lines in book.items() for i, parts in enumerate(lines) for p in parts for l in ('en', 'es') if p[l][1] - p['pt'][1] > 0.6]
-print(len(late), 'longer than the Portuguese', late)
+only = sys.argv[4:] or list(VOICES)
+for language in only:
+    index = list(VOICES).index(language)
+    book = {lesson: [[speak(part.strip(), language) for part in line[index].split('|')] for line in lines] for lesson, lines in json.loads(script.read_text()).items()}
+    (out / f'vozes.{language}.json').write_text(json.dumps(book))
+    print(language, round(sum(length for lines in book.values() for line in lines for _, length in line)), 's')

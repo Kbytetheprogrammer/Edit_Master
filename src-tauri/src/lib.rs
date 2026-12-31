@@ -1,10 +1,13 @@
 mod assistants;
 pub mod claude;
+mod claude_code;
 pub mod components;
+pub mod developer;
 pub mod engine;
 pub mod graphics;
 mod hotkeys;
 mod online;
+pub mod places;
 pub mod recorder;
 mod system;
 mod updates;
@@ -520,6 +523,22 @@ fn launch_uninstaller(app: tauri::AppHandle) -> Result<(), String> {
         let _ = app;
         Err("A desinstalação pelo aplicativo está disponível apenas no Windows.".into())
     }
+}
+
+/// The assistant of the uninstaller also takes the program to another drive: it runs elevated,
+/// from a copy, so the program has to be closed.
+#[tauri::command(async)]
+fn launch_move(app: tauri::AppHandle, folder: String) -> Result<(), String> {
+    let target = places::program_target(&folder)?;
+    #[cfg(target_os = "windows")]
+    {
+        let assistant = places::program().ok_or("O programa que faz a mudança não está na pasta do aplicativo. Rode o setup novamente para restaurá-lo.")?.join(places::ASSISTANT);
+        system::shell_execute(&assistant, &format!("\"/MOVER={}\"", target.display()))?;
+        close_shortly(app);
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = (app, target); Err("Só muda de disco no Windows.".into()) }
 }
 
 /// Pages that the interface may open in the browser of the person.
@@ -1858,8 +1877,7 @@ pub fn run() {
             }
 
             let data = app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("Edit Master"));
-            let derived = data.join("processados");
-            engine::configure(None, derived.clone(), data.join("dados"));
+            engine::configure(None, data.join("processados"), data.join("dados"));
             let library = library_folder(app_handle);
             claude::set_folder(data.join("dados"));
             let handle = app_handle.clone();
@@ -1874,10 +1892,11 @@ pub fn run() {
                 let _ = tauri::Emitter::emit(&handle, "atalho-do-gravador", which);
             }));
             components::set_program(library.clone());
-            recorder::set_folder(app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
-            engine::set_ffmpeg(components::ffmpeg());
-            let own_lessons = components::folder().join("aulas");
-            for folder in [&derived, &library.join("sons"), &library.join("modelos"), &library.join("figurinhas"), &library.join("aulas"), &own_lessons, &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
+            let handle = app_handle.clone();
+            places::set_allow(Box::new(move |folder| { let _ = handle.asset_protocol_scope().allow_directory(folder, true); }));
+            developer::set_folders(data.join("dados"), app.path().picture_dir().unwrap_or_else(|_| data.clone()));
+            places::start(data.join("dados"), app.path().video_dir().unwrap_or_else(|_| data.clone()).join("Edit Master"));
+            for folder in [&library.join("sons"), &library.join("modelos"), &library.join("figurinhas"), &library.join("aulas"), &engine::own_sounds(), &engine::own_pictures(), &engine::own_brand(), &engine::fonts_folder()] { app.asset_protocol_scope().allow_directory(folder, true)?; }
             engine::set_library(library);
             let _ = append_diagnostic_log(app_handle, &format!("Recursos: {}", components::tools()));
             let options = graphics::prepare(data.join("placa.json"));
@@ -1916,6 +1935,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             launch_uninstaller,
+            launch_move,
             launch_local_update,
             install_update,
             engine_call,
@@ -1948,6 +1968,10 @@ pub fn run() {
             get_app_version,
             self_test,
             finish_self_test,
+            developer::dev_stage,
+            developer::dev_shot,
+            developer::dev_request,
+            developer::dev_finish,
             write_runtime_diagnostic,
         ])
         .run(tauri::generate_context!())

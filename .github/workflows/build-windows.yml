@@ -8,6 +8,7 @@ on:
       - claude/edit-master-1.0-polido
       - claude/project-thread-7nig3r
       - claude/project-thread-8kspli
+      - claude/project-thread-byfurn
   workflow_dispatch:
     inputs:
       rascunho:
@@ -109,6 +110,15 @@ jobs:
       - name: Instalar, abrir e desinstalar neste Windows
         shell: pwsh
         run: ./installer/test-setup.ps1 -Setup (Get-Item installer/out/*.exe).FullName
+
+      - name: Guardar as prints do teste
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prints-do-teste
+          path: installer/out/prints
+          if-no-files-found: ignore
+          retention-days: 7
 
       # archive: false entrega o próprio .exe; sem isso o GitHub embrulha tudo num .zip.
       - name: Publicar o setup

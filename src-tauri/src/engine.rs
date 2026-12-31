@@ -69,6 +69,10 @@ pub fn configure(ffmpeg: Option<PathBuf>, derived: PathBuf, data: PathBuf) {
 /// FFmpeg may arrive, or leave, while the program is open.
 pub fn set_ffmpeg(program: Option<PathBuf>) { lock(&PATHS).ffmpeg = program.unwrap_or_default(); }
 
+/// The person may keep the processed copies on another drive.
+pub(crate) fn set_derived(folder: PathBuf) { lock(&PATHS).derived = folder; }
+pub(crate) fn derived_folder() -> PathBuf { paths().derived }
+
 fn paths() -> Paths { lock(&PATHS).clone() }
 
 /// Where the music, the sounds and the lessons that come with the program are.
@@ -774,7 +778,7 @@ fn keep_derived(file: &Path, extension: &str) -> Outcome<Value> {
     Ok(info)
 }
 
-/// Light copy for the monitor: big videos and formats that the WebView cannot play.
+/// Proxy, a small copy for the monitor: big videos and formats that the WebView cannot play.
 fn proxy(request: RangeRequest) -> Outcome<Value> {
     let scratch = Scratch::new()?;
     let output = scratch.0.join("leve.mp4");
@@ -914,9 +918,9 @@ fn words(request: WordsRequest) -> Outcome<Value> {
 // ---------------------------------------------------------------------------
 
 /// Text files the interface may read or write where the person chose.
-fn text_file(path: &str) -> Outcome<PathBuf> {
+fn text_file(path: &str, reading: bool) -> Outcome<PathBuf> {
     let path = PathBuf::from(path);
-    let allowed = ["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag"];
+    let allowed: &[&str] = if reading { &["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag", "js"] } else { &["cube", "srt", "txt", "emtema", "emestilo", "glsl", "frag"] };
     let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
     if allowed.contains(&extension.as_str()) { Ok(path) } else { Err("Tipo de arquivo não permitido.".into()) }
 }
@@ -1237,6 +1241,8 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
     if let Some(answer) = crate::hotkeys::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::assistants::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::claude::call(operation, &input) { return answer.map(Reply::Json); }
+    if let Some(answer) = crate::developer::call(operation, &input) { return answer.map(Reply::Json); }
+    if let Some(answer) = crate::places::call(operation, &input) { return answer.map(Reply::Json); }
     if let Some(answer) = crate::graphics::call(operation, &input) { return answer.map(Reply::Json); }
     let job = input["job"].as_str().map(String::from);
     let result = match operation {
@@ -1290,8 +1296,8 @@ pub fn call(operation: &str, input: Value, body: &[u8]) -> Outcome<Reply> {
         "job" => json!(lock(&JOBS).get(&job.clone().unwrap_or_default()).map_or(0.0, |job| job.progress)),
         "job_cancel" => { lock(&JOBS).entry(job.clone().unwrap_or_default()).or_default().cancelled = true; Value::Null }
         "job_forget" => { lock(&JOBS).remove(&job.clone().unwrap_or_default()); Value::Null }
-        "read_text" => json!(fs::read_to_string(text_file(&text("path"))?).map_err(|error| format!("Não foi possível ler o arquivo: {error}"))?),
-        "write_text" => { fs::write(text_file(&text("path"))?, text("text")).map_err(|error| format!("Não foi possível salvar o arquivo: {error}"))?; Value::Null }
+        "read_text" => json!(fs::read_to_string(text_file(&text("path"), true)?).map_err(|error| format!("Não foi possível ler o arquivo: {error}"))?),
+        "write_text" => { fs::write(text_file(&text("path"), false)?, text("text")).map_err(|error| format!("Não foi possível salvar o arquivo: {error}"))?; Value::Null }
         "store_write" => store_write(&text("bucket"), &text("name"), &text("text"), input["keep"].as_u64().unwrap_or(0) as usize)?,
         "store_read" => json!(fs::read_to_string(drawer(&text("bucket"))?.join(format!("{}.json", clean_name(&text("name"))?))).ok()),
         "store_list" => store_list(&text("bucket"))?,
@@ -1487,7 +1493,7 @@ mod tests {
         let cuts = ask("scenes", json!({ "path": path, "start": 0.0, "duration": 2.0 })).unwrap();
         assert!((cuts[0].as_f64().unwrap() - 1.0).abs() < 0.05, "{cuts}");
         let light = ask("proxy", json!({ "path": path, "start": 0.0, "duration": 2.0 })).unwrap();
-        assert_eq!(light["height"], 180, "a cópia leve nunca aumenta o vídeo");
+        assert_eq!(light["height"], 180, "o proxy nunca aumenta o vídeo");
     }
 
     #[test]

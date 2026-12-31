@@ -18,6 +18,7 @@
 | [Caveat](https://github.com/googlefonts/caveat) e [DM Serif Display](https://github.com/googlefonts/dm-fonts) | Fontes para os textos | SIL OFL 1.1 |
 | [ring](https://github.com/briansmith/ring) | Conferir a assinatura das atualizações | Apache-2.0 e ISC |
 | [toml_edit](https://github.com/toml-rs/toml) | Conectar o ChatGPT sem mexer no resto da configuração dele | MIT ou Apache-2.0 |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs), pelo [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) | Rodar, separado do programa, o código das animações | MIT |
 | [Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/), do Google | 69 figurinhas animadas em `src-tauri/figurinhas`, diminuídas para 320 px | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), conforme [o anúncio do Google](https://developers.googleblog.com/en/updates-to-emoji-new-characters-new-animation-new-color-customization-and-more/). Quem publica precisa dar o crédito |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), vozes `pf_dora`, `af_heart` e `ef_dora` | Narração das aulas. O programa leva só o áudio pronto, não o modelo | Apache-2.0 |
 | [Drifting Piano](https://freemusicarchive.org/music/holiznacc0/background-music/drifting-piano/), de HoliznaCC0 | Música de fundo das aulas | CC0 1.0 |

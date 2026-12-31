@@ -98,15 +98,7 @@ namespace EditMaster
             return true;
         }
 
-        /// <summary>
-        /// O instalador roda como administrador. Pelo Explorer o editor abre com a permissão normal da
-        /// pessoa; elevado, o Windows bloquearia arrastar arquivos para ele.
-        /// </summary>
-        public void Open()
-        {
-            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            Process.Start(new ProcessStartInfo(explorer, "\"" + Path.Combine(Folder, Installation.AppExe) + "\"") { UseShellExecute = false });
-        }
+        public void Open() { Installation.Open(Folder); }
 
         private static bool HasDesktopShortcut()
         {
@@ -128,23 +120,7 @@ namespace EditMaster
         private long MediaBytes { get { return (Ffmpeg ? Payload.Ffmpeg : 0) + (Whisper ? Payload.Whisper : 0); } }
         public long SelectedBytes { get { return Payload.App + (Lessons ? Payload.Lessons : 0) + MediaBytes; } }
 
-        /// <summary>Devolve a pasta final ou null quando o caminho não serve.</summary>
-        public static string NormalizeFolder(string typed)
-        {
-            try
-            {
-                string path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(typed.Trim().Trim('"')));
-                if (path.Length < 3 || path[1] != ':' || path.Length > 180 || path.IndexOf('/') >= 0) return null;
-                if (new DriveInfo(path.Substring(0, 1)).DriveType != DriveType.Fixed) return null;
-                path = path.TrimEnd('\\');
-                // Sempre uma pasta própria: a desinstalação nunca encosta em arquivos de outros programas.
-                if (!String.Equals(Path.GetFileName(path), Installation.AppFolder, StringComparison.OrdinalIgnoreCase))
-                    path = Path.Combine(path + "\\", Installation.AppFolder);
-                string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-                return path.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase) ? null : path;
-            }
-            catch { return null; }
-        }
+        public static string NormalizeFolder(string typed) { return Installation.Normalize(typed); }
 
         /// <summary>Unidade sem espaço suficiente, ou null quando cabe.</summary>
         public string DriveWithoutSpace()
@@ -348,7 +324,7 @@ namespace EditMaster
             Skip(14);
             Headline(T("Onde instalar", "Where to install", "Dónde instalar"),
                 plan.Updating
-                    ? T("A atualização usa a mesma pasta. Para mudar de lugar, desinstale primeiro.", "Updates use the same folder. To move it, uninstall first.", "La actualización usa la misma carpeta. Para cambiarla, desinstala primero.")
+                    ? T("A atualização usa a mesma pasta. Para mudar de disco, abra o programa: Configurações, Armazenamento.", "Updates use the same folder. To change drives, open the program: Settings, Storage.", "La actualización usa la misma carpeta. Para cambiar de disco, abre el programa: Configuración, Almacenamiento.")
                     : T("Se não tiver preferência, mantenha a pasta sugerida.", "If you have no preference, keep the suggested folder.", "Si no tienes preferencia, conserva la carpeta sugerida."));
             Skip(14);
             Panel frame = new Panel { BackColor = Theme.Line, Padding = new Padding(1) };

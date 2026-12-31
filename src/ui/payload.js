@@ -5,6 +5,7 @@ import { clamp, durationOf, endOf } from '../core/time.js';
 import { carry, ownItem, transitionNameOf } from '../core/own.js';
 import * as S from './store.js';
 import { applyLook } from './own.js';
+import { newAnimation } from './codeLab.js';
 import { getSettings } from './settings.js';
 import { stickerFile } from './templates.js';
 import { t } from './text.js';
@@ -104,6 +105,10 @@ async function insertSticker({ id, name }, place) {
   S.insertGif({ ...media, name }, { scale: 38, place });
 }
 
+async function insertAnimation({ id, own }, place) {
+  try { S.insert([newAnimation(own ? ownItem(id) : await (await import('./CodeClips.jsx')).builtIn(id))], place); } catch (error) { S.fail(t('Não foi possível colocar a animação.'), error); }
+}
+
 /** Something from the library arrives at the timeline. Without `place`, goes to the playhead. */
 export function insertPayload(payload, place) {
   const spot = place && { time: place.time, trackId: place.trackId };
@@ -111,6 +116,7 @@ export function insertPayload(payload, place) {
   else if (payload.kind === 'sound') S.importSound(payload.sound).then(item => { if (item) S.insertMedia([item], spot, payload.sound.music); });
   else if (payload.kind === 'text') S.insert([newText(payload.style)], spot);
   else if (payload.kind === 'shape') S.insert([newShape(payload.id)], spot);
+  else if (payload.kind === 'animation') insertAnimation(payload, spot);
   else if (payload.kind === 'sticker') S.insert([newSticker(payload.symbol)], spot);
   else if (payload.kind === 'gif') insertSticker(payload, spot);
   else if (payload.kind === 'adjust') S.insert([adjustment()], spot);

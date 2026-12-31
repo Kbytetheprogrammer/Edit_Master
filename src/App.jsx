@@ -10,6 +10,7 @@ import * as P from './core/project.js';
 import * as S from './ui/store.js';
 import * as Tools from './ui/tools.js';
 import { onKey, onPaste } from './ui/commands.js';
+import { checkPlaces } from './ui/places.js';
 import { PROFILES, PROFILE_NAMES, getSettings, setSettings, startSettings, useSettings } from './ui/settings.js';
 import { Button, Dialog, DragGhost, MenuLayer, cx, useGoodbye } from './ui/kit.jsx';
 import Home from './ui/Home.jsx';
@@ -39,6 +40,7 @@ const RecordingBar = lazy(() => import('./ui/Recording.jsx').then(module => ({ d
 const DrawDialog = lazy(() => import('./ui/Draw.jsx'));
 const ThumbnailDialog = lazy(() => import('./ui/Thumbnail.jsx'));
 const ReportDialog = lazy(() => import('./ui/Report.jsx'));
+const DeveloperDoor = lazy(() => import('./dev/Developer.jsx').then(module => ({ default: module.DeveloperDoor })));
 
 /** First opening: which mode to use. */
 function Welcome() {
@@ -112,6 +114,7 @@ function Dialogs() {
   if (name === 'draw') return <DrawDialog onClose={() => onClose()} {...props}/>;
   if (name === 'thumbnail') return <ThumbnailDialog onClose={() => onClose()}/>;
   if (name === 'report') return <ReportDialog onClose={() => onClose()}/>;
+  if (name === 'developer') return <DeveloperDoor onClose={() => onClose()}/>;
   if (name === 'help') return <Dialog title={t('Ajuda')} size="settings" onClose={() => onClose()}><HelpCenter {...props}/></Dialog>;
   return <Hub name={name} props={props} onClose={() => onClose()}/>;
 }
@@ -174,13 +177,24 @@ async function testAlone() {
   } catch (error) { await command('finish_self_test', { report: `O diagnóstico parou: ${error?.stack || error}`, failures: 1 }); }
 }
 
+/** `edit-master.exe --prints <key>`: take the pictures of every screen and close. Without the key of this computer nothing is taken. */
+async function printsAsked() {
+  const request = await command('dev_request').catch(() => null);
+  if (!request) return;
+  lab.on = true; // no invitation or notice over the screens
+  await S.loadTools();
+  await (await import('./dev/prints.js')).printsAlone(request);
+}
+
 export default function App() {
   const testing = S.useStore(s => s.testing);
   const ready = Boolean(useSettings().editor.mode) && !testing;
   useEffect(() => { if (!ready) return undefined; const timer = setTimeout(() => { advise().then(() => setTimeout(() => { if (!lab.on) offerAssistants(); }, 2500)); }, 700); return () => clearTimeout(timer); }, [ready]);
-  useEffect(() => { startSettings(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); const stops = [S.startKeeping(), startClaude(), startUpdates(), startKeys()]; return () => stops.forEach(stop => stop()); }, []);
+  useEffect(() => { startSettings(); checkPlaces(); S.offerFfmpeg(); S.tryGraphics(); testAlone(); printsAsked(); const stops = [S.startKeeping(), startClaude(), startUpdates(), startKeys()]; return () => stops.forEach(stop => stop()); }, []);
   useEffect(() => {
-    const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; } onKey(event); };
+    const keys = event => { if (S.getState().testing) return; if (event.ctrlKey && event.shiftKey && event.code === 'KeyD' && !S.getState().dialog) { event.preventDefault(); S.setState({ testing: true }); return; }
+      if (event.ctrlKey && event.shiftKey && event.code === 'F9' && S.getState().developer) { event.preventDefault(); import('./dev/Developer.jsx').then(module => module.pictureNow()); return; }
+      onKey(event); };
     // The WebView's own menu (reload, back) does not belong in an editor; text fields keep theirs.
     const context = event => { if (!event.target.closest('input, textarea')) event.preventDefault(); };
     const paste = event => { if (!S.getState().testing) onPaste(event); };

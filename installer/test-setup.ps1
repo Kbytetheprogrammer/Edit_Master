@@ -56,8 +56,8 @@ foreach ($file in @("edit-master.exe", "uninstall.exe", "EditMasterUninstaller.e
 Assert (@(Get-ChildItem "$Folder\sons" -Filter *.ogg -Recurse).Count -eq 194) "músicas e efeitos instalados"
 Assert ((@(Get-ChildItem "$Folder\modelos" -Filter *.mp4).Count -eq 16) -and (@(Get-ChildItem "$Folder\modelos" -Filter *.jpg).Count -eq 32)) "modelos de vídeo instalados"
 Assert (@(Get-ChildItem "$Folder\figurinhas" -Filter *.webp).Count -eq 69) "figurinhas animadas instaladas"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "aulas em vídeo instaladas"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.ogg).Count -eq 24) "narração das aulas em inglês e espanhol"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 36) "12 aulas em vídeo, em três idiomas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.jpg).Count -eq 36) "capas das aulas em três idiomas"
 Assert (Test-Path "$Folder\componentes\whisper-cli.exe") "o Whisper pode ser instalado depois, dentro do programa"
 Assert ((Test-Path $StartMenu) -and (Test-Path $Desktop)) "atalhos do menu Iniciar e da área de trabalho"
 $entry = Get-ItemProperty $Key
@@ -181,7 +181,7 @@ Install @()
 Assert (-not (Test-Path (Join-Path $Folder "resources")) -and -not (Test-Path "$Folder\aulas")) "o que foi recusado não voltou sozinho"
 Install @("/FFMPEG", "/LESSONS")
 Assert ((Test-Path "$Folder\resources\ffmpeg\ffmpeg.exe") -and -not (Test-Path "$Folder\resources\whisper")) "só o FFmpeg voltou quando foi pedido"
-Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 12) "as aulas voltaram quando foram pedidas"
+Assert (@(Get-ChildItem "$Folder\aulas" -Filter *.mp4).Count -eq 36) "as aulas voltaram quando foram pedidas"
 
 Write-Host "`n== O programa se atualiza e volta sozinho =="
 # É o que o botão Atualizar faz: chama o setup com o editor ainda aberto e só depois fecha.
@@ -195,11 +195,67 @@ Assert ($update.WaitForExit(300000) -and $update.ExitCode -eq 0) "a atualizaçã
 Assert (Wait-Until { @(Get-Process edit-master -ErrorAction SilentlyContinue | Where-Object { [Janelas]::Visiveis($_.Id, $false).Count -gt 0 }).Count -eq 1 } 60) "o editor abriu de novo sozinho"
 Get-Process edit-master | ForEach-Object { $_ | Stop-Process -Force; $_.WaitForExit() }
 
+Write-Host "`n== Mudar o programa de lugar sem desinstalar =="
+$pasta = Join-Path $env:SystemDrive "Programas do João\Edit Master"
+$mudar = Join-Path $Folder "EditMasterUninstaller.exe"
+Install @("/LESSONS")
+$atalhos = New-Object -ComObject WScript.Shell
+$novo = $atalhos.CreateShortcut($Desktop); $novo.TargetPath = Join-Path $Folder "edit-master.exe"; $novo.WorkingDirectory = $Folder; $novo.Save()
+$antes = @(Get-ChildItem $Folder -Recurse -File).Count
+$app = Start-Process (Join-Path $Folder "edit-master.exe") -PassThru
+Assert (Wait-Until { [Janelas]::Visiveis($app.Id, $false).Count -gt 0 } 45) "o editor está aberto"
+Start-Process $mudar -ArgumentList "`"/MOVER=$pasta`"", "/S" -Wait
+Start-Sleep -Seconds 8
+Assert (-not (Test-Path $pasta) -and -not $app.HasExited) "com o editor aberto nada muda"
+Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+Start-Process $mudar -ArgumentList "`"/MOVER=$pasta`"", "/S" -Wait
+Assert (Wait-Until { -not (Test-Path $Folder) -and (Get-ItemProperty $Key).InstallLocation -like "*$pasta*" } 120) "o programa saiu da pasta antiga e o Windows sabe da nova"
+Assert (@(Get-ChildItem $pasta -Recurse -File).Count -eq $antes) "os $antes arquivos foram juntos"
+$entry = Get-ItemProperty $Key
+Assert ($entry.UninstallString -eq "`"$pasta\EditMasterUninstaller.exe`"" -and $entry.QuietUninstallString -like "`"$pasta\*") "Aplicativos instalados abre o desinstalador da pasta nova"
+foreach ($atalho in $StartMenu, $Desktop) { Assert ($atalhos.CreateShortcut($atalho).TargetPath -eq "$pasta\edit-master.exe") "$(Split-Path $atalho) aponta para a pasta nova" }
+$regras = (Get-Acl $pasta).Access | Where-Object { $_.FileSystemRights -match "Write|Modify|FullControl" -and $_.IdentityReference -match "Users|Everyone|Authenticated" }
+Assert (-not $regras) "só administradores mudam os arquivos do programa"
+$Folder = $pasta
+Remove-Item $Log -Force -ErrorAction SilentlyContinue
+$app = Start-Process (Join-Path $Folder "edit-master.exe") -PassThru
+Assert (Wait-Until { (Test-Path $Log) -and (Select-String -LiteralPath $Log -SimpleMatch "INTERFACE PRONTA" -Quiet) } 90) "o programa abre na pasta nova"
+Assert (Select-String -LiteralPath $Log -SimpleMatch "Programas do João\\Edit Master\\resources" -Quiet) "o FFmpeg foi encontrado na pasta nova"
+Stop-Process -Id $app.Id -Force; $app.WaitForExit()
+Install @()
+Assert ((Test-Path "$Folder\edit-master.exe") -and -not (Test-Path (Join-Path $env:ProgramFiles "Edit Master"))) "a atualização seguinte usa a pasta nova"
+
+Write-Host "`n== Modo desenvolvedor: prints de todas as telas =="
+# A chave deste teste é inventada agora e some com o computador do teste.
+$dados = Join-Path $env:LOCALAPPDATA "com.editmaster.desktop\dados"
+$chave = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+$imagens = Join-Path ([Environment]::GetFolderPath("MyPictures")) "Edit Master"
+function Tirar([string]$Com) {
+  $app = Start-Process (Join-Path $Folder "edit-master.exe") -ArgumentList "--prints", $Com, "--idioma", "en", "--tamanho", "1600x900", "--escala", "2" -PassThru
+  $null = $app.Handle
+  if (-not $app.WaitForExit(4 * 60 * 1000)) { Stop-Process -Id $app.Id -Force; $app.WaitForExit(); Get-Content $Log -Encoding UTF8 | Select-Object -Last 25 | Write-Host }
+  $app.ExitCode
+}
+Assert ((Tirar $chave) -eq 3 -and -not (Test-Path $imagens)) "sem chave neste computador, nenhuma print"
+Set-Content (Join-Path $dados "modo-desenvolvedor.txt") $chave -Encoding ascii
+Assert ((Tirar "$chave-errada") -eq 3 -and -not (Test-Path $imagens)) "com a chave errada, nenhuma print"
+$clock = [Diagnostics.Stopwatch]::StartNew(); $code = Tirar $chave
+Get-Content (Join-Path $dados "prints.txt") -Encoding UTF8 | Write-Host
+$prints = @(Get-ChildItem $imagens -Filter *.png -Recurse)
+New-Item installer/out/prints -ItemType Directory -Force | Out-Null; $prints | Copy-Item -Destination installer/out/prints
+Assert ($code -eq 0 -and $prints.Count -eq 25) ("{0} prints em {1:N0}s (código {2})" -f $prints.Count, $clock.Elapsed.TotalSeconds, $code)
+Add-Type -AssemblyName System.Drawing
+foreach ($print in $prints) { $imagem = [Drawing.Image]::FromFile($print.FullName); $tamanho = "$($imagem.Width)x$($imagem.Height)"; $imagem.Dispose(); if ($tamanho -ne "3200x1800") { throw "FALHOU: $($print.Name) saiu com $tamanho" } }
+Write-Host "ok  todas com 3200x1800"
+Remove-Item (Join-Path $dados "modo-desenvolvedor.txt"), (Join-Path $dados "prints.txt")
+
 Write-Host "`n== Desinstalação mantendo as preferências =="
 Uninstall @()
 Assert (Test-Path (Join-Path $env:LOCALAPPDATA "com.editmaster.desktop")) "as preferências foram mantidas"
 
 Write-Host "`n== Desinstalação apagando as preferências =="
+# Sem o programa instalado, o setup volta a sugerir a pasta de sempre.
+$Folder = Join-Path $env:ProgramFiles "Edit Master"
 Install @("/NOWHISPER")
 Uninstall @("/DELETEDATA")
 Assert (-not (Test-Path (Join-Path $env:LOCALAPPDATA "com.editmaster.desktop"))) "as preferências foram apagadas"

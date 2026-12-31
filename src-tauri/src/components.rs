@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::engine::{data_folder, lock, set_ffmpeg};
+use crate::engine::{lock, set_ffmpeg};
 use crate::online::{client, fetch};
 use crate::system::{find_media_tool, media_tool_roots};
 
@@ -33,7 +33,7 @@ pub fn set_program(folder: PathBuf) { *lock(&PROGRAM) = folder; }
 fn program() -> PathBuf { lock(&PROGRAM).clone() }
 
 /// Where the parts brought from inside the program are.
-pub fn folder() -> PathBuf { data_folder().join("componentes") }
+pub fn folder() -> PathBuf { crate::places::work("componentes") }
 
 const fn exe(windows: &'static str, other: &'static str) -> &'static str { if cfg!(windows) { windows } else { other } }
 const FFMPEG_EXE: &str = exe("ffmpeg/ffmpeg.exe", "ffmpeg/ffmpeg");
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn knows_the_lessons_by_heart() {
-        assert_eq!(LESSON_FILES.iter().filter(|(name, ..)| name.ends_with(".mp4")).count(), 12);
+        for language in ["mp4", "en.mp4", "es.mp4"] { assert_eq!(LESSON_FILES.iter().filter(|(name, ..)| name.split_once('.').is_some_and(|(_, end)| end == language)).count(), 12, "{language}"); }
         assert!(LESSON_FILES.iter().all(|(_, sum, size)| sum.len() == 64 && *size > 1000));
     }
 

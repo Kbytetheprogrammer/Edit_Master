@@ -57,7 +57,7 @@ export class Player {
   constructor(canvas) {
     this.renderer = new Renderer(canvas);
     this.renderer.onRestored = () => this.invalidate();
-    this.drawings = new DrawingCache();
+    this.drawings = new DrawingCache({ onReady: () => this.invalidate(), onProblem: (clip, error) => this.onCodeProblem?.(clip, error) });
     this.voices = new Map();
     this.time = 0; this.playing = false; this.dirty = true; this.scale = 1; this.rate = 1; this.back = 0; this.volume = 1; this.watchers = new Set();
     this.settings = { quality: 'auto', fps: 0, effects: true, cutout: true };
@@ -193,7 +193,7 @@ export class Player {
   }
 
   picture(item, width, height) {
-    if (item.clip.text || item.clip.shape || item.clip.symbol) return this.drawings.picture(item, width, height);
+    if (item.clip.text || item.clip.shape || item.clip.symbol || item.clip.code) return this.drawings.picture(item, width, height);
     const media = this.media.get(item.clip.mediaId);
     if (!media || media.missing) return null;
     if (media.type === 'image') return stillPicture(media, item.source, () => this.invalidate());

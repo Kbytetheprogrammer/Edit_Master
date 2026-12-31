@@ -6,8 +6,14 @@ import TOOLS from '../core/claudeTools.json';
 import { ANIMATIONS, BLENDS, CAPTION_STYLES, EASINGS, EFFECTS, FILTERS, FORMATS, LOOPS, MASKS, PARAMS, SHAPES, TEXT_ANIMATIONS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import { Refused, changeClips, checkInput, clipOf, describeClip, describeProject, dress, localFile, setKeyframes } from '../core/claude.js';
 import * as P from '../core/project.js';
+import { codingGuide } from '../core/codeGuide.js';
+import { CODE_CLIP_LIMIT, cleanValues } from '../core/codeClip.js';
+import { carry, ownItem, ownItems } from '../core/own.js';
 import { MUSIC, SOUNDS } from '../core/sounds.js';
 import { clamp, endOf } from '../core/time.js';
+import { newAnimation, tryCode, withCode } from './codeLab.js';
+import { changed, dropOwn, keepOwn, loadOwn } from './own.js';
+import { kindOfCode } from '../engine/ownShaders.js';
 import { addToLine, encoders, getLine } from './exportJobs.js';
 import { adjustment, joints, longest, newShape, newSticker, newText } from './payload.js';
 import { getSettings, onSettings, setSettings } from './settings.js';
@@ -36,6 +42,7 @@ const OPTIONS = {
   filters: () => named(FILTERS), effects: () => named(EFFECTS), transitions: () => named(TRANSITIONS.map(([id, name]) => [id, name])), animations: () => named(ANIMATIONS), text_animations: () => named(TEXT_ANIMATIONS), loops: () => named(LOOPS.slice(1)),
   text_styles: () => named(TEXT_STYLES), caption_styles: () => named(CAPTION_STYLES), shapes: () => named(SHAPES), masks: () => named(MASKS), blends: () => named(BLENDS), formats: () => named(FORMATS), easings: () => named(EASINGS),
   music: () => MUSIC.map(([id, group, name, author, length]) => ({ id, group, name, author, seconds: length })),
+  own: () => ['effect', 'transition', 'animation'].flatMap(kind => ownItems(kind).map(item => ({ id: item.id, kind, name: item.name }))),
   sounds: () => SOUNDS.map(([id, group, names, , length]) => ({ id, group, name: names[1], names: names.join(' / '), seconds: length })),
 };
 
@@ -47,26 +54,43 @@ async function place(name, extension) {
   return path;
 }
 
-async function frame(time) {
+async function frame(time, times) {
   const { project, media } = S.getState();
   const end = P.projectEnd(project);
   if (!end) refuse('The timeline is empty.');
   const { FrameMaker } = await import('../engine/exporter.js');
   const cutout = project.clips.some(clip => clip.cutout || clip.inner?.clips.some(inner => inner.cutout)) ? await (await import('../engine/vision.js')).exactCutout() : null;
-  const { width, height } = P.frameSize(project.canvas, 540);
+  const several = times?.length > 1; const { width, height } = P.frameSize(project.canvas, several ? 272 : 540);
   const maker = new FrameMaker(project, media, width, height, { cutout });
   try {
-    const moment = clamp(time ?? S.now(), 0, Math.max(0, end - 0.002));
-    const pixels = await maker.pixels(moment);
-    const canvas = new OffscreenCanvas(width, height);
-    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, width * height * 4), width, height), 0, 0);
+    const moments = (times?.length ? times : [time ?? S.now()]).map(moment => clamp(moment, 0, Math.max(0, end - 0.002)));
+    const across = Math.min(moments.length, width > height ? 3 : 5); const gap = several ? 6 : 0;
+    const canvas = new OffscreenCanvas(across * (width + gap) - gap, Math.ceil(moments.length / across) * (height + gap) - gap);
+    for (const [index, moment] of moments.entries()) {
+      const pixels = await maker.pixels(moment);
+      canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, width * height * 4), width, height), index % across * (width + gap), Math.floor(index / across) * (height + gap));
+    }
     const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 })).arrayBuffer());
     let text = ''; for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192));
-    return { picture: btoa(text), result: `Frame at ${seconds(moment)} s, ${width}x${height}.` };
+    return { picture: btoa(text), result: several ? `Frames at ${moments.map(seconds).join(', ')} s, from left to right and from top to bottom.` : `Frame at ${seconds(moments[0])} s, ${width}x${height}.` };
   } finally { maker.close(); }
 }
 
 const canvasOf = ({ format, height, fps, background, blur_background: blur }) => Object.fromEntries(Object.entries({ ratio: format, height, fps, background, blurBackground: blur }).filter(([, value]) => value !== undefined));
+
+/** The code of a request: written in it, or in a file of this computer. */
+async function codeFrom({ code, file }) {
+  if (Boolean(code) === Boolean(file)) refuse('Send either "code" or "file".');
+  const text = code || await engine('read_text', { path: localFile(file) });
+  if (text.length > CODE_CLIP_LIMIT) refuse(`The code is too long: at most ${CODE_CLIP_LIMIT} characters.`);
+  return text;
+}
+const frameNow = () => { const { width, height } = P.frameSize(S.getState().project.canvas, 540); return [width, height]; };
+async function trial(src, options) { try { return await tryCode(src, { ...options, frame: frameNow() }); } catch (error) { return refuse(`The code did not work, so nothing changed. ${errorText(error)}`); } }
+function checkSettings(params, settings) { for (const name of Object.keys(settings || {})) if (!params.some(param => param.id === name)) refuse(`The code has no setting "${name}". It declares: ${params.map(param => param.id).join(', ') || 'none'}.`); }
+const withoutOwn = (project, id) => ({ ...project, own: Object.fromEntries(Object.entries(project.own || {}).filter(([name]) => name !== id)) });
+const WARNINGS = { blank: 'Nothing was drawn in any of the moments tried.', still: 'The picture does not change with time.', memory: 'Drawing the same moment twice gave different pictures: something is kept from one frame to the next. The export would differ from what is seen.', heavy: 'It is heavy for this computer and may not play smoothly. The export is not affected.' };
+const reportOf = ({ milliseconds, warnings, logs }) => ({ milliseconds_per_frame: milliseconds, ...(warnings.length && { warnings: warnings.map(name => WARNINGS[name]) }), ...(logs.length && { console: logs }) });
 
 /** One function for each tool of claudeTools.json. */
 const WORK = {
@@ -75,11 +99,50 @@ const WORK = {
     return { result: { ...describeProject(project, media), playhead: seconds(S.now()), selected: selection, saved: !S.isDirty(), file: filePath || undefined, inside_compound_clip: nest.length > 0 || undefined,
       running: tasks.map(task => ({ task: task.label, percent: Math.round(task.share * 100) })), exports: getLine().map(job => ({ name: job.name, path: job.path, state: job.state, percent: Math.round(job.share * 100), problem: job.problem })) } };
   },
-  list_options({ kind, search }) {
+  async list_options({ kind, search }) {
+    if (kind === 'own') await loadOwn();
     const words = (search || '').toLowerCase().split(/\s+/).filter(Boolean);
     return { result: OPTIONS[kind]().filter(item => words.every(word => JSON.stringify(item).toLowerCase().includes(word))) };
   },
-  see_frame: ({ time }) => frame(time),
+  see_frame({ time, times }) { if (times?.length > 9) refuse('At most 9 moments.'); return frame(time, times); },
+  coding_guide: ({ topic = 'all', example }) => ({ result: codingGuide(topic, example) }),
+  async write_animation({ name, at, seconds: length = 5, settings, ...source }) {
+    const src = await codeFrom(source); const tried = await trial(src, { values: settings, seconds: length });
+    checkSettings(tried.code.params, settings);
+    const clip = newAnimation({ name: name.slice(0, 80), animation: { ...tried.code, values: cleanValues(tried.code.params, settings) }, seconds: length });
+    return { result: { ...enter(clip, at).result, ...reportOf(tried) } };
+  },
+  async change_animation({ id, settings, name, ...source }) {
+    const clip = clipOf(S.getState().project, id);
+    if (!clip.code) refuse(`The clip "${id}" is not an animation in code.`);
+    const tried = source.code || source.file ? await trial(await codeFrom(source), { values: { ...clip.code.values, ...settings }, seconds: clip.out }) : null;
+    const code = tried?.code || clip.code; checkSettings(code.params, settings);
+    const next = { ...withCode(clip, code).code }; next.values = cleanValues(code.params, { ...next.values, ...settings });
+    edit(project => P.updateClips(project, [id], { code: next, ...(name && { name: name.slice(0, 80) }) })); S.select([id]);
+    return { result: { ...after([id]).result, ...(tried && reportOf(tried)) } };
+  },
+  async write_effect({ kind, name, replaces, ...source }) {
+    const code = await codeFrom(source);
+    if (kindOfCode(code) !== kind) refuse(kind === 'effect' ? 'An effect needs the function mainImage.' : 'A transition needs the function transition.');
+    await loadOwn();
+    const old = replaces && ownItem(replaces); if (replaces && !old?.code) refuse(`There is no effect or transition "${replaces}" made in code.`);
+    const item = await keepOwn({ kind, name, code }); changed();
+    if (old && old.id !== item.id && old.kind === kind) {
+      const swap = clip => ({ ...clip, ...(clip.fx && { fx: clip.fx.map(effect => (effect.id === old.id ? { ...effect, id: item.id } : effect)) }), ...(clip.transition?.id === old.id && { transition: { ...clip.transition, id: item.id } }) });
+      const { project } = S.getState(); const used = project.clips.filter(clip => clip.fx?.some(effect => effect.id === old.id) || clip.transition?.id === old.id).map(clip => clip.id);
+      if (used.length) edit(current => P.updateClips(carry(withoutOwn(current, old.id), item.id), used, swap));
+      await dropOwn(old.id);
+      return { result: { id: item.id, name: item.name, clips_changed: used } };
+    }
+    return { result: { id: item.id, name: item.name, next: kind === 'effect' ? 'Use it in change_clips, field effects.' : 'Use it in set_transition.' } };
+  },
+  async read_code({ id }) {
+    await loadOwn();
+    const clip = P.clipById(S.getState().project, id); const item = ownItem(id);
+    if (clip?.code) return { result: `// ${clip.name}\n// values now: ${JSON.stringify(clip.code.values)}\n${clip.code.src}` };
+    if (item?.code || item?.animation) return { result: item.code || item.animation.src };
+    return refuse(`"${id}" has no code. Animations have it in the clip; effects and transitions of the person are in list_options kind "own".`);
+  },
   new_project(input) {
     if (S.isDirty()) refuse('The open project has changes that were not saved. Save it with save_project, or ask the person what to do.');
     S.newProject(canvasOf(input), input.name ? project => ({ ...project, name: input.name.slice(0, 120) }) : null);
@@ -162,11 +225,11 @@ const WORK = {
   },
   set_transition({ id, transition, seconds: length, all }) {
     const { project } = S.getState();
-    if (transition && !TRANSITIONS.some(item => item[0] === transition)) refuse(`Unknown transition "${transition}". See list_options kind "transitions".`);
+    if (transition && ownItem(transition)?.kind !== 'transition' && !TRANSITIONS.some(item => item[0] === transition)) refuse(`Unknown transition "${transition}". See list_options kind "transitions".`);
     const places = joints(project);
     const targets = all ? places : places.filter(clip => clip.id === id);
     if (!targets.length) refuse(all ? 'There is no cut between two pictures.' : 'Give the id of a picture clip that touches the previous one on the same track.');
-    edit(current => targets.reduce((next, clip) => P.updateClips(next, [clip.id], { transition: transition ? { id: transition, d: clamp(length ?? clip.transition?.d ?? getSettings().editor.transitionSeconds, 0.1, longest(next, clip)) } : undefined }), current));
+    edit(current => targets.reduce((next, clip) => P.updateClips(transition ? carry(next, transition) : next, [clip.id], { transition: transition ? { id: transition, d: clamp(length ?? clip.transition?.d ?? getSettings().editor.transitionSeconds, 0.1, longest(next, clip)) } : undefined }), current));
     return after(targets.map(clip => clip.id));
   },
   make_captions({ language = 'auto', style }) {
@@ -216,7 +279,7 @@ const WORK = {
     return { result: { state: 'started', path, seconds: seconds(end) } };
   },
 };
-const ANYWHERE = new Set(['get_project', 'list_options', 'new_project', 'set_format']);
+const ANYWHERE = new Set(['get_project', 'list_options', 'coding_guide', 'new_project', 'set_format']);
 
 /** Answer one request: { result, picture } or { error }. */
 export async function doForClaude(name, input) {
@@ -225,7 +288,7 @@ export async function doForClaude(name, input) {
   const wrong = checkInput(tool.inputSchema, input ?? {});
   if (wrong) return { error: wrong };
   const { screen } = S.getState();
-  if (screen !== 'editor' && name !== 'list_options' && name !== 'new_project') return name === 'get_project' ? { result: 'No project is open. Start one with new_project, or ask the person to open one.' } : { error: 'No project is open. Start one with new_project, or ask the person to open one.' };
+  if (screen !== 'editor' && !['list_options', 'new_project', 'coding_guide'].includes(name)) return name === 'get_project' ? { result: 'No project is open. Start one with new_project, or ask the person to open one.' } : { error: 'No project is open. Start one with new_project, or ask the person to open one.' };
   if (!ANYWHERE.has(name) && !S.getPlayer()) return { error: 'The editor is still opening. Try again in a moment.' };
   try { return await WORK[name](input ?? {}); }
   catch (error) { return { error: errorText(error) }; }
@@ -265,6 +328,8 @@ export function startClaude() {
   const look = () => { if (getSettings().claude.on && !lab.on) void listen(); else if (running && !lab.on) engine('claude_stop').catch(() => {}); };
   // Turned off: an address left by a program that did not close well must not stay.
   if (!getSettings().claude.on && !lab.on) engine('claude_stop').catch(() => {});
+  // The program may have changed folder since the assistants were connected.
+  if (getSettings().claude.on && !lab.on) engine('assistants_repair').catch(() => {});
   look();
   return onSettings(look);
 }

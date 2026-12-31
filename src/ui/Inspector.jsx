@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronLeft, ChevronRight, Crop, Diamond, FlipHorizontal2, FlipVertical2, Italic, Maximize2, MicVocal, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
-import { effectName, transitionOptions } from '../core/own.js';
-import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, settingOf, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
+import { AlignCenter, AlignLeft, AlignRight, Bold, Crop, FlipHorizontal2, FlipVertical2, Italic, Maximize2, MicVocal, Minimize2, Pipette, Play, Plus, RefreshCw, ScanFace, Trash2, Unlink, Waves } from 'lucide-react';
+import { transitionOptions } from '../core/own.js';
+import { ANIMATIONS, BLENDS, FORMATS, HSL_BANDS, LOOPS, MASKS, SPEED_CURVES, TEXT_ANIMATIONS, VOICES, neutral } from '../core/catalog.js';
 import { BUNDLED_FONTS } from '../core/templates.js';
 import * as P from '../core/project.js';
-import { MAX_SPEED, MIN_SPEED, clamp, durationOf, endOf, formatTime, localAt, sourceAt } from '../core/time.js';
+import { MAX_SPEED, MIN_SPEED, clamp, durationOf, endOf, formatTime } from '../core/time.js';
 import { curveAt } from '../engine/color.js';
 import { stepsOf } from '../engine/processing.js';
 import { engine } from '../api.js';
@@ -17,44 +17,11 @@ import KeyGraph from './Graph.jsx';
 import { MatchColor, Scopes } from './Scopes.jsx';
 import { Cameras } from './CameraPanel.jsx';
 import { cameraClip } from './cameras.js';
+import { CodeStyle } from './CodeClips.jsx';
+import { Param, nameOf, useClock } from './Param.jsx';
 import { t } from './text.js';
 
-/** Redraw while the playhead moves, at most a few times per second. */
-function useClock(active) {
-  const [time, setTime] = useState(S.now());
-  useEffect(() => {
-    if (!active) return undefined;
-    let last = 0;
-    const read = value => { const now = performance.now(); if (S.getState().playing && now - last < 120) return; last = now; setTime(value); };
-    read(S.now());
-    return S.onClock(read);
-  }, [active]);
-  return active ? time : S.now();
-}
-
-const LABELS = { x: 'Posição X', y: 'Posição Y', scale: 'Tamanho', rotation: 'Giro', pitch: 'Inclinar (Pitch)', yaw: 'Virar (Yaw)', opacity: 'Opacidade', volume: 'Volume', brightness: 'Brilho', contrast: 'Contraste', saturation: 'Saturação', temperature: 'Temperatura', tint: 'Tonalidade', highlights: 'Realces', shadows: 'Sombras', hue: 'Matiz', fade: 'Desbotar', sharpen: 'Nitidez', blur: 'Desfoque', vignette: 'Vinheta', grain: 'Granulado', cropL: 'Esquerda', cropR: 'Direita', cropT: 'Topo', cropB: 'Base',
-  'text.size': 'Tamanho do texto', 'text.width': 'Largura do texto', 'text.spacing': 'Entre letras', 'text.line': 'Entre linhas', 'text.stroke.width': 'Espessura do contorno', 'text.shadow.blur': 'Desfoque da sombra', 'text.shadow.x': 'Sombra: posição X', 'text.shadow.y': 'Sombra: posição Y', 'text.shadow.opacity': 'Sombra: opacidade', 'text.box.opacity': 'Caixa: opacidade', 'text.box.pad': 'Caixa: margem', 'text.box.radius': 'Caixa: cantos',
-  'shape.w': 'Largura da forma', 'shape.h': 'Altura da forma', 'shape.stroke.width': 'Contorno da forma', 'mask.w': 'Máscara: largura', 'mask.h': 'Máscara: altura', 'mask.x': 'Máscara: posição X', 'mask.y': 'Máscara: posição Y', 'mask.rotation': 'Máscara: giro', 'mask.feather': 'Máscara: borda',
-  'chroma.similarity': 'Fundo verde: alcance', 'chroma.smooth': 'Fundo verde: borda', 'chroma.spill': 'Fundo verde: reflexo', 'filter.amount': 'Intensidade do filtro', 'lut.amount': 'Intensidade do LUT' };
-/** The name of a setting as it appears in the list of keyframes and in the graph. */
-const nameOf = name => LABELS[name] || (name.startsWith('fx.') ? effectName(name.slice(3)) : name);
-const UNITS = { rotation: '°', pitch: '°', yaw: '°', 'text.width': '%', 'mask.rotation': '°', 'filter.amount': '%', 'lut.amount': '%', scale: '%', opacity: '%', volume: '%' };
-
-function Keys({ clip, name, time }) {
-  const clock = clamp(sourceAt(clip, time - clip.start), clip.in, clip.out);
-  const frames = clip.kf?.[name];
-  const here = frames?.some(frame => Math.abs(frame.t - clock) < 0.03);
-  const jump = direction => { const next = frames.map(frame => frame.t).filter(value => (direction > 0 ? value > clock + 0.03 : value < clock - 0.03)); if (next.length) S.getPlayer()?.seek(clip.start + localAt(clip, direction > 0 ? Math.min(...next) : Math.max(...next))); };
-  return <span className="keys">{frames && <button type="button" aria-label={t('Quadro-chave anterior')} title={t('Quadro-chave anterior')} onClick={() => jump(-1)}><ChevronLeft size="1em"/></button>}
-    <button type="button" className={cx('key', frames && 'has', here && 'here')} aria-pressed={Boolean(here)} aria-label={here ? t('Tirar quadro-chave') : t('Criar quadro-chave')} title={here ? t('Tirar quadro-chave') : t('Criar quadro-chave')} onClick={() => S.edit(project => P.toggleKey(project, clip.id, [name], S.now()))}><Diamond size="0.95em" fill={here ? 'currentColor' : 'none'}/></button>
-    {frames && <button type="button" aria-label={t('Próximo quadro-chave')} title={t('Próximo quadro-chave')} onClick={() => jump(1)}><ChevronRight size="1em"/></button>}</span>;
-}
-export function Param({ clip, name, label, unit, simple, min, max, extra }) {
-  const time = useClock(Boolean(clip.kf?.[name]));
-  const [base, low, high, step] = settingOf(name);
-  const value = P.paramAt(clip, name, clamp(sourceAt(clip, time - clip.start), clip.in, clip.out));
-  return <Slider label={label || t(nameOf(name))} value={value} base={base} min={min ?? low} max={max ?? high} step={step} unit={unit || UNITS[name] || ''} onChange={next => S.setParams({ [name]: next })} extra={simple ? null : <><Keys clip={clip} name={name} time={time}/>{extra}</>}/>;
-}
+export { Param };
 
 const patch = (field, values, key) => S.update(clip => ({ [field]: { ...clip[field], ...values } }), { key: `${field}:${key || Object.keys(values).join()}` });
 const cleared = names => () => S.update(clip => ({ p: Object.fromEntries(Object.entries(clip.p).filter(([name]) => !names.includes(name))), kf: clip.kf && Object.fromEntries(Object.entries(clip.kf).filter(([name]) => !names.includes(name))) }));
@@ -78,7 +45,7 @@ export function Turn3d({ clip, simple }) {
     <Param clip={clip} name="pitch" simple={simple} min={-limit} max={limit}/><Param clip={clip} name="yaw" simple={simple} min={-limit} max={limit}/>
     <p className="hint">{t('Pitch inclina para cima e para baixo. Yaw vira para os lados.')}</p></Section>;
 }
-const CropBox = ({ clip }) => <Section title={t('Recortar')} open={['cropL', 'cropR', 'cropT', 'cropB'].some(name => clip.p[name] || clip.kf?.[name])} action={<Tool icon={Crop} label={t('Tirar o recorte')} onClick={cleared(['cropL', 'cropR', 'cropT', 'cropB'])}/>}>{['cropL', 'cropR', 'cropT', 'cropB'].map(name => <Param key={name} clip={clip} name={name}/>)}</Section>;
+const CropBox = ({ clip }) => <Section title={t('Recorte')} open={['cropL', 'cropR', 'cropT', 'cropB'].some(name => clip.p[name] || clip.kf?.[name])} action={<Tool icon={Crop} label={t('Tirar o recorte')} onClick={cleared(['cropL', 'cropR', 'cropT', 'cropB'])}/>}>{['cropL', 'cropR', 'cropT', 'cropB'].map(name => <Param key={name} clip={clip} name={name}/>)}</Section>;
 
 const NEW_MASK = { type: 'circle', x: 0, y: 0, w: 60, h: 60, rotation: 0, feather: 8, invert: false };
 function Mask({ clip }) {
@@ -278,8 +245,8 @@ function MotionTab({ clip }) {
   return <>
     <Section title={t('Animações')}><Animations clip={clip}/></Section>
     <Section title={t('Quadros-chave')} open={frames.length > 0}><p className="hint">{t('Clique no losango ao lado de um ajuste, ande com o cursor e mude o valor.')}</p>{frames.length > 0 && <>
-      <KeyGraph clip={clip} nameOf={nameOf} time={time}/>
-      <ul className="plain">{frames.map(([name, list]) => <li key={name}><span>{t(nameOf(name))}</span><small>{list.length}</small><Tool icon={Trash2} label={t('Tirar animação')} onClick={() => S.edit(project => P.dropKeys(project, clip.id, name))}/></li>)}</ul></>}</Section>
+      <KeyGraph clip={clip} nameOf={name => nameOf(name, clip)} time={time}/>
+      <ul className="plain">{frames.map(([name, list]) => <li key={name}><span>{t(nameOf(name, clip))}</span><small>{list.length}</small><Tool icon={Trash2} label={t('Tirar animação')} onClick={() => S.edit(project => P.dropKeys(project, clip.id, name))}/></li>)}</ul></>}</Section>
     {tracking && <Section title={t('Automático')}><Button icon={ScanFace} onClick={Tools.follow}>{t('Seguir algo no vídeo')}</Button>
       {clip.type === 'video' && <><Button onClick={Tools.cutScenes}>{t('Cortar nas trocas de cena')}</Button><Row label={t('Reenquadrar tudo')} hint={t('Mantém as pessoas no quadro.')}><Select label={t('Reenquadrar tudo')} value="" onChange={value => value && Tools.reframe(value)} options={[['', t('Escolher')], ...FORMATS.filter(item => item[0] !== ratio).map(([id, name]) => [id, `${t(name)} ${id}`])]}/></Row></>}</Section>}
   </>;
@@ -350,6 +317,7 @@ export default function Inspector() {
           {clip.multi && <CameraSection clip={clip}/>}
           {clip.text && <Section title={t('Texto')}><TextContent clip={clip}/><TextStyle clip={clip}/></Section>}
           {clip.shape && <ShapeStyle clip={clip}/>}
+          {clip.code && <CodeStyle clip={clip}/>}
           {clip.type !== 'audio' && (clip.type !== 'adjust' || clip.mask) && <Section title={t('Posição e tamanho')}><Transform clip={clip}/></Section>}
           {clip.type !== 'audio' && clip.type !== 'adjust' && <Turn3d clip={clip}/>}
           {clip.type !== 'audio' && <Section title={t('Mesclagem')} open={Boolean(clip.blend)}><Row label={t('Modo')}><Select label={t('Modo')} value={clip.blend || 'normal'} onChange={blend => S.update({ blend: blend === 'normal' ? undefined : blend })} options={BLENDS.map(([id, name]) => [id, t(name)])}/></Row>{clip.type === 'adjust' && <Param clip={clip} name="opacity"/>}</Section>}

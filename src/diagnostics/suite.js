@@ -5,6 +5,8 @@ import { ANIMATIONS, BLENDS, CAPTION_STYLES, EFFECTS, FILTERS, FORMATS, LAYOUTS,
 import * as C from '../core/captions.js';
 import { LESSONS } from '../core/lessons.js';
 import { clean, forgetOwn, registerOwn } from '../core/own.js';
+import { ANIMATIONS_IN_CODE } from '../core/animations.js';
+import { cleanCode } from '../core/codeClip.js';
 import * as P from '../core/project.js';
 import { dress, EMPTY_BRAND } from '../core/brand.js';
 import { addCovers, coverClips } from '../core/censor.js';
@@ -80,8 +82,6 @@ const playable = (tag, path, seconds) => new Promise(resolve => {
   player.src = fileUrl(path);
 });
 /** Plays a film for real: it must move and show a picture. Knowing the length is not enough, since a player can read the header and refuse the rest. */
-/** How long a sound lasts, or 0 when it does not open. */
-const soundLength = url => new Promise(resolve => { const sound = new Audio(); const timer = setTimeout(() => resolve(0), 8000); const done = value => { clearTimeout(timer); resolve(value); }; sound.preload = 'metadata'; sound.onloadedmetadata = () => done(sound.duration); sound.onerror = () => done(0); sound.src = url; });
 export const plays = (url, seconds) => new Promise(resolve => {
   const player = document.createElement('video'); player.muted = true; player.playsInline = true; player.preload = 'auto';
   Object.assign(player.style, { position: 'fixed', left: '0', bottom: '0', width: '160px', height: '90px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
@@ -158,7 +158,7 @@ const checks = {
     yield ['Formatos que o monitor toca', async () => {
       const video = document.createElement('video');
       const kinds = [['H.264', 'video/mp4; codecs="avc1.640028"'], ['H.265', 'video/mp4; codecs="hvc1.1.6.L120.90"'], ['AV1', 'video/mp4; codecs="av01.0.05M.08"'], ['VP9', 'video/webm; codecs="vp9"'], ['AAC', 'audio/mp4; codecs="mp4a.40.2"']].map(([name, type]) => [name, video.canPlayType(type)]);
-      const line = kinds.map(([name, answer]) => `${name}: ${answer ? 'sim' : 'não (usa prévia leve)'}`).join(', ');
+      const line = kinds.map(([name, answer]) => `${name}: ${answer ? 'sim' : 'não (usa proxy)'}`).join(', ');
       expect(!desktop || kinds[0][1], `O WebView não toca H.264, nem as prévias leves. ${line}`);
       return line;
     }];
@@ -175,18 +175,18 @@ const checks = {
     }];
     yield ['Componentes', async () => { const list = await engine('components'); expect(list.length === 4, `Vieram ${list.length} componentes.`); return list.map(entry => `${entry.id}: ${entry.installed ? 'instalado' : 'não instalado'}`).join(', '); }];
     yield ['Aulas em vídeo', async () => {
-      const files = await engine('lessons'); const here = LESSONS.filter(lesson => files[`${lesson.id}.mp4`]);
+      const files = await engine('lessons'); const films = LESSONS.flatMap(({ id, films: spoken }) => Object.entries(spoken).map(([language, film]) => ({ name: language === 'pt' ? id : `${id}.${language}`, length: film.length })));
+      const here = films.filter(film => files[`${film.name}.mp4`]);
       if (!here.length) throw new Skip('As aulas não foram instaladas. Dá para instalar na Ajuda.');
-      expect(here.length === LESSONS.length, `Só ${here.length} de ${LESSONS.length} aulas estão no computador.`);
+      expect(here.length === films.length, `Só ${here.length} de ${films.length} vídeos das aulas estão no computador.`);
       const wrong = [];
-      for (const lesson of here) { const problem = await plays(fileUrl(files[`${lesson.id}.mp4`]), lesson.length); if (problem) wrong.push(`${lesson.id}: ${problem}`); }
-      for (const lesson of here) for (const language of ['en', 'es']) { const path = files[`${lesson.id}.${language}.ogg`]; const length = path ? await soundLength(fileUrl(path)) : 0; if (Math.abs(length - lesson.length) > 1.2) wrong.push(`${lesson.id}, narração em ${language}: ${length.toFixed(1)} s, devia ter ${lesson.length} s.`); }
-      expect(!wrong.length, wrong.join('\n')); return `${here.length} aulas tocaram, com a imagem conferida e a narração em três idiomas.`;
+      for (const film of here) { const problem = await plays(fileUrl(files[`${film.name}.mp4`]), film.length); if (problem) wrong.push(`${film.name}: ${problem}`); if (!files[`${film.name}.jpg`]) wrong.push(`${film.name}: falta a capa.`); }
+      expect(!wrong.length, wrong.join('\n')); return `${LESSONS.length} aulas tocaram em três idiomas, com a imagem conferida.`;
     }];
     yield ['Aula pelo segundo caminho', async () => {
       const files = await engine('lessons'); const lesson = LESSONS.find(entry => files[`${entry.id}.mp4`]); if (!lesson) throw new Skip('As aulas não foram instaladas.');
       const url = URL.createObjectURL(new Blob([await engine('lesson_bytes', { name: `${lesson.id}.mp4` })], { type: 'video/mp4' }));
-      try { const problem = await plays(url, lesson.length); expect(!problem, problem); } finally { URL.revokeObjectURL(url); }
+      try { const problem = await plays(url, lesson.films.pt.length); expect(!problem, problem); } finally { URL.revokeObjectURL(url); }
     }];
     yield ['Placas do computador', async () => { const known = await engine('graphics'); return known.cards.length ? `${known.cards.map(card => `${card.name}${card.dedicated ? ' (dedicada)' : ''}`).join(', ')}; escolha: ${known.choice}.` : 'O Windows não listou nenhuma placa.'; }];
     yield ['Conversão pela placa de vídeo', async () => { const list = await engine('encoders'); return list.map(entry => `${entry.codec} ${entry.device}: ${entry.works ? 'funciona' : `${entry.problem} (${entry.detail})`}`).join('; '); }];
@@ -228,7 +228,7 @@ const checks = {
       const clip = apply(video()); const found = problemsOf({ ...P.createProject(), clips: [{ ...clip, track: P.createProject().tracks[0].id }] }, []).filter(text => !/faixa|principa/.test(text)); expect(!found.length, found.join('\n'));
     }];
     yield ['Tratar só o som', async () => { const { media: made } = await treat({ ...P.clipFromMedia(item('som')), out: 2 }, media, { ...NO_STEPS, denoise: true, reverse: true }); near(made.duration, 2, 0.2, 'Duração'); }];
-    yield ['Prévia leve', async () => { const made = await engine('proxy', { path: item('video').path, start: 0, duration: 3, job: 'diagnostico' }); near(made.duration, 3, 0.15, 'Duração'); }];
+    yield ['Proxy', async () => { const made = await engine('proxy', { path: item('video').path, start: 0, duration: 3, job: 'diagnostico' }); near(made.duration, 3, 0.15, 'Duração'); }];
     yield ['Gravador de tela', async () => { const state = await engine('components'); const wanted = state.find?.(part => part.id === 'gravador'); if (wanted && !wanted.installed) throw new Skip('O gravador está desligado neste computador.'); const found = await engine('recorder_sources'); expect(found.screens?.length > 0, `Nenhuma tela foi encontrada: ${JSON.stringify(found).slice(0, 300)}`); return `${found.screens.length} tela(s), ${found.windows?.length || 0} janela(s).`; }];
     yield ['Conexão para o Claude', async () => {
       const { default: list } = await import('../core/claudeTools.json'); const { server, tools: count } = await engine('claude_check');
@@ -308,6 +308,11 @@ const checks = {
     for (const style of CAPTION_STYLES) yield text(`Estilo de legenda ${style[1]}`, style, { caption: true });
     for (const [id, name] of TEXT_ANIMATIONS) yield text(`Texto ${name}`, TEXT_STYLES[0], { animIn: { id, d: 1.5 } });
     for (const [kind, name] of SHAPES) yield [`Forma ${name}`, async () => { const project = projectOf([P.newClip('shape', { shape: { kind, color: '#ffd60a', stroke: { color: '#111111', width: 4 }, w: 50, h: 40 }, out: 3 })]); expect(!blank(await draw(project, 1)), 'A forma não apareceu.'); }];
+    for (const [id, name, src, seconds] of ANIMATIONS_IN_CODE) yield [`Animação ${name}`, async () => {
+      const { code, warnings } = await (await import('../ui/codeLab.js')).tryCode(src, { seconds }); const project = projectOf([P.newClip('code', { code, out: seconds })]);
+      const [first, , again] = [await draw(project, seconds / 2), await draw(project, seconds * 0.2), await draw(project, seconds / 2)];
+      expect(!blank(first), `${id} não apareceu.`); expect(first.every((value, index) => value === again[index]), 'O mesmo momento saiu diferente.'); expect(!warnings.some(item => item !== 'heavy'), warnings.join(', ')); return warnings.includes('heavy') ? 'Pesada para tocar neste computador.' : '';
+    }];
     yield ['Figurinha', async () => { expect(!blank(await draw(projectOf([P.newClip('sticker', { symbol: '🔥', out: 3 })]), 1)), 'O emoji não apareceu.'); }];
     yield ['Camada de ajuste', async () => { const project = projectOf([clipOf('foto'), { ...P.newClip('adjust', { out: 3, filter: { id: FILTERS[5][0], amount: 100 } }), layer: true }]); expect(difference(await draw(project, 1), plain) > 0.5, 'A camada de ajuste não mudou o que está embaixo.'); }];
     yield ['Clipe composto', async () => { const project = projectOf([clipOf('foto'), { ...clipOf('vidro'), layer: true }]); const joined = P.makeCompound(project, project.clips.map(clip => clip.id), 'Composto').project; const same = likeness(await draw(project, 1), await draw(joined, 1)); expect(same > 32, `O clipe composto não fica igual às partes (${same.toFixed(1)} dB).`); }];
@@ -321,7 +326,7 @@ const checks = {
     const none = undefined;
     const thin = list => (full ? list : list.filter((_, index) => index % 3 === 0));
     const factors = {
-      conteúdo: ['foto', 'vidro', 'video', 'texto', 'forma', 'figurinha', 'composto'], formato: ['16:9', '9:16', '1:1'],
+      conteúdo: ['foto', 'vidro', 'video', 'texto', 'forma', 'figurinha', 'código', 'composto'], formato: ['16:9', '9:16', '1:1'],
       filtro: [none, ...thin(FILTERS).map(entry => ({ id: entry[0], amount: 90 }))], efeito: [none, ...thin(EFFECTS).map(entry => [{ id: entry[0], amount: 70 }])], transição: [none, ...thin(TRANSITIONS).map(entry => ({ id: entry[0], d: 0.8 }))],
       mesclagem: [none, ...thin(BLENDS).map(entry => entry[0])], máscara: [none, ...MASKS.map(entry => ({ type: entry[0], x: 5, y: -5, w: 70, h: 60, rotation: 15, feather: 20, invert: entry[0] === 'heart' }))],
       entrada: [none, ...ANIMATIONS.map(entry => ({ id: entry[0], d: 0.6 }))], saída: [none, ...thin(ANIMATIONS).map(entry => ({ id: entry[0], d: 0.6 }))], movimento: [none, ...LOOPS.slice(1).map(entry => entry[0])],
@@ -335,7 +340,7 @@ const checks = {
     const build = row => {
       const get = name => factors[name][row[name]];
       const kind = get('conteúdo');
-      const start = kind === 'texto' ? { ...P.textClip('Texto'), out: 2 } : kind === 'forma' ? P.newClip('shape', { shape: { kind: 'star', color: '#ff7900', stroke: { color: '#ffffff', width: 6 }, w: 60, h: 60 }, out: 2 }) : kind === 'figurinha' ? P.newClip('sticker', { symbol: '🎬', out: 2 }) : clipOf(kind === 'composto' ? 'foto' : kind, { out: 2 });
+      const start = kind === 'texto' ? { ...P.textClip('Texto'), out: 2 } : kind === 'forma' ? P.newClip('shape', { shape: { kind: 'star', color: '#ff7900', stroke: { color: '#ffffff', width: 6 }, w: 60, h: 60 }, out: 2 }) : kind === 'figurinha' ? P.newClip('sticker', { symbol: '🎬', out: 2 }) : kind === 'código' ? P.newClip('code', { code: cleanCode({ src: ANIMATIONS_IN_CODE[2][2], params: { ate: { value: 100 }, de: 0, antes: '', depois: '%', parte: 100, anel: true, cor: '#ff7a00', texto: '#ffffff', tamanho: { value: 300, min: 100, max: 500 } } }), out: 2 }) : clipOf(kind === 'composto' ? 'foto' : kind, { out: 2 });
       let clip = { ...start, filter: get('filtro'), fx: get('efeito'), blend: get('mesclagem'), mask: get('máscara'), animIn: get('entrada'), animOut: get('saída'), loop: get('movimento'), p: get('ajuste'), kf: get('chaves'), ...get('cor'), ...get('espelho') };
       if (kind === 'video') clip.curve = get('velocidade');
       if (kind === 'composto') { const inner = projectOf([clipOf('foto', { out: 2 }), { ...clipOf('vidro', { out: 2 }), layer: true }]); clip = { ...clip, ...{ type: 'compound', mediaId: undefined, inner: { tracks: inner.tracks, clips: inner.clips }, in: 0, out: 2, curve: get('velocidade') } }; }

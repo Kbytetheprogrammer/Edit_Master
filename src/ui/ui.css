@@ -84,6 +84,7 @@ textarea { width: 100%; resize: vertical; padding: 6px 8px; line-height: 1.4; }
 .panel-body > .select { display: flex; }
 .chips { display: flex; flex-wrap: wrap; border-radius: var(--radius); background: var(--inset); }
 .chips button { flex: 1 1 auto; min-height: calc(var(--ctl) - 2px); padding: 2px 10px; border-radius: var(--radius); color: var(--text-3); }
+.chips.one-line { flex-wrap: nowrap; } .chips.one-line button { min-width: min-content; padding: 2px 6px; line-height: 1.2; }
 .chips button:hover { color: var(--text); }
 .chips button.active { background: var(--hover); color: var(--text); }
 .number { width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -137,6 +138,8 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .menu kbd { font: inherit; color: var(--text-3); padding-left: 18px; }
 .menu hr { border: 0; border-top: 1px solid var(--line-1); margin: 4px 6px; }
 /* With a window open the notices go to the top, so they never cover its buttons. */
+/* While the developer mode takes pictures, no notice stays over the screens. */
+[data-prints] .toasts { display: none; }
 body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .toasts { position: fixed; z-index: 70; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 9px; max-width: min(460px, calc(100vw - 32px)); padding: 9px 8px 9px 13px; border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 8px 26px rgb(0 0 0 / calc(.4 * var(--shadow-strength))); }
@@ -261,7 +264,7 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .recorder { display: flex; align-items: center; gap: 9px; } .recorder .level { display: block; height: 3px; background: var(--line-2); overflow: hidden; }
 .level { display: block; height: 6px; background: var(--line-2); border-radius: 6px; overflow: hidden; } .level b { display: block; height: 100%; background: var(--ok-text); transform-origin: left; transform: scaleX(0); }
 .transcript p { line-height: 1.8; user-select: none; } .transcript { display: grid; gap: 8px; } .transcript span { cursor: text; border-radius: 3px; } .transcript span:hover { background: var(--hover); } .transcript .marked { background: var(--accent-soft); color: var(--accent-text); }
-.caption-list li { display: flex; align-items: flex-start; gap: 5px; padding: 3px 0; } .caption-list li > button:first-child { color: var(--accent-text); padding-top: 6px; font-variant-numeric: tabular-nums; } .caption-list li > div { flex: 1; min-width: 0; }
+.caption-list li { display: flex; align-items: flex-start; gap: 5px; padding: 3px 0; } .caption-list li > button:first-child { color: var(--accent-text); padding-top: 6px; font-variant-numeric: tabular-nums; } .caption-list li > div { flex: 1; min-width: 0; } .caption-list textarea { field-sizing: content; resize: none; display: block; overflow: hidden; }
 
 /* Settings of the clip */
 .inspector { display: flex; flex-direction: column; overflow: hidden; }
@@ -351,6 +354,14 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .lab-failure { border: 1px solid var(--danger-line); border-radius: var(--radius); padding: 8px 12px; user-select: text; } .lab-failure p { white-space: pre-wrap; overflow-wrap: anywhere; } .lab-failure pre { overflow: auto; font: .92rem/1.5 Consolas, monospace; margin: 6px 0 0; }
 
 .settings-group .buttons > .btn { flex: none; }
+.developer { display: grid; gap: 14px; }
+.places { display: grid; } .place-line + .place-line { border-top: 1px solid var(--line-1); margin-top: 10px; padding-top: 10px; } .place-line { display: grid; gap: 6px; }
+.place-now { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 7px 10px; background: var(--inset); border-radius: var(--radius); user-select: text; } .place-now span { overflow-wrap: anywhere; } .place-now small { color: var(--text-3); margin-left: auto; font-variant-numeric: tabular-nums; }
+.drives { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; } .drives > .buttons { grid-column: 1 / -1; }
+.drive { display: flex; align-items: flex-start; gap: 9px; padding: 9px 10px; text-align: left; border: 1px solid var(--line-2); border-radius: var(--radius); } .drive:hover { border-color: var(--accent); background: var(--hover); } .drive > svg { color: var(--text-3); flex: none; margin-top: 1px; } .drive > span { flex: 1; display: grid; gap: 3px; min-width: 0; } .drive small { color: var(--text-3); } .drive em { font-style: normal; font-weight: 400; color: var(--accent-text); margin-left: 7px; }
+.drive-bar { display: block; height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; margin-top: 2px; } .drive-bar i { display: block; height: 100%; background: var(--text-3); }
+.changes { display: grid; gap: 6px; line-height: 1.45; } .changes ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--text-2); } .changes li { position: relative; padding-left: 14px; } .changes li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+.changes details { margin-top: 6px; } .changes summary { cursor: pointer; color: var(--text-3); } .changes details > div { display: grid; gap: 6px; margin-top: 12px; }
 .clip-name { text-shadow: none; } .clip.video .clip-name { right: 0; background: var(--clip-back); }
 
 .shapes { display: flex; flex-wrap: wrap; gap: 20px; } .shapes button { width: 190px; text-align: left; color: var(--text-2); } .shapes svg { display: block; width: 100%; margin-bottom: 6px; padding: 9px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--inset); fill: var(--raised); } .shapes .clip { fill: var(--line-3); } .shapes .on { fill: var(--accent); }
@@ -488,6 +499,9 @@ body:has(.dialog) .toasts { bottom: auto; top: 56px; }
 .update-card b { font-weight: 600; } .update-card p { margin-top: 3px; color: var(--text-2); }
 .update-card footer { display: flex; align-items: center; gap: 6px; }
 .assistant { width: 100%; } .assistant header { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ctl); } .assistant header .value { flex: 1; } .assistant details { width: 100%; } .assistant summary { cursor: pointer; color: var(--text-2); }
+.tile.dark canvas { background: #1b1b22; } .part-title { margin: 14px 0 6px; font-weight: 600; }
+.source { font-family: ui-monospace, Consolas, monospace; font-size: .86rem; line-height: 1.5; white-space: pre; overflow: auto; tab-size: 2; }
+.hint.warn { color: var(--danger, #e5484d); overflow-wrap: anywhere; }
 .update-curtain { position: fixed; inset: 0; z-index: 99990; display: grid; place-items: center; background: var(--bg); }
 .update-curtain > div { display: grid; justify-items: center; gap: 14px; width: min(420px, calc(100vw - 48px)); text-align: center; } .update-curtain .wordmark { font-size: 54px; margin-bottom: 8px; } .update-curtain b { font-weight: 600; } .update-curtain p:not(.wordmark) { color: var(--text-2); }
 .update-run { width: 100%; height: 4px; border-radius: 4px; overflow: hidden; background: var(--line-2); position: relative; } .update-run::after { content: ''; position: absolute; inset: 0; width: 34%; border-radius: inherit; background: var(--accent); animation: update-run 1.3s ease-in-out infinite; }

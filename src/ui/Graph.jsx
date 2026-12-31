@@ -1,7 +1,7 @@
 // Graph of the keyframes: time from left to right, value from bottom to top. The dots are the
 // keyframes and the handles bend the way between two of them.
 import { useRef, useState } from 'react';
-import { EASINGS, settingOf } from '../core/catalog.js';
+import { EASINGS } from '../core/catalog.js';
 import * as P from '../core/project.js';
 import { HANDLES, clamp, keyValue, localAt, sourceAt } from '../core/time.js';
 import * as S from './store.js';
@@ -22,7 +22,8 @@ export default function KeyGraph({ clip, nameOf, time }) {
   const values = [...samples.map(item => item[1]), ...frames.map(frame => frame.v)];
   // The scale stays still while something is dragged, or the point would run from the pointer.
   const held = useRef(null);
-  const [low, high] = held.current || (() => { const [a, b] = [Math.min(...values), Math.max(...values)]; const room = Math.max((b - a) * 0.25, (settingOf(name) ? settingOf(name)[2] - settingOf(name)[1] : 100) * 0.02); return [a - room, b + room]; })();
+  const limits = P.limitsOf(clip, name);
+  const [low, high] = held.current || (() => { const [a, b] = [Math.min(...values), Math.max(...values)]; const room = Math.max((b - a) * 0.25, (limits ? limits[2] - limits[1] : 100) * 0.02); return [a - room, b + room]; })();
   const x = moment => PAD + (moment - first) / (last - first) * (W - PAD * 2);
   const y = value => H - PAD - (value - low) / (high - low) * (H - PAD * 2);
   const read = event => { const area = box.current.getBoundingClientRect(); const [px, py] = [(event.clientX - area.left) / area.width * W, (event.clientY - area.top) / area.height * H]; return [first + (px - PAD) / (W - PAD * 2) * (last - first), low + (H - PAD - py) / (H - PAD * 2) * (high - low)]; };

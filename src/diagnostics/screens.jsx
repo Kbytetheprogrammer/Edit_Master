@@ -5,6 +5,8 @@ import { errorText } from '../api.js';
 import { FORMATS, TEXT_STYLES, TRANSITIONS } from '../core/catalog.js';
 import { LESSONS } from '../core/lessons.js';
 import { KINDS, forgetOwn, ownItems } from '../core/own.js';
+import { ANIMATIONS_IN_CODE } from '../core/animations.js';
+import { cleanCode } from '../core/codeClip.js';
 import * as P from '../core/project.js';
 import { sceneAt } from '../core/scene.js';
 import { lab } from '../lab.js';
@@ -76,7 +78,7 @@ function layoutProblems(host) {
 }
 
 const LANGUAGES = ['pt-BR', 'en', 'es'];
-const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report', 'search', 'recorder', 'thumbnail', 'advice'];
+const DIALOGS = ['export', 'settings', 'help', 'ai', 'stock', 'youtube', 'versions', 'template', 'leave', 'background', 'queue', 'draw', 'report', 'search', 'recorder', 'thumbnail', 'advice', 'developer'];
 
 /** A project with one clip of each kind, to show every panel. */
 function showcase({ item, projectOf, clipOf }) {
@@ -84,7 +86,7 @@ function showcase({ item, projectOf, clipOf }) {
     clipOf('video', { start: 0 }), { ...clipOf('foto', { start: 3 }), transition: { id: TRANSITIONS[0][0], d: 0.5 } },
     { ...P.textClip('Título de teste', TEXT_STYLES[1]), start: 0.5, out: 2 }, { ...P.textClip('Legenda', TEXT_STYLES[0]), start: 2.6, out: 1, caption: true, p: { y: 36 } },
     { ...P.newClip('shape', { name: 'Forma', shape: { kind: 'star', color: '#ffd60a', stroke: { color: '#111111', width: 2 }, w: 30, h: 30 }, out: 2 }), start: 3 },
-    { ...P.newClip('sticker', { name: '🔥', symbol: '🔥', out: 2 }), start: 1 }, { ...P.newClip('adjust', { name: 'Ajuste', out: 2 }), start: 4, layer: true },
+    { ...P.newClip('sticker', { name: '🔥', symbol: '🔥', out: 2 }), start: 1 }, { ...P.newClip('code', { name: 'Contador', out: 2, code: cleanCode({ src: ANIMATIONS_IN_CODE[2][2], params: { de: { label: 'De', value: 0, min: 0, max: 100 } } }) }), start: 1 }, { ...P.newClip('adjust', { name: 'Ajuste', out: 2 }), start: 4, layer: true },
     { ...clipOf('som'), start: 0 }, { ...clipOf('vertical'), start: 5, layer: true },
   ]);
   const joined = P.makeCompound(project, [project.clips.at(-1).id], 'Composto');
@@ -208,7 +210,7 @@ export async function* screenChecks({ full }, tools) {
       setSettings('power', base.power); return `${count} opções.`;
     })];
     yield ['Pedidos do Claude', guarded(['Montar um vídeo pelos comandos que o Claude usa'], async () => {
-      const { doForClaude } = await import('../ui/claude.js'); const kept = S.getState();
+      await mode('pro'); load(tools, media); for (let wait = 0; wait < 100 && !S.getPlayer(); wait += 1) await pause(50); const { doForClaude } = await import('../ui/claude.js'); const kept = S.getState();
       const ask = async (name, input = {}) => { const reply = await doForClaude(name, input); expect(!reply.error, `${name}: ${reply.error}`); const wrong = problemsOf(S.getState().project, S.getState().media); expect(!wrong.length, `${name}: ${wrong.join(' ')}`); return reply; };
       const first = async (name, input) => (await ask(name, input)).result.clips[0].id; const refused = async (name, input) => expect((await doForClaude(name, input)).error, `${name} aceitou um pedido errado: ${JSON.stringify(input)}`);
       try {
@@ -220,6 +222,16 @@ export async function* screenChecks({ full }, tools) {
         await ask('set_transition', { id: photo, transition: TRANSITIONS[0][0] }); await ask('split_clip', { time: 1, id: video }); await ask('trim_clip', { id: photo, edge: 'end', time: 3 }); await ask('move_clip', { id: text, start: 1 });
         await ask('set_format', { format: '9:16' }); await ask('go_to', { time: 1 }); await ask('list_options', { kind: 'params' });
         const seen = await ask('see_frame', { time: 1 }); expect(seen.picture?.length > 2000, 'O quadro veio vazio.');
+        // Written in code: an animation with settings, an effect in two versions and a transition.
+        const strip = await ask('see_frame', { times: [0, 0.5, 1] }); expect(strip.picture?.length > 2000, 'Os quadros lado a lado vieram vazios.'); await ask('coding_guide', { example: 'contador' });
+        const ball = await first('write_animation', { name: 'Bola', at: 0, seconds: 3, settings: { raio: 80 }, code: "const PARAMS = { raio: { label: 'Raio', value: 200, min: 10, max: 500 } }; function draw(ctx, { width, height, progress, params }) { ctx.fillStyle = '#00ff88'; ctx.beginPath(); ctx.arc(width * progress, height / 2, params.raio, 0, 7); ctx.fill(); }" });
+        await ask('change_animation', { id: ball, settings: { raio: 120 } }); await ask('set_keyframes', { id: ball, param: 'code.values.raio', keys: [{ time: 0, value: 20 }, { time: 2, value: 300 }] }); await ask('read_code', { id: ball });
+        const glsl = tone => `void mainImage(out vec4 c, in vec2 f) { c = vec4(${tone}, texture(iChannel0, f / iResolution.xy).gb, 1.); }`; const made = [];
+        made.push((await ask('write_effect', { kind: 'effect', name: 'Teste', code: glsl('0.2') })).result.id); await ask('change_clips', { ids: [ball], effects: [{ id: made[0], amount: 100 }] });
+        const second = (await ask('write_effect', { kind: 'effect', name: 'Teste', code: glsl('0.8'), replaces: made[0] })).result; expect(second.clips_changed.includes(ball), 'O efeito novo não entrou no lugar do antigo.');
+        const wipe = (await ask('write_effect', { kind: 'transition', name: 'Teste', code: 'vec4 transition(vec2 uv) { return uv.x < progress ? getToColor(uv) : getFromColor(uv); }' })).result.id; await ask('set_transition', { id: photo, transition: wipe });
+        await ask('see_frame', { time: 1 }); await refused('write_animation', { name: 'x', code: 'function draw() { while (true) {} }' }); await refused('write_animation', { name: 'x', code: 'nada' }); await refused('write_animation', { name: 'x', file: '\\\\servidor\\a.js' }); await refused('write_effect', { kind: 'effect', name: 'x', code: glsl('nada') });
+        const { dropOwn } = await import('../ui/own.js'); for (const id of [second.id, wipe]) await dropOwn(id);
         await ask('delete_clips', { ids: [text] }); await ask('undo'); expect(P.clipById(S.getState().project, text), 'Desfazer não trouxe o texto de volta.');
         await refused('change_clips', { ids: ['nada'] }); await refused('add_media', { media_id: 'nada' }); await refused('import_media', { paths: ['\\\\servidor\\a.mp4'] }); await refused('trim_clip', { id: video, edge: 'meio', time: 1 }); await refused('nada', {});
         return `${S.getState().project.clips.length} clipes montados.`;

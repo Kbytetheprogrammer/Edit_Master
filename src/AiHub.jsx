@@ -120,7 +120,7 @@ function Services({ mediaItems = [], selectedMediaId, onSelectMedia, subtitles =
   </>;
 }
 
-const PARTS = [['caption', 'Legendar'], ['translate', 'Traduzir'], ['models', 'Modelos'], ['keys', 'Com chave própria']];
+const PARTS = [['caption', 'Legendar'], ['translate', 'Traduzir'], ['models', 'Modelos de IA'], ['keys', 'Com chave própria']];
 export default function AiHub(props) {
   const [part, setPart] = useState('caption');
   const [language, setLanguage] = useState('auto');

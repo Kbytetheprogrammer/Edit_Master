@@ -2,6 +2,7 @@
 // cópia temporária para que a própria pasta possa ser removida.
 //
 // Uso sem janela: EditMasterUninstaller.exe /S [/DELETEDATA]
+// "/MOVER=pasta" muda o programa de lugar em vez de remover (Mover.cs).
 // /CONFERIR=arquivo.txt [/FOTOS=pasta] só confere as telas, para o teste automático.
 // Assim como nos desinstaladores do NSIS, o processo inicial termina logo e a cópia faz o trabalho.
 using System;
@@ -10,6 +11,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -43,6 +45,8 @@ namespace EditMaster
                 string engine = Path.Combine(folder, "uninstall.exe");
                 if (!File.Exists(engine))
                     return Language.T("O arquivo uninstall.exe não está na pasta do Edit Master. Instale de novo por cima e repita a desinstalação.", "uninstall.exe is missing from the Edit Master folder. Install again over it and repeat the removal.", "Falta uninstall.exe en la carpeta de Edit Master. Instala de nuevo encima y repite la desinstalación.");
+                // Os arquivos de trabalho podem estar em outro disco; o pacote apaga o arquivo que diz onde.
+                string work = deleteData ? WorkFolder() : null;
                 progress(15);
                 // Com _?= o NSIS trabalha na própria pasta e este processo consegue esperar o fim.
                 int code = Tools.Run(engine, "/S /EMDELETEAPPDATA=" + (deleteData ? 1 : 0) + " _?=" + folder, delegate { });
@@ -52,15 +56,34 @@ namespace EditMaster
                 Tools.DeleteQuietly(engine);
                 // Sem recursão: se houver algum arquivo da pessoa aqui dentro, a pasta fica.
                 RemoveIfEmpty(folder);
-                if (deleteData) DeleteUserData();
+                if (deleteData) DeleteUserData(work);
                 progress(100);
                 return null;
             }
             catch (Exception error) { return error.Message; }
         }
 
-        private static void DeleteUserData()
+        /// <summary>A pasta escolhida em Configurações, Armazenamento, ou null. Só vale a que o programa criou.</summary>
+        private static string WorkFolder()
         {
+            try
+            {
+                string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), BundleId, "dados", "pastas.json");
+                if (!File.Exists(file)) return null;
+                Match found = Regex.Match(File.ReadAllText(file), "\"work\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+                string folder = found.Success ? Regex.Replace(found.Groups[1].Value, "\\\\(.)", "$1") : "";
+                return String.Equals(Path.GetFileName(folder), "Edit Master Trabalho", StringComparison.OrdinalIgnoreCase) && Directory.Exists(folder) ? folder : null;
+            }
+            catch { return null; }
+        }
+
+        private static void DeleteUserData(string work)
+        {
+            if (work != null)
+            {
+                foreach (string part in new string[] { "processados", "componentes", "modelos" }) Tools.DeleteFolder(Path.Combine(work, part));
+                RemoveIfEmpty(work);
+            }
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             foreach (string data in new string[] { Path.Combine(local, BundleId), Path.Combine(roaming, BundleId), Path.Combine(local, Installation.AppFolder, "Logs") })
@@ -194,6 +217,7 @@ namespace EditMaster
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Dictionary<string, Func<WizardForm>> windows = new Dictionary<string, Func<WizardForm>>();
+                windows["mudar"] = delegate { return new MoveForm(Installation.DefaultFolder(), "D:\\Edit Master"); };
                 windows["desinstalar"] = delegate { return new UninstallForm(Installation.DefaultFolder()); };
                 return WizardForm.InspectAll(report, Tools.Option(args, "/FOTOS="), windows);
             }
@@ -203,7 +227,19 @@ namespace EditMaster
 
             WaitForParent(Tools.Option(args, "/PARENT="));
             int code = 0;
-            if (silent)
+            string target = Tools.Option(args, "/MOVER=");
+            if (target.Length > 0)
+            {
+                target = Installation.Normalize(target) ?? target;
+                if (silent) code = Installation.IsRunning(folder) ? 2 : MoveSilently(folder, target);
+                else
+                {
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    Application.Run(new MoveForm(folder, target));
+                }
+            }
+            else if (silent)
             {
                 if (Installation.IsRunning(folder)) code = 2;
                 else code = Removal.Run(folder, Tools.HasFlag(args, "/DELETEDATA"), delegate { }) == null ? 0 : 1;
@@ -216,6 +252,16 @@ namespace EditMaster
             }
             DeleteThisCopy();
             return code;
+        }
+
+        private static int MoveSilently(string folder, string target)
+        {
+            string failure = "";
+            Thread worker = new Thread(delegate() { failure = Moving.Run(folder, target, delegate { }); });
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            worker.Join();
+            return failure == null ? 0 : 1;
         }
 
         private static int ContinueFromCopy(string[] args, bool silent)
@@ -232,7 +278,8 @@ namespace EditMaster
                 string copy = Path.Combine(Tools.CreatePrivateFolder(), "EditMasterUninstaller.exe");
                 File.Copy(Application.ExecutablePath, copy);
                 string arguments = "\"/FROM=" + installed.Folder.TrimEnd('\\') + "\" /PARENT=" + Process.GetCurrentProcess().Id
-                    + (silent ? " /S" : "") + (Tools.HasFlag(args, "/DELETEDATA") ? " /DELETEDATA" : "");
+                    + (silent ? " /S" : "") + (Tools.HasFlag(args, "/DELETEDATA") ? " /DELETEDATA" : "")
+                    + (Tools.Option(args, "/MOVER=").Length > 0 ? " \"/MOVER=" + Tools.Option(args, "/MOVER=").TrimEnd('\\') + "\"" : "");
                 Process.Start(new ProcessStartInfo(copy, arguments) { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
                 return 0;
             }

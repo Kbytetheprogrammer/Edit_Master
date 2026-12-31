@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, AudioLines, Blend, Boxes, ChevronsLeft, ChevronsRight, Crosshair, Eye, EyeOff, Flag, Image as ImageIcon, Lock, LockOpen, Magnet, Minus, Plus, Redo2, Scissors, Shapes, Snowflake, SlidersHorizontal, SmilePlus, Star, Trash2, Type, Undo2, Video, Volume2, VolumeX, ZoomIn } from 'lucide-react';
+import { Braces, ArrowLeft, ArrowLeftRight, AudioLines, Blend, Boxes, ChevronsLeft, ChevronsRight, Crosshair, Eye, EyeOff, Flag, Image as ImageIcon, Lock, LockOpen, Magnet, Minus, Plus, Redo2, Scissors, Shapes, Snowflake, SlidersHorizontal, SmilePlus, Star, Trash2, Type, Undo2, Video, Volume2, VolumeX, ZoomIn } from 'lucide-react';
 import * as P from '../core/project.js';
 import { clamp, durationOf, endOf, formatTime, localAt } from '../core/time.js';
 import { levelsOf, waveColumns } from '../engine/analysis.js';
@@ -13,7 +13,7 @@ import { insertPayload } from './payload.js';
 import { chooseForSlot, putInSlot } from './templates.js';
 import { t } from './text.js';
 
-const ICONS = { video: Video, image: ImageIcon, audio: AudioLines, text: Type, sticker: SmilePlus, shape: Shapes, adjust: SlidersHorizontal, compound: Boxes };
+const ICONS = { video: Video, image: ImageIcon, audio: AudioLines, text: Type, sticker: SmilePlus, shape: Shapes, code: Braces, adjust: SlidersHorizontal, compound: Boxes };
 const rowHeight = (track, small) => (small ? 0.8 : 1) * (track.main ? 62 : track.kind === 'audio' ? 46 : 38);
 const HEAD = 34;
 /** Empty strip above the tracks: what is dropped there gets a new layer. */

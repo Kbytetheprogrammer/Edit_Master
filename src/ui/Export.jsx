@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CircleAlert, Image, ListPlus, LoaderCircle, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, FolderOpen, Image, ListPlus, LoaderCircle, X } from 'lucide-react';
 import { saveDialog } from '../lab.js';
-import { errorText, isCancelled } from '../api.js';
+import { engine, errorText, isCancelled } from '../api.js';
 import * as P from '../core/project.js';
 import { formatTime } from '../core/time.js';
 import { FORMATS } from '../core/catalog.js';
@@ -12,6 +12,7 @@ import { Button, Chips, Dialog, Empty, Row, Section, Select, Slider, Tool, cx } 
 import { addToLine, clearLine, doExport, encoders as testEncoders, leaveLine, useLine } from './exportJobs.js';
 import { followedIn } from './tools.js';
 import { showKeys } from './commands.js';
+import { savedAt, suggested } from './places.js';
 import { t } from './text.js';
 
 function useEncoders() {
@@ -66,10 +67,10 @@ export function ExportForm({ simple, onClose }) {
   const choose = async () => {
     const extension = kind === 'still' ? 'png' : kind === 'audio' ? 'mp3' : kind;
     const filters = kind === 'audio' ? ['mp3', 'wav', 'flac', 'm4a', 'ogg'].map(id => ({ name: id.toUpperCase(), extensions: [id] })) : [{ name: extension.toUpperCase(), extensions: [extension] }];
-    let path = await saveDialog({ title: t('Exportar'), defaultPath: `${project.name.replace(/[\\/:*?"<>|]/g, '') || 'video'}.${extension}`, filters });
+    let path = await saveDialog({ title: t('Exportar'), defaultPath: await suggested(`${project.name.replace(/[\\/:*?"<>|]/g, '') || 'video'}.${extension}`), filters });
     if (!path) return null;
     if (!/\.\w{2,4}$/.test(path)) path += `.${extension}`;
-    setSettings('video', { format: kind });
+    savedAt(path); setSettings('video', { format: kind });
     return { kind, path, name: path.split(/[\\/]/).pop(), project, media, from: span[0], to: span[1], at: S.now(), shorter, fps, codec, device, quality: options.quality, rate };
   };
   /** The same montage in each shape chosen, one file for each. */
@@ -112,7 +113,7 @@ export function ExportForm({ simple, onClose }) {
       <Button onClick={() => stop.current?.abort()}>{t('Cancelar')}</Button></div>;
   }
   if (done) return <div className="export-done"><CheckCircle2 size="2.4em"/><b>{t('Pronto!')}</b><p className="path">{done.path}</p>{done.bytes > 0 && <p className="hint">{`${(done.bytes / 1_000_000).toFixed(1)} MB`}</p>}
-    <div className="buttons">{(done.kind === 'mp4' || done.kind === 'mov') && <Button kind="primary" onClick={() => S.openPanel('youtube', { path: done.path })}>{t('Publicar no YouTube')}</Button>}<Button onClick={() => setDone(null)}>{t('Exportar de novo')}</Button>{onClose && <Button onClick={onClose}>{t('Fechar')}</Button>}</div></div>;
+    <div className="buttons">{(done.kind === 'mp4' || done.kind === 'mov') && <Button kind="primary" onClick={() => S.openPanel('youtube', { path: done.path })}>{t('Publicar no YouTube')}</Button>}<Button icon={FolderOpen} onClick={() => engine('place_show', { path: done.path }).catch(error => S.fail(t('Não foi possível abrir a pasta.'), error))}>{t('Abrir a pasta')}</Button><Button onClick={() => setDone(null)}>{t('Exportar de novo')}</Button>{onClose && <Button onClick={onClose}>{t('Fechar')}</Button>}</div></div>;
 
   const kinds = [['mp4', 'MP4'], ...(simple ? [] : [['mov', 'MOV']]), ['gif', 'GIF'], ['audio', 'Só o som'], ['still', 'Foto']];
   const facts = kind === 'still' ? `${width}×${height}` : kind === 'audio' ? formatTime(seconds) : [formatTime(seconds), movie && t('cerca de {n}', { n: estimate({ width, height, fps, quality: options.quality, rate, codec, seconds }) })].filter(Boolean).join(', ');

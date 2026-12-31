@@ -26,7 +26,7 @@ $uninstallerDir = Join-Path $Resources "uninstaller"
 New-Item -ItemType Directory -Force -Path $Output, $uninstallerDir | Out-Null
 
 Write-Host "Compilando o desinstalador..."
-Build-Window "Uninstaller.cs" (Join-Path $uninstallerDir "EditMasterUninstaller.exe") @()
+Build-Window "Uninstaller.cs" (Join-Path $uninstallerDir "EditMasterUninstaller.exe") @((Join-Path $PSScriptRoot "Mover.cs"))
 
 Write-Host "Compilando o aplicativo e o pacote..."
 $bundle = Join-Path $Root "src-tauri\target\release\bundle\nsis"
